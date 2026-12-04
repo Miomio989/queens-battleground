@@ -1,5 +1,9 @@
 **Changelog:**
 
+v0.00.0.15 (in progress):
+- Work session: finish the three-fighter roster expansion (Zaelith, Marazel, Caelithe) whose engine code landed without any assets, then push quality on characters, motion, visuals and music. Steps are appended below as they land.
+- Known state at session start: 9 unit tests failed because models, textures, portraits, SFX, OST tracks and previews of the three new fighters did not exist in the repository.
+
 v0.00.0.14 (in progress):
 - Work session: anatomy/character pass, signature combat styles with physically-motivated motion, hypnotic OST remakes. Steps are listed below.
 - Models: torso, arms and legs are now Catmull-Rom smoothed (about twice the ring density) instead of faceted; anatomical shaping added - rounded deltoids, biceps/forearm mass, narrow elbow and wrist, quadriceps sweep, defined knee, calf belly and slim ankle, slimmer neck column with trapezius slope, bigger palms with relaxed curled fingers. Each fighter has her own build (tools/anime_sculpt.py ANATOMY: muscular Akane, wiry Nyx, soft petite Lisette, athletic Isolde/Seraphine, long-limbed Vesper). All 7 QBM meshes (LOD0/1) rebuilt with the new tools/rebuild_models.py (geometry only, textures untouched). New dev tool tools/turnaround.py renders front/3-4/side/close-up sheets.
