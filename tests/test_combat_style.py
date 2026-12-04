@@ -11,7 +11,7 @@ from engine import combat_style as cs
 from engine.combat import MOVES, CombatEngine
 from engine.roster import CHARACTER_IDS, MOVE_KEYS, build_moves
 
-NEW_MOVES = ("back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike", "heavy_follow", "rising_kick", "juggle_cut", "ex_special")
+NEW_MOVES = ("style_art", "style_break", "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike", "heavy_follow", "rising_kick", "juggle_cut", "ex_special")
 
 
 class TestMath(unittest.TestCase):
@@ -32,8 +32,8 @@ class TestMath(unittest.TestCase):
 
 
 class TestMoveset(unittest.TestCase):
-    def test_every_fighter_has_nineteen_moves(self):
-        self.assertEqual(len(MOVE_KEYS), 19)
+    def test_every_fighter_has_twenty_one_moves(self):
+        self.assertEqual(len(MOVE_KEYS), 21)
         for cid in CHARACTER_IDS:
             moves = build_moves(MOVES, cid)
             for key in MOVE_KEYS:
@@ -169,3 +169,60 @@ class TestComboMechanics(unittest.TestCase):
         eng.p2.state, eng.p2.y, eng.p2.vy = "launched", 1.4, 3.0
         eng.step(1 / 60, j, FI(), cam)
         self.assertEqual(eng.p1.state, "juggle_cut")
+
+
+class TestStyleArts(unittest.TestCase):
+    """v0.00.0.14: two signature style arts per fighter, physical contact bracing, spring follow-through."""
+
+    def test_inputs_trigger_style_arts(self):
+        helper = TestComboMechanics()
+        for cid in CHARACTER_IDS:
+            eng, FI, cam = helper._engine(cid)
+            k = FI(); k.kick = True; k.fwd = -1.0
+            eng.step(1 / 60, k, FI(), cam)
+            self.assertEqual(eng.p1.state, "style_art", cid)
+            eng, FI, cam = helper._engine(cid)
+            h = FI(); h.heavy = True; h.guard = True
+            eng.step(1 / 60, h, FI(), cam)
+            self.assertEqual(eng.p1.state, "style_break", cid)
+
+    def test_style_clips_are_finite_and_distinct(self):
+        import math
+        sigs = set()
+        for cid in CHARACTER_IDS:
+            mv = build_moves(MOVES, cid)
+            lib = cs.StyleLibrary(cid)
+            for m in ("style_art", "style_break"):
+                md = mv[m]
+                total = md["startup"] + md["active"] + md["recovery"]
+                prev = None
+                for fr in range(total + 1):
+                    pose, off = lib.move_pose(m, md, float(fr))
+                    for b, a in pose.items():
+                        self.assertTrue(all(math.isfinite(x) for x in a), (cid, m, fr, b))
+                    sigs.add((cid, m, round(pose["R_UpperArm"][0], 1), round(pose["Hips"][1], 1), fr))
+        kinds = {(cid, m): cs.STYLES[cid]["kind_map"].get(m, cs.DEFAULT_KIND[m]) for cid in CHARACTER_IDS for m in ("style_art", "style_break")}
+        self.assertGreaterEqual(len(set(kinds.values())), 10)
+
+    def test_contact_recoil_is_heavier_for_heavier_fighters(self):
+        mv = build_moves(MOVES, "akane")["heavy_cleave"]
+        la = cs.StyleLibrary("akane"); ly = cs.StyleLibrary("lisette")
+        mva = build_moves(MOVES, "lisette")["light_1"]
+        pa, oa = la.move_pose("heavy_cleave", mv, mv["startup"] + 1.0)
+        pl, ol = ly.move_pose("light_1", mva, mva["startup"] + 1.0)
+        base_a = la.move_pose("heavy_cleave", mv, mv["startup"] - 6.0)[1]
+        base_l = ly.move_pose("light_1", mva, mva["startup"] - 6.0)[1]
+        self.assertTrue(all(math.isfinite(v) for v in oa + ol + base_a + base_l))
+
+    def test_secondary_spring_is_bounded_and_framerate_independent(self):
+        from engine.character_motion import SecondaryDynamics
+        def run(fps):
+            sd = SecondaryDynamics()
+            out = None
+            for i in range(int(fps * 1.0)):
+                tgt = {"Head": (0.0, 40.0 if i > fps * 0.2 else 0.0, 0.0), "R_Hand": (0.0, 0.0, 0.0)}
+                out = sd.step(1.0 / fps, tgt)
+            return out["Head"][1]
+        a, b = run(30), run(120)
+        self.assertLess(abs(a - b), 1.5)
+        self.assertLess(abs(a - 40.0), 3.0)

@@ -34,6 +34,55 @@ LEGACY_MOVES = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave
                 "special_wave", "special_launcher", "super_rites")
 
 
+# Underdamped spring (frequency Hz, damping ratio) per bone: gives follow-through, overshoot and settle so strikes
+# carry weight instead of snapping between keys.  Distal / light bones are stiff and quick, the head lags the torso.
+SECONDARY = {
+    "Spine": (13.0, 0.80), "Spine1": (12.0, 0.72), "Spine2": (11.0, 0.66), "Neck": (9.0, 0.60), "Head": (7.5, 0.55),
+    "L_Clavicle": (12.0, 0.70), "R_Clavicle": (12.0, 0.70),
+    "L_UpperArm": (15.0, 0.68), "R_UpperArm": (15.0, 0.68), "L_LowerArm": (17.0, 0.62), "R_LowerArm": (17.0, 0.62),
+    "L_Hand": (19.0, 0.50), "R_Hand": (19.0, 0.50),
+}
+_SPRING_STEP = 1.0 / 240.0
+
+
+class SecondaryDynamics:
+    """Per-bone angular spring integrated at a fixed 240 Hz sub-step (frame-rate independent, bounded)."""
+
+    def __init__(self):
+        self.x = {}
+        self.v = {}
+
+    def step(self, dt, pose):
+        dt = max(0.0, min(0.1, dt))
+        out = dict(pose)
+        for bone, (hz, zeta) in SECONDARY.items():
+            tgt = pose.get(bone)
+            if tgt is None:
+                continue
+            x = self.x.get(bone)
+            if x is None:
+                self.x[bone] = list(tgt)
+                self.v[bone] = [0.0, 0.0, 0.0]
+                continue
+            v = self.v[bone]
+            w = 2.0 * math.pi * hz
+            n = max(1, int(math.ceil(dt / _SPRING_STEP)))
+            h = dt / n if dt > 0 else 0.0
+            for i in range(3):
+                d0 = (tgt[i] - x[i] + 180.0) % 360.0 - 180.0
+                if abs(d0) > 100.0:  # teleport (state change / spin wrap): snap instead of whipping
+                    x[i], v[i] = tgt[i], 0.0
+                    continue
+                xi, vi = x[i], v[i]
+                for _ in range(n):
+                    d = (tgt[i] - xi + 180.0) % 360.0 - 180.0
+                    vi += (w * w * d - 2.0 * zeta * w * vi) * h
+                    xi += vi * h
+                x[i], v[i] = xi, vi
+            out[bone] = (x[0], x[1], x[2])
+        return out
+
+
 class CharacterAnimator(Animator):
     """Per-character weapon choreography layered cleanly over the 120Hz ClothAndHairSolver."""
 
@@ -44,8 +93,15 @@ class CharacterAnimator(Animator):
         self.styles = StyleLibrary(identifier)
         self._mix = 0.0
         self._style_dt_scale = 1.0
+        self._secondary = SecondaryDynamics()
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
+        pose, offset = self._evaluate_core(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
+        if title_mode:
+            return pose, offset
+        return self._secondary.step(dt, pose), offset
+
+    def _evaluate_core(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         """Legacy layered pose, then the IK-solved combat-style pose blended over it."""
         pose, offset = self._legacy_evaluate(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
         solved = None

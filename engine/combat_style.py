@@ -151,6 +151,10 @@ PROPORTIONS = {
 }
 
 
+# relative body mass (drives contact recoil / bracing)
+MASS = {"mireille": 1.0, "lisette": 0.70, "isolde": 1.0, "akane": 1.45, "seraphine": 1.0, "nyx": 0.88, "vesper": 0.75}
+
+
 class Rig:
     """Scaled local offsets + limb lengths for one fighter."""
 
@@ -314,22 +318,22 @@ STYLES = {
                      spin="turn", off=(0.26, -0.08, 0.18), lunge=1.0, rdy_az=-8.0, rdy_el=24.0, kind_map={}),
     "lisette": dict(hold="one", gap=0.0, py0=-20.0, tw0=8.0, lead="L", stride=0.30, width=0.20, crouch=-0.115, yawk=1.05, reach=0.36,
                     spin="spin", off=(0.34, -0.14, 0.10), lunge=1.15, rdy_az=-6.0, rdy_el=22.0,
-                    kind_map={"back_strike": "retreat_cut", "air_slash": "air_spin"}),
+                    kind_map={"back_strike": "retreat_cut", "air_slash": "air_spin", "style_art": "cartwheel", "style_break": "clamp"}),
     "isolde": dict(hold="one", gap=0.0, py0=36.0, tw0=-26.0, lead="R", stride=0.34, width=0.15, stepk=0.8, crouch=-0.035, yawk=0.70, reach=0.43,
                    spin="turn", off=(0.38, 0.14, -0.20), lunge=1.1, rdy_az=2.0, rdy_el=18.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead", "heavy_follow": "thrust"}),
+                   kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead", "heavy_follow": "thrust", "style_art": "passata", "style_break": "overhead"}),
     "akane": dict(hold="two", gap=0.30, py0=-18.0, tw0=8.0, lead="L", stride=0.20, width=0.21, stepk=0.55, crouch=-0.135, yawk=1.30, reach=0.40,
                   spin="turn", off=(0.26, -0.10, 0.14), lunge=0.85, rdy_az=-12.0, rdy_el=38.0,
-                  kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash", "heavy_follow": "overhead"}),
+                  kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash", "heavy_follow": "overhead", "style_art": "quake", "style_break": "shoulder_bash"}),
     "seraphine": dict(hold="two", gap=0.26, py0=-22.0, tw0=10.0, lead="L", stride=0.26, width=0.17, stepk=0.7, crouch=-0.06, yawk=1.00, reach=0.40,
                       spin="turn", off=(0.28, -0.06, 0.16), lunge=1.0, rdy_az=-6.0, rdy_el=30.0,
-                      kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive", "heavy_follow": "rising"}),
+                      kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive", "heavy_follow": "rising", "style_art": "dive", "style_break": "overhead"}),
     "nyx": dict(hold="two", gap=0.34, py0=-30.0, tw0=14.0, lead="L", stride=0.30, width=0.20, stepk=0.85, crouch=-0.07, yawk=1.20, reach=0.42,
                 spin="spin", off=(0.28, -0.04, 0.12), lunge=0.9, rdy_az=-16.0, rdy_el=34.0,
-                kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit", "heavy_follow": "harvest"}),
+                kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit", "heavy_follow": "harvest", "style_art": "vault", "style_break": "hook"}),
     "vesper": dict(hold="one", gap=0.0, py0=52.0, tw0=-34.0, lead="R", stride=0.52, width=0.12, crouch=-0.07, yawk=0.55, reach=0.45,
                    spin="turn", off=(0.42, 0.20, -0.30), lunge=1.25, rdy_az=4.0, rdy_el=10.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche"}),
+                   kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche", "style_art": "feint", "style_break": "flourish"}),
 }
 
 DEFAULT_KIND = {
@@ -338,6 +342,7 @@ DEFAULT_KIND = {
     "special_launcher": "rising", "super_rites": "super", "back_strike": "retreat_cut", "low_sweep": "sweep",
     "air_slash": "air", "guard_counter": "riposte", "dash_strike": "dash_cut",
     "heavy_follow": "follow_spin", "rising_kick": "kick_rise", "juggle_cut": "juggle", "ex_special": "ex_burst",
+    "style_art": "whirl", "style_break": "cross",
 }
 
 EASE = {
@@ -582,6 +587,77 @@ def build_clip(cid, move_id, md):
                             dy=st["crouch"] + rise_e * (0.5 + 0.5 * math.sin(fr_ * math.pi)), spin=spin_tot * fr_ * 0.9,
                             lift_l=rise_e, lift_r=rise_e, wide=1.15))
         add(hits_e[-1] + 6.0, "out", k(az=30, el=40, lean=0, reach=0.44, dy=st["crouch"] + 0.02, spin=spin_tot, wrist=40))
+    elif kind == "whirl":  # 360-degree two-contact whirl: pivot on the lead foot, blade trails the body
+        hits_w = list(md.get("multi_hits", (md["startup"],)))
+        add("a", "io", k(az=-30, el=24, lean=3, reach=0.34, oz=-0.03, dy=st["crouch"] - 0.04, wide=1.15))
+        add("w", "io", k(az=-112, el=14, lean=5, reach=0.40, oz=-0.06, dy=st["crouch"] - 0.07, wide=1.25, yawk=1.3, roll=-4))
+        for i, hf in enumerate(hits_w):
+            fr_ = (i + 1) / float(len(hits_w))
+            add(hf, "in", k(az=(66 if i % 2 == 0 else -58), el=6 + 6 * i, lean=8, reach=0.47, oz=0.10 * lg, step=0.14 * lg,
+                            dy=st["crouch"] - 0.03, spin=360.0 * fr_ * 0.88, roll=5, wide=1.15))
+        add(hits_w[-1] + 5.0, "out", k(az=30, el=30, lean=2, reach=0.42, spin=360.0, dy=st["crouch"] + 0.01))
+    elif kind == "cross":  # two-hand X-cut: raised guard, cross-body diagonal chop, rebound into the return diagonal
+        add("a", "io", k(az=-30, el=60, lean=0, reach=0.36, oz=-0.04, wrist=60))
+        add("w", "io", k(az=-52, el=98, lean=-7, reach=0.40, hand_dy=0.12, wrist=72, dy=st["crouch"] + 0.04, step=-0.04))
+        add("h", "in", k(az=22, el=-40, lean=15, reach=0.46, oz=0.12 * lg, step=0.2 * lg, dy=st["crouch"] - 0.08, wrist=72))
+        add(T["f"] + 3.0, "out", k(az=-26, el=34, lean=8, reach=0.44, oz=0.15 * lg, step=0.2 * lg, dy=st["crouch"] - 0.04, wrist=20))
+    elif kind == "cartwheel":  # lateral cartwheel cuts: the whole body rolls over the blade, legs trailing
+        hits_c = list(md.get("multi_hits", (md["startup"],)))
+        add("a", "io", k(az=-20, el=20, lean=8, reach=0.34, dy=st["crouch"] - 0.08, lat=0.06))
+        add("w", "io", k(az=-52, el=10, lean=18, roll=-14, dy=st["crouch"] - 0.10, lat=0.12, wide=1.4, reach=0.38))
+        for i, hf in enumerate(hits_c):
+            sg = 1 if i % 2 == 0 else -1
+            fr_ = (i + 1) / float(len(hits_c))
+            add(hf, "in", k(az=60 * sg, el=-8 + 18 * (i % 2), lean=22, roll=-20 * sg, reach=0.44, dy=st["crouch"] + 0.12 * (1 if i % 2 else 0.4),
+                            lift_l=0.28, lift_r=0.22, lat=0.12 + 0.05 * i, spin=360.0 * fr_ * 0.85, oz=0.06 * lg, wide=1.4))
+        add(hits_c[-1] + 5.0, "out", k(az=20, el=30, lean=3, reach=0.40, spin=360.0, dy=st["crouch"]))
+    elif kind == "clamp":  # scissors clamp: blades opened wide, then both hands snap shut through the guard
+        add("a", "io", k(az=-8, el=14, reach=0.24, lean=4, oz=-0.04, off=(0.20, 0.05, 0.12)))
+        add("w", "io", k(az=-40, el=22, reach=0.30, lean=6, oz=-0.07, step=-0.04, off=(0.44, 0.14, 0.06), dy=st["crouch"] - 0.05))
+        add("h", "snap", k(az=6, el=0, reach=0.46, lean=10, oz=0.16 * lg, step=0.24 * lg, off=(0.06, -0.06, 0.40), dy=st["crouch"] - 0.07))
+        add("f", "out", k(az=10, el=-4, reach=0.44, lean=9, oz=0.20 * lg, step=0.26 * lg, off=(0.04, -0.06, 0.38), dy=st["crouch"] - 0.07))
+    elif kind == "passata":  # fencer's passata-sotto: sink onto the front knee, rear arm counterweight, low point
+        add("a", "io", k(az=-6, el=18, reach=0.24, lean=2, oz=-0.04, dy=st["crouch"] - 0.06))
+        add("w", "io", k(az=-4, el=10, reach=0.16, lean=4, oz=-0.10, dy=st["crouch"] - 0.14, step=-0.05, rear=-0.04))
+        add("h", "snap", k(az=2, el=-6, reach=0.52, lean=24, oz=0.40 * lg, step=0.60 * lg, rear=0.10, dy=st["crouch"] - 0.26, yawk=0.4, off=(0.46, -0.10, -0.34)))
+        add("f", "out", k(az=3, el=-8, reach=0.50, lean=26, oz=0.42 * lg, step=0.62 * lg, rear=0.12, dy=st["crouch"] - 0.28, yawk=0.4, off=(0.46, -0.10, -0.34)))
+    elif kind == "quake":  # leap, hang at the apex, drive the hammer down: mass arrives with the landing
+        add("a", "io", k(az=-6, el=60, lean=-4, reach=0.36, dy=st["crouch"] - 0.10, wrist=60))
+        add("w", "io", k(az=-4, el=104, lean=-12, reach=0.42, hand_dy=0.16, wrist=90, dy=st["crouch"] + 0.34, lift_l=0.38, lift_r=0.38, step=-0.04))
+        add("h", "snap", k(az=2, el=-50, lean=24, reach=0.46, wrist=90, dy=st["crouch"] - 0.20, oz=0.18, step=0.24))
+        add("f", "out", k(az=4, el=-58, lean=26, reach=0.44, wrist=90, dy=st["crouch"] - 0.22, oz=0.20, step=0.25))
+    elif kind == "dive":  # hop, tuck, then a flying dive-lunge with the trailing leg extended
+        add("a", "io", k(az=-8, el=30, lean=3, reach=0.34, dy=st["crouch"] - 0.08))
+        add("w", "io", k(az=-10, el=60, lean=-8, reach=0.40, dy=st["crouch"] + 0.30, lift_l=0.30, lift_r=0.34, oz=-0.10, hand_dy=0.10))
+        add("h", "snap", k(az=4, el=-30, lean=18, reach=0.50, dy=st["crouch"] + 0.12, lift_l=0.20, lift_r=0.26, oz=0.40 * lg, step=0.20, rear=0.30, yawk=0.5))
+        add("f", "out", k(az=6, el=-20, lean=14, reach=0.46, dy=st["crouch"] - 0.05, oz=0.50 * lg, step=0.38 * lg, rear=0.10))
+    elif kind == "vault":  # plant the haft low, vault the body around it with a sweeping double kick-cut
+        hits_v = list(md.get("multi_hits", (md["startup"],)))
+        add("a", "io", k(az=-20, el=-20, lean=10, reach=0.34, dy=st["crouch"] - 0.08))
+        add("w", "io", k(az=-30, el=-50, lean=16, reach=0.40, hand_dy=-0.10, dy=st["crouch"] - 0.14, wide=1.3))
+        for i, hf in enumerate(hits_v):
+            sg = 1 if i % 2 == 0 else -1
+            fr_ = (i + 1) / float(len(hits_v))
+            add(hf, "in", k(az=80 * sg, el=0, lean=-4, reach=0.47, dy=st["crouch"] + 0.14, lift_l=0.24, lift_r=0.30,
+                            spin=360.0 * fr_ * 0.9, roll=10 * sg, oz=0.10 * lg))
+        add(hits_v[-1] + 5.0, "out", k(az=30, el=30, spin=360.0, dy=st["crouch"] + 0.04))
+    elif kind == "hook":  # scythe hook: reach high, bite the blade in, then drag it back (pulls the target)
+        add("a", "io", k(az=-30, el=60, lean=-2, reach=0.34))
+        add("w", "io", k(az=-50, el=100, lean=-8, reach=0.42, hand_dy=0.14, dy=st["crouch"] + 0.04, step=-0.05, yawk=1.3))
+        add("h", "snap", k(az=30, el=-34, lean=14, reach=0.50, oz=0.10 * lg, step=0.20 * lg))
+        add("f", "out", k(az=-10, el=-12, lean=10, reach=0.36, oz=-0.08, step=0.0, rear=-0.12))
+    elif kind == "feint":  # feint-lunge, recover the point, then the real fleche on the opponent's reaction
+        add(max(1.0, md["startup"] * 0.20), "io", k(az=-6, el=14, reach=0.24, oz=-0.04))
+        add(md["startup"] * 0.42, "io", k(az=2, el=6, reach=0.50, lean=6, oz=0.14 * lg, step=0.20 * lg, dy=st["crouch"] - 0.04, yawk=0.4))
+        add("w", "io", k(az=-4, el=18, reach=0.20, lean=0, oz=-0.08, step=-0.06, dy=st["crouch"] - 0.02))
+        add("h", "snap", k(az=4, el=-4, reach=0.52, lean=16, oz=0.44 * lg, step=0.62 * lg, rear=0.30, lift_l=0.08, dy=st["crouch"] - 0.12, yawk=0.4))
+        add("f", "out", k(az=8, el=-6, reach=0.48, lean=14, oz=0.50 * lg, step=0.64 * lg, rear=0.38, lift_l=0.14, dy=st["crouch"] - 0.12, yawk=0.4))
+    elif kind == "flourish":  # wrist-driven circular flourish: blade orbits the hand, cuts on the way around
+        add("a", "io", k(az=-40, el=30, reach=0.30, wrist=30))
+        add("w", "io", k(az=-95, el=44, reach=0.34, wrist=60, lean=2, step=-0.03))
+        add("h", "in", k(az=60, el=10, reach=0.46, lean=8, oz=0.12 * lg, step=0.16 * lg, wrist=-30))
+        add("m", "io", k(az=138, el=20, reach=0.44, lean=6, oz=0.14 * lg, step=0.18 * lg, wrist=-60))
+        add("f", "out", k(az=-24, el=-10, reach=0.42, lean=6, oz=0.16 * lg, step=0.18 * lg, wrist=0, lift_r=0.04))
     elif kind == "super":
         _super_keys(ctx, md, T, add, k, st, lg)
     else:
@@ -688,6 +764,18 @@ class StyleLibrary:
 
     def move_pose(self, move_id, md, frame):
         k = sample_key(self.clip(move_id, md), frame)
+        # Newton's third law at contact: when the blade decelerates against a target the body braces - the torso
+        # straightens, the pelvis sinks and is pushed back; heavier fighters brace harder and longer.
+        mass = MASS.get(self.cid, 1.0)
+        pulse = 0.0
+        for hf in md.get("multi_hits", (md["startup"],)):
+            d = (frame - hf - 0.9) / (2.4 + 0.8 * mass)
+            pulse = max(pulse, math.exp(-d * d) * (1.0 if frame >= hf - 1.5 else 0.0))
+        if pulse > 1e-3 and move_id not in ("super_rites",):
+            ox, oy, oz = k["O"]
+            k = dict(k)
+            k["lean"] = k["lean"] - 3.4 * mass * pulse
+            k["O"] = (ox, oy - 0.011 * mass * pulse, oz - 0.016 * mass * pulse)
         return solve_pose(self.rig, k)
 
     def idle_pose(self, t):

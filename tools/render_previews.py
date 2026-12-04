@@ -485,7 +485,7 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
 
 def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.122),
                          eye=None, target=None, fov=31.0, pose=None, yaw_deg=0.0,
-                         facial_weights=None, facial_gaze=(0.0, 0.0), accent=(0.75, 0.3, 0.5)):
+                         facial_weights=None, facial_gaze=(0.0, 0.0), accent=(0.75, 0.3, 0.5), root_offset=(0.0, 0.0, 0.0)):
     """Exact OpenGL 1.1 fixed-function textured Z-buffered rasterizer (perspective-correct)."""
     verts_all = [v for p in model.parts for v in p.pos]
     ymin, ymax = min(v[1] for v in verts_all), max(v[1] for v in verts_all)
@@ -502,7 +502,7 @@ def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.1
     mvp = np.array(cam.vp_mat, dtype=np.float64).reshape(4, 4)
     eye_v = np.array(cam.eye, dtype=np.float64)
 
-    _, skin_mats = model.compute_skin_matrices(model.bind_heads[0], yaw_deg, pose or {}, root_offset=(0.0, 0.0, 0.0))
+    _, skin_mats = model.compute_skin_matrices(model.bind_heads[0], yaw_deg, pose or {}, root_offset=root_offset)
     skin_mats_np = np.array(skin_mats, dtype=np.float32).reshape(-1, 4, 4)
 
     l0_dir = np.array(_norm3((4.5, 9.5, 6.2)), dtype=np.float64)

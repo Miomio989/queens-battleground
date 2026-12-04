@@ -87,8 +87,8 @@ class StageArchitectureAndAssetTests(unittest.TestCase):
     def test_all_ten_stage_previews_present_in_visuals_preview(self):
         preview_dir = os.path.join(BASE_DIR, "visuals-preview")
         for sid in STAGE_IDS:
-            p = os.path.join(preview_dir, f"{sid}.png")
-            self.assertTrue(os.path.isfile(p), f"Missing stage preview visuals-preview/{sid}.png")
+            p = os.path.join(preview_dir, f"{sid}.jpg")
+            self.assertTrue(os.path.isfile(p), f"Missing stage preview visuals-preview/{sid}.jpg")
             with Image.open(p) as im:
                 self.assertEqual(im.size, (1280, 720))
                 self.assertEqual(im.mode, "RGB")

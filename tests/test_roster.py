@@ -71,8 +71,8 @@ class RosterAssetIntegrityTests(unittest.TestCase):
             with Image.open(p_ui) as im:
                 self.assertEqual(im.size, (256, 256))
 
-            p_tp = os.path.join(preview_dir, f"{cid}_tpose.png")
-            self.assertTrue(os.path.isfile(p_tp), f"Missing visuals-preview/{cid}_tpose.png")
+            p_tp = os.path.join(preview_dir, f"{cid}_tpose.jpg")
+            self.assertTrue(os.path.isfile(p_tp), f"Missing visuals-preview/{cid}_tpose.jpg")
             with Image.open(p_tp) as im:
                 self.assertEqual(im.size, (960, 960))
                 self.assertEqual(im.mode, "RGB")

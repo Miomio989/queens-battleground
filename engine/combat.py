@@ -239,6 +239,30 @@ MOVES = {
         "rage_gain": 9.0, "rage_cost": 0.0,
         "sfx_swing": "slash_light", "sfx_hit": "hit_slash",
     },
+    # ---- v0.00.0.14 style arts: two signature moves per fighter (L + back / guard + K) ----
+    "style_art": {  # L while holding back : evasive/mobile signature art, re-authored per fighter
+        "name": "CAROLING WHIRL",
+        "startup": 12, "active": 12, "recovery": 24,
+        "damage": 60, "chip": 8, "guard_dmg": 16,
+        "range": 2.6, "arc_deg": 200.0, "is_vertical": False,
+        "multi_hits": (12, 19),
+        "hitstop": 5, "hitstun": 24, "blockstun": 12,
+        "push": 3.0, "lift": 0.0, "lunge": 2.4,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 9.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_slash",
+    },
+    "style_break": {  # guard + K : committal guard-crusher stance break, re-authored per fighter
+        "name": "CONFESSOR'S CROSS",
+        "startup": 20, "active": 6, "recovery": 28,
+        "damage": 140, "chip": 0, "guard_dmg": 90,
+        "range": 2.5, "arc_deg": 70.0, "is_vertical": True,
+        "hitstop": 9, "hitstun": 30, "blockstun": 24,
+        "push": 3.6, "lift": 1.0, "lunge": 3.0,
+        "chain_to": None, "guard_break": True, "clashable": False,
+        "rage_gain": 12.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
 }
 
 
@@ -731,13 +755,19 @@ class CombatEngine:
                     mv = "ex_special"
                 if not f.start_move(mv, self.audio):
                     f.start_move("light_1", self.audio)
+            elif inp.heavy and inp.guard and "style_break" in f.moves:
+                f.yaw = target_yaw
+                f.start_move("style_break", self.audio)
             elif inp.heavy:
                 f.yaw = target_yaw
                 mv = "heavy_thrust" if inp.fwd > 0.35 else ("low_sweep" if inp.fwd < -0.35 else "heavy_cleave")
                 f.start_move(mv, self.audio)
             elif inp.kick:
                 f.yaw = target_yaw
-                f.start_move("rising_kick" if inp.fwd > 0.35 else "kick_break", self.audio)
+                if inp.fwd < -0.35 and "style_art" in f.moves:
+                    f.start_move("style_art", self.audio)
+                else:
+                    f.start_move("rising_kick" if inp.fwd > 0.35 else "kick_break", self.audio)
             elif inp.light:
                 f.yaw = target_yaw
                 if inp.guard and not f.start_move("guard_counter", self.audio):

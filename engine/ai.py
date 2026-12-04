@@ -146,6 +146,19 @@ class FighterAI:
             inp.super_art = True
             return inp
 
+        # 5b. Style arts: guard-crush a turtling opponent, or evade-and-strike with the back+L signature art
+        sa, sb = moves.get("style_art"), moves.get("style_break")
+        if sa and sb and opp.state not in ("knockdown", "ko"):
+            ra = self.rng.random()
+            if opp.state == "guard" and dist < sb["range"] and ra < 0.16:
+                inp.guard = True
+                inp.heavy = True
+                return inp
+            if dist < sa["range"] + 0.3 and ra < 0.065:
+                inp.fwd = -1.0
+                inp.kick = True
+                return inp
+
         # 6. Range-appropriate offensive toolkit
         if dist < 1.95:
             if opp.state == "guard" and self.rng.random() < 0.24:

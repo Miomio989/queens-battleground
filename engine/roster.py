@@ -21,14 +21,14 @@ NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 # Order follows the stable input/state contract shared with AI and Animator.
 MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
              "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike",
-             "heavy_follow", "rising_kick", "juggle_cut", "ex_special")
+             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break")
 MOVE_NAMES = {
-    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST"),
-    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO"),
-    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER", "MOUNTAIN ECHO", "ONI KNEE-BREAKER", "HAMMER VOLLEY", "CALDERA PULSE"),
-    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH", "HALO REVERSAL", "ASCENDING HEEL", "FEATHERSTORM", "SERAPHIC LANCE"),
-    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE", "REAPER'S RETURN", "GRAVE HEEL", "SOUL HARVEST", "DANCE OF THE DEAD"),
-    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE", "COUP DE GRACE", "SCARLET HEEL", "PASSATA SOTTO", "VERMILION WALTZ"),
+    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST", "THREAD CARTWHEEL", "SHEAR CLAMP"),
+    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO", "RIME PASSATA", "SOVEREIGN'S VERDICT"),
+    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER", "MOUNTAIN ECHO", "ONI KNEE-BREAKER", "HAMMER VOLLEY", "CALDERA PULSE", "ONI QUAKE", "EMBER CHARGE"),
+    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH", "HALO REVERSAL", "ASCENDING HEEL", "FEATHERSTORM", "SERAPHIC LANCE", "WING DIVE", "DAWNBREAKER"),
+    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE", "REAPER'S RETURN", "GRAVE HEEL", "SOUL HARVEST", "DANCE OF THE DEAD", "SCYTHE VAULT", "SOUL REND"),
+    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE", "COUP DE GRACE", "SCARLET HEEL", "PASSATA SOTTO", "VERMILION WALTZ", "ROSE FEINT", "BLOODLETTING FLOURISH"),
 }
 
 OVERRIDES = {
@@ -124,6 +124,37 @@ OVERRIDES = {
         "ex_special": dict(startup=13, active=22, recovery=24, multi_hits=(13, 21, 29), damage=66, range=3.4, arc_deg=70, lifesteal=.10, rage_cost=36),
     },
 }
+
+
+# v0.00.0.14 style arts - frame data per fighter (names above; Mireille keeps the base data)
+STYLE_ART_OVERRIDES = {
+    "lisette": {
+        "style_art": dict(startup=8, active=12, recovery=18, multi_hits=(8, 12, 16), damage=30, range=2.2, arc_deg=140, lunge=4.0, push=2.2, hitstun=20),
+        "style_break": dict(startup=11, active=5, recovery=20, damage=70, guard_dmg=110, range=1.95, arc_deg=60, lunge=2.6, push=1.8),
+    },
+    "isolde": {
+        "style_art": dict(multi_hits=(), startup=10, active=6, recovery=22, damage=84, range=3.7, arc_deg=20, lunge=8.2, chill=40, is_vertical=False, low=True),
+        "style_break": dict(startup=24, active=6, recovery=30, damage=150, range=3.3, arc_deg=44, guard_dmg=95, lift=1.4),
+    },
+    "akane": {
+        "style_art": dict(multi_hits=(), startup=22, active=8, recovery=34, damage=190, range=2.9, arc_deg=150, lift=4.6, armor=True, push=5.0, guard_dmg=40, hitstop=10),
+        "style_break": dict(startup=14, active=10, recovery=28, damage=140, range=2.4, arc_deg=70, lunge=8.0, armor=True, push=7.0, guard_dmg=100),
+    },
+    "seraphine": {
+        "style_art": dict(multi_hits=(), startup=14, active=10, recovery=26, damage=112, range=3.3, arc_deg=60, lunge=6.8, lift=2.6, is_vertical=True),
+        "style_break": dict(startup=18, active=7, recovery=28, damage=152, range=3.5, arc_deg=100, guard_dmg=100, lift=1.6),
+    },
+    "nyx": {
+        "style_art": dict(startup=13, active=12, recovery=24, multi_hits=(13, 21), damage=58, range=3.7, arc_deg=180, push=-2.4, lunge=1.0),
+        "style_break": dict(startup=19, active=7, recovery=30, damage=135, range=3.9, arc_deg=50, push=-4.2, guard_dmg=105, lunge=0.4),
+    },
+    "vesper": {
+        "style_art": dict(multi_hits=(), startup=14, active=5, recovery=18, damage=104, range=3.5, arc_deg=18, lunge=7.4, lifesteal=.15, is_vertical=True),
+        "style_break": dict(startup=12, active=6, recovery=24, damage=88, range=2.9, arc_deg=120, guard_dmg=100, lunge=2.0, lifesteal=.08),
+    },
+}
+for _cid, _mv in STYLE_ART_OVERRIDES.items():
+    OVERRIDES[_cid].update(_mv)
 
 
 def character(identifier):
