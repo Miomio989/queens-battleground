@@ -352,8 +352,8 @@ class OpenGLRenderer:
             gl.glColor4f(1.0, 1.0, 1.0, 1.0)
         # Subtle camera azimuth horizontal parallax across painted cathedral horizon
         az = math.atan2(camera.eye[0], max(0.01, camera.eye[2]))
-        u_shift = clamp(0.06 + az * 0.035, 0.0, 0.12)
-        u0, u1 = u_shift, u_shift + 0.88
+        u_shift = clamp(0.145 + az * 0.035, 0.06, 0.22)
+        u0, u1 = u_shift, min(1.0, u_shift + 0.84)
         W, H = float(self.width), float(self.height)
         gl.glBegin(GL_QUADS)
         gl.glTexCoord2f(u0, 0.0); gl.glVertex2f(0.0, 0.0)
@@ -429,27 +429,72 @@ class OpenGLRenderer:
             gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
         gl.glEnd()
 
-        # Textured gothic ashlar stone piers, curved pointed arches, balustrades, stained glass & pinnacles
+        # Textured gothic ashlar stone piers, curved pointed arches, balustrades, stained glass & bronze belfry bell
         gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_gothic"])
         gl.glBegin(GL_TRIANGLES)
-        gl.glColor4f(0.88, 0.85, 0.94, 1.0)
         for tri_group in (self.arena.rim_tris, self.arena.pillar_tris):
-            for v0, v1, v2, uv0, uv1, uv2, _ in tri_group:
+            for v0, v1, v2, uv0, uv1, uv2, rgb in tri_group:
+                # Subtle architectural facet shading baked per polygon for crisp 3D depth!
+                s_r = clamp(0.55 + rgb[0] / 90.0, 0.48, 1.15)
+                s_g = clamp(0.53 + rgb[1] / 92.0, 0.46, 1.10)
+                s_b = clamp(0.60 + rgb[2] / 92.0, 0.54, 1.18)
+                gl.glColor4f(s_r, s_g, s_b, 1.0)
                 gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
                 gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
                 gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        pulse = 0.92 + 0.12 * math.sin(time_now * 2.2)
-        gl.glColor4f(pulse, pulse * 0.88, pulse * 0.92, 1.0)
+        pulse = 0.96 + 0.10 * math.sin(time_now * 2.2)
+        gl.glColor4f(pulse, pulse * 0.90, pulse * 0.94, 1.0)
         for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.glass_tris:
             gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
             gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
             gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        gl.glColor4f(0.62, 0.58, 0.74, 1.0)
-        for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.spire_tris:
+        for v0, v1, v2, uv0, uv1, uv2, rgb in self.arena.spire_tris:
+            s_r = clamp(0.42 + rgb[0] / 115.0, 0.36, 1.08)
+            s_g = clamp(0.38 + rgb[1] / 115.0, 0.34, 0.98)
+            s_b = clamp(0.44 + rgb[2] / 115.0, 0.38, 1.04)
+            gl.glColor4f(s_r, s_g, s_b, 1.0)
             gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
             gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
             gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
         gl.glEnd()
+
+        # Glowing molten brazier ember cores & warm amber firelight pools on perimeter flagstones!
+        gl.glDisable(GL_TEXTURE_2D)
+        if getattr(self.arena, "ember_tris", None):
+            em_flk = 0.90 + 0.14 * math.sin(time_now * 9.3)
+            gl.glBegin(GL_TRIANGLES)
+            for v0, v1, v2, _, _, _, rgb in self.arena.ember_tris:
+                gl.glColor4f(min(1.0, (rgb[0] / 255.0) * em_flk),
+                             min(1.0, (rgb[1] / 255.0) * em_flk),
+                             min(1.0, (rgb[2] / 255.0) * em_flk), 1.0)
+                gl.glVertex3f(v0[0], v0[1], v0[2])
+                gl.glVertex3f(v1[0], v1[1], v1[2])
+                gl.glVertex3f(v2[0], v2[1], v2[2])
+            gl.glEnd()
+
+        # Additive warm firelight reflection pools projected softly onto wet basalt floor near braziers
+        gl.glEnable(GL_BLEND)
+        gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE)
+        gl.glDepthMask(0)
+        for idx, (bx, _, bz) in enumerate(self.arena.braziers):
+            # Pull center slightly inward onto stone arena edge
+            bl = max(1e-4, math.hypot(bx, bz))
+            px, pz = bx * (self.arena.radius - 0.55) / bl, bz * (self.arena.radius - 0.55) / bl
+            flk = 0.85 + 0.15 * math.sin(time_now * 10.5 + idx * 1.7)
+            gl.glBegin(GL_TRIANGLES)
+            n_g = 12
+            rad = 2.35
+            for k in range(n_g):
+                a0 = k * math.pi * 2.0 / n_g
+                a1 = (k + 1) * math.pi * 2.0 / n_g
+                gl.glColor4f(0.95, 0.36, 0.10, 0.24 * flk)
+                gl.glVertex3f(px, 0.025, pz)
+                gl.glColor4f(0.85, 0.22, 0.06, 0.0)
+                gl.glVertex3f(px + math.cos(a0) * rad, 0.025, pz + math.sin(a0) * rad)
+                gl.glVertex3f(px + math.cos(a1) * rad, 0.025, pz + math.sin(a1) * rad)
+            gl.glEnd()
+        gl.glDepthMask(1)
+        gl.glDisable(GL_BLEND)
 
     def _draw_ground_shadow_3d(self, cx, cz, rad):
         gl = self.gl
@@ -587,21 +632,25 @@ class OpenGLRenderer:
         cl = max(1e-4, math.hypot(cdx, cdz))
         rx, rz = -cdz / cl, cdx / cl
 
-        # 1. Live Flickering 3D Gothic Fire Brazier Flames
+        # 1. Live Flickering Multi-Tongue 3D Gothic Fire Brazier Flames
         gl.glBegin(GL_TRIANGLES)
         for idx, (bx, by, bz) in enumerate(self.arena.braziers):
-            flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.14 + math.cos(tnow * 17.3 + idx * 2.7) * 0.08
-            sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.08
-            for w_rad, h_val, r_c, g_c, b_c, a_c in (
-                (0.28, 0.85 + flk, 0.90, 0.22, 0.10, 0.65),
-                (0.18, 0.65 - flk * 0.5, 1.00, 0.58, 0.14, 0.80),
-                (0.09, 0.42 + flk * 0.4, 1.00, 0.94, 0.72, 0.92),
+            flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.18 + math.cos(tnow * 17.3 + idx * 2.7) * 0.10
+            sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.11
+            for off_r, w_rad, h_val, r_c, g_c, b_c, a_c in (
+                ( 0.00, 0.44, 1.24 + flk,       0.92, 0.22, 0.08, 0.62),
+                (-0.14, 0.28, 0.92 - flk * 0.6, 0.96, 0.36, 0.10, 0.58),
+                ( 0.15, 0.26, 0.88 + flk * 0.5, 0.96, 0.34, 0.10, 0.58),
+                ( 0.00, 0.26, 0.94 - flk * 0.4, 1.00, 0.62, 0.16, 0.82),
+                ( 0.00, 0.14, 0.58 + flk * 0.3, 1.00, 0.95, 0.74, 0.94),
             ):
+                cx_f = bx + rx * off_r
+                cz_f = bz + rz * off_r
                 gl.glColor4f(r_c, g_c, b_c, a_c)
-                gl.glVertex3f(bx - rx * w_rad, by, bz - rz * w_rad)
-                gl.glVertex3f(bx + rx * w_rad, by, bz + rz * w_rad)
-                gl.glColor4f(r_c, g_c * 0.6, b_c * 0.5, 0.05)
-                gl.glVertex3f(bx + sway, by + h_val, bz + sway * 0.5)
+                gl.glVertex3f(cx_f - rx * w_rad, by, cz_f - rz * w_rad)
+                gl.glVertex3f(cx_f + rx * w_rad, by, cz_f + rz * w_rad)
+                gl.glColor4f(r_c, g_c * 0.55, b_c * 0.45, 0.04)
+                gl.glVertex3f(cx_f + sway * (1.0 + abs(off_r) * 2.0), by + h_val, cz_f + sway * 0.5)
         gl.glEnd()
 
         # 2. Additive Tapered Carillon Slash Ribbons

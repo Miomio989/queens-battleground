@@ -1,11 +1,13 @@
-"""Saint Veronika's Belfry — Stylized 3D Gothic Bell-Tower Courtyard Arena & Atmospheric Particles.
+"""Saint Veronika's Belfry — Architectural 3D Gothic Bell-Tower Courtyard Arena & Atmospheric Particles.
 
-Inspired by Castlevania: Lament of Innocence, Dark Souls, Demon's Souls, Soulcalibur III, and BlazBlue:
-  - Circular weathered basalt flagstone bell-tower platform (R = 6.2) with inlaid tarnished-brass compass & beveled curb
-  - 8 chamfered octagonal gothic cathedral piers with curved multi-segment pointed lancet arches
-  - Illuminated gothic stained-glass lancets & wrought-iron parapet balustrade framing the scarred moon cleanly
-  - 4 wrought-iron Gothic Fire Braziers with live flickering warm-amber flames around the outer perimeter
-  - Floating warm fire-embers AND tumbling dark-crimson gothic rose petals!
+Inspired by Castlevania: Lament of Innocence, Dark Souls, Demon's Souls, Soulcalibur IV, and BlazBlue:
+  - Circular weathered basalt flagstone bell-tower platform (R = 6.2) with inlaid tarnished-brass compass & beveled Ring-Out curb
+  - 8 monumental chamfered octagonal gothic cathedral piers with a wide grand Rear Sanctuary Arch framing the scarred blood moon cleanly
+  - Integrated Gothic masonry lancet wall bays with recessed luminous stained-glass windows (zero floating billboards!)
+  - Monumental weathered bronze Belfry Bell suspended high inside the rear cathedral arch vault on iron chains
+  - Continuous carved Gothic stone parapet balustrade connecting pier-to-pier
+  - 4 ornate wrought-iron Gothic Fire Braziers with glowing molten ember beds, live flickering 3D flames, and warm floor firelight pools
+  - Floating warm fire-embers AND tumbling dark-crimson gothic rose petals
 """
 import math
 import random
@@ -20,27 +22,90 @@ class Arena3D:
         self.radius = radius
         self.floor_tris = []    # (v0, v1, v2, uv0, uv1, uv2, rgb)
         self.rim_tris = []      # Beveled stone curb + cliff masonry drop-off
-        self.pillar_tris = []   # Octagonal gothic piers, capitals, pointed arch ribs, balustrade, brazier bowls
-        self.glass_tris = []    # Illuminated stained-glass lancets
-        self.spire_tris = []    # Pillar pinnacles & distant belfry spires
-        self.rune_rings = []    # Refined antique-brass & crimson compass rings for crisp SW floor detail
-        self.braziers = []      # (x, y_bowl_top, z) world positions for live flickering flame VFX!
+        self.pillar_tris = []   # Octagonal gothic piers, capitals, pointed arch ribs, masonry walls, balustrade, braziers
+        self.glass_tris = []    # Recessed illuminated stained-glass lancets (emissive!)
+        self.spire_tris = []    # Pier pinnacles, cathedral bell, iron chains & distant spires
+        self.ember_tris = []    # Glowing molten brazier ember cores (unlit warm emissive!)
+        self.rune_rings = []    # Antique-brass & crimson compass rings for crisp SW floor detail
+        self.braziers = []      # (x, y_bowl_top, z) world positions for live flickering flame VFX & floor firelight pools
         self.embers = []        # Rising warm brazier sparks
-        self.petals = []        # Tumbling dark-crimson gothic rose petals!
+        self.petals = []        # Tumbling dark-crimson gothic rose petals
 
         self._build_floor()
         self._build_belfry()
         self._build_braziers()
         self._init_particles()
 
+    def _add_prism_at(self, target_list, cx, cz, y0, y1, r0, r1, rgb_base, sides=6,
+                      uv_u=(0.02, 0.46), uv_v=(0.02, 0.48), phase=None):
+        u0, u1 = uv_u
+        v0, v1 = uv_v
+        ph = (math.pi / sides) if phase is None else phase
+        for k in range(sides):
+            a0 = (k / float(sides)) * math.pi * 2.0 + ph
+            a1 = ((k + 1) / float(sides)) * math.pi * 2.0 + ph
+            c0, s0 = math.cos(a0), math.sin(a0)
+            c1, s1 = math.cos(a1), math.sin(a1)
+            am = 0.5 * (a0 + a1)
+            shade = 0.78 + 0.28 * max(-0.5, math.cos(am - 0.7))
+            col = (
+                min(255, max(8, int(rgb_base[0] * shade))),
+                min(255, max(8, int(rgb_base[1] * shade))),
+                min(255, max(10, int(rgb_base[2] * shade))),
+            )
+            p0 = (cx + c0 * r0, y0, cz + s0 * r0)
+            p1 = (cx + c1 * r0, y0, cz + s1 * r0)
+            p2 = (cx + c1 * r1, y1, cz + s1 * r1)
+            p3 = (cx + c0 * r1, y1, cz + s0 * r1)
+            target_list.append((p0, p1, p2, (u0, v1), (u1, v1), (u1, v0), col))
+            target_list.append((p0, p2, p3, (u0, v1), (u1, v0), (u0, v0), col))
+
+    def _add_spire(self, cx, base_y, cz, rad, height, rgb, sides=4):
+        top = (cx, base_y + height, cz)
+        for k in range(sides):
+            a0 = (k / float(sides)) * math.pi * 2.0 + math.pi * 0.25
+            a1 = ((k + 1) / float(sides)) * math.pi * 2.0 + math.pi * 0.25
+            p0 = (cx + math.cos(a0) * rad, base_y, cz + math.sin(a0) * rad)
+            p1 = (cx + math.cos(a1) * rad, base_y, cz + math.sin(a1) * rad)
+            sh = 0.84 if k % 2 == 0 else 1.08
+            col = (min(255, int(rgb[0] * sh)), min(255, int(rgb[1] * sh)), min(255, int(rgb[2] * sh)))
+            self.spire_tris.append((p0, p1, top, (0.04, 0.45), (0.44, 0.45), (0.24, 0.04), col))
+
+    def _add_quad(self, target_list, a, b, c, d, uv0, uv1, uv2, uv3, rgb):
+        target_list.append((a, b, c, uv0, uv1, uv2, rgb))
+        target_list.append((a, c, d, uv0, uv2, uv3, rgb))
+
+    def _add_box_beam(self, target_list, p0, p1, half_w, half_h, rgb, uv_v=(0.04, 0.42)):
+        """Build a 3D volumetric stone arch rib or beam with depth so it never looks paper-thin."""
+        dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        hl = max(1e-4, math.hypot(dx, dz))
+        # Horizontal normal perpendicular to beam
+        nx, nz = -dz / hl * half_w, dx / hl * half_w
+        a0 = (p0[0] - nx, p0[1] - half_h, p0[2] - nz)
+        a1 = (p0[0] + nx, p0[1] - half_h, p0[2] + nz)
+        a2 = (p0[0] + nx, p0[1] + half_h, p0[2] + nz)
+        a3 = (p0[0] - nx, p0[1] + half_h, p0[2] - nz)
+        b0 = (p1[0] - nx, p1[1] - half_h, p1[2] - nz)
+        b1 = (p1[0] + nx, p1[1] - half_h, p1[2] + nz)
+        b2 = (p1[0] + nx, p1[1] + half_h, p1[2] + nz)
+        b3 = (p1[0] - nx, p1[1] + half_h, p1[2] - nz)
+        v0, v1 = uv_v
+        c_dark = (max(8, int(rgb[0] * 0.72)), max(8, int(rgb[1] * 0.72)), max(10, int(rgb[2] * 0.72)))
+        c_top = (min(255, int(rgb[0] * 1.12)), min(255, int(rgb[1] * 1.12)), min(255, int(rgb[2] * 1.12)))
+        # Inner & outer vertical faces + soffit underside + top face
+        self._add_quad(target_list, a1, b1, b2, a2, (0.04, v1), (0.44, v1), (0.44, v0), (0.04, v0), rgb)
+        self._add_quad(target_list, b0, a0, a3, b3, (0.04, v1), (0.44, v1), (0.44, v0), (0.04, v0), rgb)
+        self._add_quad(target_list, a0, b0, b1, a1, (0.04, v1), (0.44, v1), (0.44, v0), (0.04, v0), c_dark)
+        self._add_quad(target_list, a3, a2, b2, b3, (0.04, v1), (0.44, v1), (0.44, v0), (0.04, v0), c_top)
+
     def _build_floor(self):
-        segs = 32
+        segs = 36
         R = self.radius
         r1 = R * 0.38
         r2 = R * 0.74
         for i in range(segs):
-            a0 = (i / segs) * math.pi * 2.0
-            a1 = ((i + 1) / segs) * math.pi * 2.0
+            a0 = (i / float(segs)) * math.pi * 2.0
+            a1 = ((i + 1) / float(segs)) * math.pi * 2.0
             c0, s0 = math.cos(a0), math.sin(a0)
             c1, s1 = math.cos(a1), math.sin(a1)
 
@@ -72,25 +137,29 @@ class Arena3D:
             self.floor_tris.append((p20, p21, p31, uv20, uv21, uv31, (sh2, sh2 - 2, sh2 + 8)))
             self.floor_tris.append((p20, p31, p30, uv20, uv31, uv30, (sh2, sh2 - 2, sh2 + 8)))
 
-            # Sculpted raised stone bevel lip + deep masonry belfry drop-off (dramatic Ring Out edge!)
-            po0 = (c0 * (R + 0.16), -0.08, s0 * (R + 0.16))
-            po1 = (c1 * (R + 0.16), -0.08, s1 * (R + 0.16))
-            pb0 = (c0 * (R + 0.24), -3.2, s0 * (R + 0.24))
-            pb1 = (c1 * (R + 0.24), -3.2, s1 * (R + 0.24))
-            # Beveled curb rim
-            self.rim_tris.append((p30, p31, po1, (0.0, 0.0), (0.48, 0.0), (0.48, 0.15), (48, 42, 58)))
-            self.rim_tris.append((p30, po1, po0, (0.0, 0.0), (0.48, 0.15), (0.0, 0.15), (44, 38, 54)))
-            # Vertical belfry cliff stone
-            self.rim_tris.append((po0, po1, pb1, (0.0, 0.15), (0.48, 0.15), (0.48, 1.0), (24, 20, 32)))
-            self.rim_tris.append((po0, pb1, pb0, (0.0, 0.15), (0.48, 1.0), (0.0, 1.0), (20, 17, 28)))
+            # Sculpted stepped gothic stone Ring-Out curb molding + deep belfry masonry cliff drop-off!
+            p_lip0 = (c0 * (R + 0.08), 0.045, s0 * (R + 0.08))
+            p_lip1 = (c1 * (R + 0.08), 0.045, s1 * (R + 0.08))
+            po0 = (c0 * (R + 0.24), -0.06, s0 * (R + 0.24))
+            po1 = (c1 * (R + 0.24), -0.06, s1 * (R + 0.24))
+            pb0 = (c0 * (R + 0.34), -3.6, s0 * (R + 0.34))
+            pb1 = (c1 * (R + 0.34), -3.6, s1 * (R + 0.34))
+            # Raised bronze-stone Ring-Out curb bevel (crisp silhouette at 480p!)
+            self.rim_tris.append((p30, p31, p_lip1, (0.04, 0.56), (0.44, 0.56), (0.44, 0.64), (72, 56, 62)))
+            self.rim_tris.append((p30, p_lip1, p_lip0, (0.04, 0.56), (0.44, 0.64), (0.04, 0.64), (66, 52, 58)))
+            self.rim_tris.append((p_lip0, p_lip1, po1, (0.04, 0.64), (0.44, 0.64), (0.44, 0.74), (48, 42, 58)))
+            self.rim_tris.append((p_lip0, po1, po0, (0.04, 0.64), (0.44, 0.74), (0.04, 0.74), (44, 38, 54)))
+            # Deep vertical cathedral belfry stone masonry drop-off
+            self.rim_tris.append((po0, po1, pb1, (0.02, 0.02), (0.46, 0.02), (0.46, 0.48), (24, 20, 32)))
+            self.rim_tris.append((po0, pb1, pb0, (0.02, 0.02), (0.46, 0.48), (0.02, 0.48), (20, 17, 28)))
 
         # Tarnished antique brass & muted liturgical crimson inlaid floor rings for SW mode!
         for rr, col, npts in (
-            (R * 0.965, (186, 52, 64), 40),    # Ring-out danger curb seal
-            (R * 0.925, (132, 108, 76), 40),   # Tarnished brass outer molding
-            (R * 0.74,  (82, 74, 96), 32),     # Flagstone masonry seam
-            (R * 0.38,  (156, 124, 78), 28),   # Brass astrolabe ring
-            (R * 0.22,  (148, 44, 56), 20),    # Inner crimson rose medallion
+            (R * 0.965, (186, 52, 64), 40),
+            (R * 0.925, (132, 108, 76), 40),
+            (R * 0.74,  (82, 74, 96), 32),
+            (R * 0.38,  (156, 124, 78), 28),
+            (R * 0.22,  (148, 44, 56), 20),
         ):
             pts = [
                 (math.cos(k * math.pi * 2.0 / npts) * rr, 0.016, math.sin(k * math.pi * 2.0 / npts) * rr)
@@ -98,214 +167,246 @@ class Arena3D:
             ]
             self.rune_rings.append((pts, col))
 
-    def _add_oct_column(self, target_list, cx, y0, y1, r0, r1, rgb_light, rgb_dark, sides=6):
-        """Add a sculpted chamfered gothic column/plinth/brazier prism with faceted lighting contrast."""
-        for k in range(sides):
-            a0 = (k / sides) * math.pi * 2.0
-            a1 = ((k + 1) / sides) * math.pi * 2.0
-            c0, s0 = math.cos(a0), math.sin(a0)
-            c1, s1 = math.cos(a1), math.sin(a1)
-            p0 = (cx + c0 * r0, y0, s0 * r0)
-            p1 = (cx + c1 * r0, y0, s1 * r0)
-            p2 = (cx + c1 * r1, y1, s1 * r1)
-            p3 = (cx + c0 * r1, y1, s0 * r1)
-            # Wait: caller passes (cx, cz) — use helper below!
-            _ = (p0, p1, p2, p3)
-
-    def _add_prism_at(self, target_list, cx, cz, y0, y1, r0, r1, rgb_base, sides=6, uv_u=(0.0, 0.48), uv_v=(0.0, 1.0)):
-        u0, u1 = uv_u
-        v0, v1 = uv_v
-        for k in range(sides):
-            a0 = (k / sides) * math.pi * 2.0 + math.pi / sides
-            a1 = ((k + 1) / sides) * math.pi * 2.0 + math.pi / sides
-            c0, s0 = math.cos(a0), math.sin(a0)
-            c1, s1 = math.cos(a1), math.sin(a1)
-            # Subtle directional moonlight shading baked per facet!
-            am = 0.5 * (a0 + a1)
-            shade = 0.78 + 0.28 * max(-0.5, math.cos(am - 0.7))
-            col = (
-                min(255, max(8, int(rgb_base[0] * shade))),
-                min(255, max(8, int(rgb_base[1] * shade))),
-                min(255, max(10, int(rgb_base[2] * shade))),
-            )
-            p0 = (cx + c0 * r0, y0, cz + s0 * r0)
-            p1 = (cx + c1 * r0, y0, cz + s1 * r0)
-            p2 = (cx + c1 * r1, y1, cz + s1 * r1)
-            p3 = (cx + c0 * r1, y1, cz + s0 * r1)
-            target_list.append((p0, p1, p2, (u0, v1), (u1, v1), (u1, v0), col))
-            target_list.append((p0, p2, p3, (u0, v1), (u1, v0), (u0, v0), col))
-
-    def _add_spire(self, cx, base_y, cz, rad, height, rgb):
-        sides = 4
-        top = (cx, base_y + height, cz)
-        for k in range(sides):
-            a0 = (k / sides) * math.pi * 2.0 + math.pi * 0.25
-            a1 = ((k + 1) / sides) * math.pi * 2.0 + math.pi * 0.25
-            p0 = (cx + math.cos(a0) * rad, base_y, cz + math.sin(a0) * rad)
-            p1 = (cx + math.cos(a1) * rad, base_y, cz + math.sin(a1) * rad)
-            sh = 0.84 if k % 2 == 0 else 1.08
-            col = (min(255, int(rgb[0] * sh)), min(255, int(rgb[1] * sh)), min(255, int(rgb[2] * sh)))
-            self.spire_tris.append((p0, p1, top, (0.0, 0.5), (0.48, 0.5), (0.24, 0.0), col))
-
-    def _add_quad(self, target_list, a, b, c, d, uv0, uv1, uv2, uv3, rgb):
-        target_list.append((a, b, c, uv0, uv1, uv2, rgb))
-        target_list.append((a, c, d, uv0, uv2, uv3, rgb))
+    def _build_cathedral_bell(self, cx, cz, y_top):
+        """Sculpt Saint Veronika's monumental weathered bronze cathedral bell suspended in the rear arch!"""
+        # Bell cross-section stations from crown yoke down to flared sound bow lip
+        bell_col = (112, 90, 62)
+        rim_col = (148, 118, 76)
+        # Heavy carved stone-and-iron belfry crossbar spanning across upper rear vault
+        self._add_box_beam(
+            self.spire_tris,
+            (cx - 2.6, y_top + 0.35, cz),
+            (cx + 2.6, y_top + 0.35, cz),
+            0.22, 0.22, (36, 32, 46), uv_v=(0.04, 0.30)
+        )
+        # Twin wrought-iron hanging chains dropping to bell crown
+        for sx in (-0.36, 0.36):
+            self._add_prism_at(self.spire_tris, cx + sx, cz, y_top - 0.15, y_top + 0.40, 0.06, 0.06, (42, 38, 52), sides=4)
+        # Sculpted Gothic Bronze Bell Body (flared historic church bell profile!)
+        bell_rings = [
+            (y_top - 0.10, y_top - 0.42, 0.26, 0.44, bell_col),
+            (y_top - 0.42, y_top - 1.12, 0.44, 0.62, bell_col),
+            (y_top - 1.12, y_top - 1.62, 0.62, 0.96, rim_col),  # Flared bronze sound bow!
+            (y_top - 1.62, y_top - 1.78, 0.96, 1.05, rim_col),  # Thick outer bell lip
+        ]
+        for y0, y1, r0, r1, col in bell_rings:
+            self._add_prism_at(self.spire_tris, cx, cz, y1, y0, r1, r0, col, sides=10, uv_u=(0.04, 0.44), uv_v=(0.54, 0.86))
+        # Bronze clapper sphere hanging subtly inside lip
+        self._add_prism_at(self.spire_tris, cx, cz, y_top - 2.02, y_top - 1.58, 0.14, 0.08, (54, 46, 40), sides=6)
 
     def _build_belfry(self):
-        # 8 monumental chamfered gothic belfry piers arranged so the central rear bay (-Z)
-        # opens WIDE directly onto the scarred pale moon & ruined cathedral skyline!
-        n_pillars = 8
-        dist = self.radius + 5.8
-        # Offset angles by pi/8 so bays sit centered at -Z (-pi/2), +Z (+pi/2), -X, +X!
-        angles = [(i / n_pillars) * math.pi * 2.0 + math.pi / 8.0 for i in range(n_pillars)]
+        # Architectural 8-pier octagonal cathedral belfry with a GRAND WIDE REAR SANCTUARY BAY (-125° .. -55°)
+        # so the blood-rimmed moon & cathedral skyline shine cleanly center-stage with ZERO pillar occlusion!
+        dist = self.radius + 5.6
+        # Symmetric angles in degrees (0=+X, -90=-Z rear moon bay, +90=+Z front camera side):
+        pier_degs = [-125.0, -55.0, -14.0, 32.0, 74.0, 106.0, 148.0, -166.0]
+        angles = [math.radians(d) for d in pier_degs]
+        n_pillars = len(angles)
 
         for i in range(n_pillars):
             ang = angles[i]
             px, pz = math.cos(ang) * dist, math.sin(ang) * dist
 
-            # Tiered gothic plinth base
-            self._add_prism_at(self.pillar_tris, px, pz, -2.6, -0.5, 0.82, 0.72, (28, 25, 40), sides=6, uv_v=(0.5, 1.0))
-            self._add_prism_at(self.pillar_tris, px, pz, -0.5, 0.35, 0.72, 0.54, (36, 32, 48), sides=6, uv_v=(0.5, 0.85))
-            # Tall slender chamfered stone column shaft
-            self._add_prism_at(self.pillar_tris, px, pz, 0.35, 8.2, 0.44, 0.40, (40, 36, 54), sides=6, uv_v=(0.0, 0.55))
-            # Sculpted gothic carved capital + abacus
-            self._add_prism_at(self.pillar_tris, px, pz, 8.2, 8.75, 0.40, 0.66, (50, 44, 66), sides=6, uv_v=(0.5, 0.75))
-            self._add_prism_at(self.pillar_tris, px, pz, 8.75, 9.05, 0.66, 0.52, (42, 36, 56), sides=6, uv_v=(0.5, 0.65))
-            # Slender pointed cathedral pinnacle spire atop every pier
-            self._add_spire(px, 9.05, pz, 0.46, 3.8, (26, 22, 38))
+            # Monumental tiered Gothic clustered pier (plinth + molded base + fluted octagonal shaft + capital + finial)
+            self._add_prism_at(self.pillar_tris, px, pz, -3.2, -0.55, 0.92, 0.80, (26, 23, 38), sides=8, uv_v=(0.54, 0.98))
+            self._add_prism_at(self.pillar_tris, px, pz, -0.55, 0.42, 0.78, 0.56, (38, 34, 52), sides=8, uv_v=(0.54, 0.88))
+            self._add_prism_at(self.pillar_tris, px, pz, 0.42, 7.65, 0.46, 0.42, (44, 40, 58), sides=8, uv_v=(0.02, 0.48))
+            # Decorative mid-shaft stone band ring (authentic Gothic cathedral pier!)
+            self._add_prism_at(self.pillar_tris, px, pz, 3.85, 4.18, 0.54, 0.54, (54, 48, 68), sides=8, uv_v=(0.54, 0.72))
+            # Sculpted carved Gothic capital + flared abacus
+            self._add_prism_at(self.pillar_tris, px, pz, 7.65, 8.28, 0.42, 0.72, (52, 46, 68), sides=8, uv_v=(0.54, 0.78))
+            self._add_prism_at(self.pillar_tris, px, pz, 8.28, 8.62, 0.72, 0.54, (44, 38, 60), sides=8, uv_v=(0.54, 0.68))
+            # Tall crocketed cathedral pinnacle spire atop every pier!
+            self._add_spire(px, 8.62, pz, 0.48, 4.2, (28, 24, 42), sides=4)
 
-            # Connect pier i -> pier (i+1) with true curved multi-segment pointed gothic arch ribs!
+            # Connect pier i -> pier (i+1)
             next_ang = angles[(i + 1) % n_pillars]
             nx, nz = math.cos(next_ang) * dist, math.sin(next_ang) * dist
             dx, dz = nx - px, nz - pz
             mx, mz = (px + nx) * 0.5, (pz + nz) * 0.5
+            bay_len = max(1e-4, math.hypot(dx, dz))
+            # Inward normal toward arena center
+            inv_l = 1.0 / max(1e-4, math.hypot(mx, mz))
+            inx, inz = -mx * inv_l, -mz * inv_l
 
-            # Curved pointed gothic arch (4 segments per side rising from y=6.0 to apex y=8.85!)
+            # Bay 0 is the Grand Rear Moon Sanctuary Bay (pier -125° -> -55°)!
+            is_moon_bay = (i == 0)
+            # Bays 1 (right flank -55° -> -14°) and 7 (left flank -166° -> -125°) are Monumental Integrated Stained-Glass Wall Bays!
+            is_glass_bay = (i in (1, 7, 2, 6))
+
+            # 1. Volumetric 3D Pointed Gothic Cathedral Arch Ribs spanning EVERY bay!
+            apex_y = 9.45 if is_moon_bay else 8.45
+            spring_y = 6.20 if is_moon_bay else 5.55
             for side_dir in (0, 1):
                 pts_curve = []
-                n_seg = 4
+                n_seg = 5
                 for s in range(n_seg + 1):
-                    u = s / float(n_seg)  # 0 at pier, 1 at pointed apex
-                    t = 0.04 + 0.46 * u if side_dir == 0 else 0.96 - 0.46 * u
-                    # Gothic pointed arch curve (steep rise near springing, meeting sharply at apex)
-                    y = 5.95 + 2.90 * math.sin(u * math.pi * 0.5) ** 0.82
+                    u = s / float(n_seg)
+                    t = 0.03 + 0.47 * u if side_dir == 0 else 0.97 - 0.47 * u
+                    y = spring_y + (apex_y - spring_y) * (math.sin(u * math.pi * 0.5) ** 0.78)
                     pts_curve.append((px + dx * t, y, pz + dz * t))
                 for s in range(n_seg):
-                    a0, a1 = pts_curve[s], pts_curve[s + 1]
-                    thick = 0.34
-                    q0 = (a0[0], a0[1] - thick, a0[2])
-                    q1 = (a1[0], a1[1] - thick, a1[2])
-                    q2 = (a1[0], a1[1] + thick * 0.45, a1[2])
-                    q3 = (a0[0], a0[1] + thick * 0.45, a0[2])
-                    self._add_quad(
-                        self.pillar_tris, q0, q1, q2, q3,
-                        (0.0, 0.55), (0.48, 0.55), (0.48, 0.38), (0.0, 0.38),
-                        (44, 38, 58)
+                    self._add_box_beam(
+                        self.pillar_tris, pts_curve[s], pts_curve[s + 1],
+                        0.26 if is_moon_bay else 0.22,
+                        0.24 if is_moon_bay else 0.20,
+                        (48, 42, 64), uv_v=(0.54, 0.78)
                     )
 
-            # Low carved stone parapet wall + gothic open balustrade posts between piers
-            r_y0, r_y1 = -0.75, 0.52
-            p_a = (px + dx * 0.07, r_y0, pz + dz * 0.07)
-            p_b = (px + dx * 0.93, r_y0, pz + dz * 0.93)
-            p_c = (px + dx * 0.93, r_y1, pz + dz * 0.93)
-            p_d = (px + dx * 0.07, r_y1, pz + dz * 0.07)
-            self._add_quad(
-                self.pillar_tris, p_a, p_b, p_c, p_d,
-                (0.0, 1.0), (0.48, 1.0), (0.48, 0.52), (0.0, 0.52),
-                (30, 26, 42)
-            )
-            # Slender stone rail cap & 4 gothic balustrade mullions along the parapet
-            cap_y0, cap_y1 = 1.05, 1.22
-            c_a = (px + dx * 0.07, cap_y0, pz + dz * 0.07)
-            c_b = (px + dx * 0.93, cap_y0, pz + dz * 0.93)
-            c_c = (px + dx * 0.93, cap_y1, pz + dz * 0.93)
-            c_d = (px + dx * 0.07, cap_y1, pz + dz * 0.07)
-            self._add_quad(
-                self.pillar_tris, c_a, c_b, c_c, c_d,
-                (0.0, 0.65), (0.48, 0.65), (0.48, 0.55), (0.0, 0.55),
-                (44, 38, 58)
-            )
-            for mk in (0.24, 0.42, 0.58, 0.76):
-                bx, bz = px + dx * mk, pz + dz * mk
-                self._add_prism_at(self.pillar_tris, bx, bz, 0.50, 1.08, 0.09, 0.08, (36, 32, 48), sides=4, uv_v=(0.5, 0.8))
+            # Suspend Saint Veronika's Monumental Bronze Bell cleanly in the upper vault of the Grand Moon Arch!
+            if is_moon_bay:
+                self._build_cathedral_bell(mx, mz, 9.18)
 
-            # Tall ornate Stained-Glass Cathedral Lancet Windows ONLY on diagonal flank bays (i % 2 == 0)
-            # leaving the cardinal rear bay directly behind the fighters OPEN so the giant scarred moon shines through!
-            bay_mid_ang = math.atan2(mz, mx)
-            # Skip any bay facing nearly due -Z (where the moon sits in camera view!)
-            is_moon_bay = abs(math.atan2(math.sin(bay_mid_ang + math.pi * 0.5), math.cos(bay_mid_ang + math.pi * 0.5))) < 0.55
-            if (i % 2 == 0) and not is_moon_bay:
-                inv_l = 1.0 / max(1e-4, math.hypot(mx, mz))
-                inx, inz = -mx * inv_l * 0.14, -mz * inv_l * 0.14
-                w_out = 0.23
-                w_in = 0.18
-                # Luminous stained-glass lancet pane (3 vertical tonal tiers + pointed crown for rich gothic look in both GL & SW!)
-                g0 = (mx - dx * w_in, 1.24, mz - dz * w_in)
-                g1 = (mx + dx * w_in, 1.24, mz + dz * w_in)
-                gm0 = (mx - dx * w_in, 3.20, mz - dz * w_in)
-                gm1 = (mx + dx * w_in, 3.20, mz + dz * w_in)
-                g2 = (mx + dx * w_in, 5.15, mz + dz * w_in)
-                g3 = (mx - dx * w_in, 5.15, mz - dz * w_in)
-                gtop = (mx, 6.95, mz)
-                self._add_quad(self.glass_tris, g0, g1, gm1, gm0, (0.53, 0.98), (0.97, 0.98), (0.97, 0.62), (0.53, 0.62), (116, 26, 52))
-                self._add_quad(self.glass_tris, gm0, gm1, g2, g3, (0.53, 0.62), (0.97, 0.62), (0.97, 0.28), (0.53, 0.28), (156, 38, 66))
-                self.glass_tris.append((g3, g2, gtop, (0.53, 0.28), (0.97, 0.28), (0.75, 0.03), (198, 64, 86)))
-                # Slender gothic perimeter frame posts & interior stone lancet tracery bars (strictly non-overlapping!)
-                for side_w in (-1.0, 1.0):
-                    p_in_x, p_in_z = mx + dx * (side_w * w_in), mz + dz * (side_w * w_in)
-                    p_ou_x, p_ou_z = mx + dx * (side_w * w_out), mz + dz * (side_w * w_out)
-                    self._add_quad(
-                        self.pillar_tris,
-                        (p_in_x, 1.22, p_in_z), (p_ou_x, 1.22, p_ou_z),
-                        (p_ou_x, 5.20, p_ou_z), (p_in_x, 5.20, p_in_z),
-                        (0.0, 0.5), (0.12, 0.5), (0.12, 0.0), (0.0, 0.0), (26, 22, 38)
-                    )
-                    # Pointed arch frame rim bar
-                    self._add_quad(
-                        self.pillar_tris,
-                        (p_in_x, 5.15, p_in_z), (p_ou_x, 5.20, p_ou_z),
-                        (mx, 7.22, mz), (mx, 6.92, mz),
-                        (0.0, 0.3), (0.12, 0.3), (0.12, 0.0), (0.0, 0.0), (28, 24, 40)
-                    )
-                # Center vertical stone mullion + horizontal transom sitting cleanly in front of glass
-                mw = 0.018
-                m_x, m_z = mx + inx * 0.9, mz + inz * 0.9
+            # 2. Integrated Gothic Wall Bay + Recessed Luminous Stained-Glass Lancet Window (ZERO floating billboards!)
+            if is_glass_bay:
+                # Solid carved lower cathedral masonry wall (from cliff base y=-1.8 up to window sill y=1.35!)
+                wall_d = 0.24
+                w_a = (px + dx * 0.04, -1.8, pz + dz * 0.04)
+                w_b = (px + dx * 0.96, -1.8, pz + dz * 0.96)
+                w_c = (px + dx * 0.96, 1.38, pz + dz * 0.96)
+                w_d = (px + dx * 0.04, 1.38, pz + dz * 0.04)
                 self._add_quad(
-                    self.pillar_tris,
-                    (m_x - dx * mw, 1.24, m_z - dz * mw), (m_x + dx * mw, 1.24, m_z + dz * mw),
-                    (m_x + dx * mw, 6.65, m_z + dz * mw), (m_x - dx * mw, 6.65, m_z - dz * mw),
-                    (0.0, 0.5), (0.08, 0.5), (0.08, 0.0), (0.0, 0.0), (22, 18, 32)
+                    self.pillar_tris, w_a, w_b, w_c, w_d,
+                    (0.02, 0.98), (0.46, 0.98), (0.46, 0.52), (0.02, 0.52),
+                    (32, 28, 44)
                 )
-                for ty in (3.18, 5.12):
+                # Carved stone sill ledge projecting slightly inward
+                self._add_box_beam(
+                    self.pillar_tris,
+                    (px + dx * 0.04 + inx * 0.14, 1.38, pz + dz * 0.04 + inz * 0.14),
+                    (px + dx * 0.96 + inx * 0.14, 1.38, pz + dz * 0.96 + inz * 0.14),
+                    0.20, 0.14, (50, 44, 66), uv_v=(0.54, 0.72)
+                )
+
+                # Solid flanking stone masonry jamb walls connecting piers seamlessly into the stained-glass window!
+                win_t0, win_t1 = 0.20, 0.80
+                for j0, j1 in ((0.04, win_t0), (win_t1, 0.96)):
+                    ja = (px + dx * j0, 1.38, pz + dz * j0)
+                    jb = (px + dx * j1, 1.38, pz + dz * j1)
+                    jc = (px + dx * j1, 6.20, pz + dz * j1)
+                    jd = (px + dx * j0, 6.20, pz + dz * j0)
                     self._add_quad(
-                        self.pillar_tris,
-                        (m_x - dx * w_in, ty - 0.07, m_z - dz * w_in), (m_x + dx * w_in, ty - 0.07, m_z + dz * w_in),
-                        (m_x + dx * w_in, ty + 0.07, m_z + dz * w_in), (m_x - dx * w_in, ty + 0.07, m_z - dz * w_in),
-                        (0.0, 0.4), (0.45, 0.4), (0.45, 0.34), (0.0, 0.34), (22, 18, 32)
+                        self.pillar_tris, ja, jb, jc, jd,
+                        (0.02, 0.48), (0.24, 0.48), (0.24, 0.02), (0.02, 0.02),
+                        (36, 32, 48)
                     )
+                # Stone masonry spandrel triangles filling cleanly above the lancet arch up to the bay arch!
+                sp_l = (px + dx * 0.04, 6.18, pz + dz * 0.04)
+                sp_r = (px + dx * 0.96, 6.18, pz + dz * 0.96)
+                sp_wl = (px + dx * win_t0, 5.45, pz + dz * win_t0)
+                sp_wr = (px + dx * win_t1, 5.45, pz + dz * win_t1)
+                sp_top = (mx, 7.35, mz)
+                self.pillar_tris.append((sp_l, sp_wl, sp_top, (0.02, 0.48), (0.22, 0.48), (0.44, 0.04), (34, 30, 46)))
+                self.pillar_tris.append((sp_wr, sp_r, sp_top, (0.26, 0.48), (0.46, 0.48), (0.04, 0.04), (34, 30, 46)))
+
+                # Recessed Luminous Pointed Stained-Glass Cathedral Window (set 0.16m behind masonry plane, ZERO ugly crossbars!)
+                rx_off, rz_off = -inx * 0.16, -inz * 0.16
+                gl_l0 = (px + dx * win_t0 + rx_off, 1.42, pz + dz * win_t0 + rz_off)
+                gl_r0 = (px + dx * win_t1 + rx_off, 1.42, pz + dz * win_t1 + rz_off)
+                gl_l1 = (px + dx * win_t0 + rx_off, 5.48, pz + dz * win_t0 + rz_off)
+                gl_r1 = (px + dx * win_t1 + rx_off, 5.48, pz + dz * win_t1 + rz_off)
+                gl_lm = (px + dx * (win_t0 + 0.14) + rx_off, 6.62, pz + dz * (win_t0 + 0.14) + rz_off)
+                gl_rm = (px + dx * (win_t1 - 0.14) + rx_off, 6.62, pz + dz * (win_t1 - 0.14) + rz_off)
+                gl_apex = (mx + rx_off, 7.28, mz + rz_off)
+                # Map right half of arena_gothic.png (u=0.51..0.99, v=0.02..0.98) smoothly across full pointed lancet!
+                self._add_quad(
+                    self.glass_tris, gl_l0, gl_r0, gl_r1, gl_l1,
+                    (0.51, 0.98), (0.99, 0.98), (0.99, 0.34), (0.51, 0.34),
+                    (172, 42, 68)
+                )
+                self._add_quad(
+                    self.glass_tris, gl_l1, gl_r1, gl_rm, gl_lm,
+                    (0.51, 0.34), (0.99, 0.34), (0.87, 0.12), (0.63, 0.12),
+                    (206, 56, 82)
+                )
+                self.glass_tris.append((gl_lm, gl_rm, gl_apex, (0.63, 0.12), (0.87, 0.12), (0.75, 0.02), (224, 72, 92)))
+
+                # Sculpted Gothic Stone Architrave Hood-Moulding framing the pointed glass cleanly!
+                self._add_box_beam(self.pillar_tris, gl_l1, gl_lm, 0.14, 0.14, (54, 48, 70), uv_v=(0.54, 0.72))
+                self._add_box_beam(self.pillar_tris, gl_lm, gl_apex, 0.14, 0.14, (54, 48, 70), uv_v=(0.54, 0.72))
+                self._add_box_beam(self.pillar_tris, gl_r1, gl_rm, 0.14, 0.14, (54, 48, 70), uv_v=(0.54, 0.72))
+                self._add_box_beam(self.pillar_tris, gl_rm, gl_apex, 0.14, 0.14, (54, 48, 70), uv_v=(0.54, 0.72))
+
+            else:
+                # 3. Open Sanctuary Bay & Front Bays: Continuous Carved Gothic Stone Parapet Balustrade!
+                # Solid carved lower dado wall + continuous beveled coping rail + sculpted Gothic stone balusters
+                p_a = (px + dx * 0.03, -1.6, pz + dz * 0.03)
+                p_b = (px + dx * 0.97, -1.6, pz + dz * 0.97)
+                p_c = (px + dx * 0.97, 0.56, pz + dz * 0.97)
+                p_d = (px + dx * 0.03, 0.56, pz + dz * 0.03)
+                self._add_quad(
+                    self.pillar_tris, p_a, p_b, p_c, p_d,
+                    (0.02, 0.98), (0.46, 0.98), (0.46, 0.54), (0.02, 0.54),
+                    (30, 26, 42)
+                )
+                # Sculpted 3D lower plinth rail & upper parapet coping rail!
+                self._add_box_beam(
+                    self.pillar_tris,
+                    (px + dx * 0.03, 0.56, pz + dz * 0.03),
+                    (px + dx * 0.97, 0.56, pz + dz * 0.97),
+                    0.18, 0.10, (44, 38, 58), uv_v=(0.54, 0.70)
+                )
+                self._add_box_beam(
+                    self.pillar_tris,
+                    (px + dx * 0.03, 1.24, pz + dz * 0.03),
+                    (px + dx * 0.97, 1.24, pz + dz * 0.97),
+                    0.20, 0.11, (52, 46, 68), uv_v=(0.54, 0.70)
+                )
+                # Evenly spaced Gothic carved balustrade colonnettes along the parapet
+                n_bal = 8 if is_moon_bay else 5
+                for b_idx in range(1, n_bal):
+                    mk = 0.06 + 0.88 * (b_idx / float(n_bal))
+                    bx, bz = px + dx * mk, pz + dz * mk
+                    self._add_prism_at(self.pillar_tris, bx, bz, 0.62, 1.18, 0.11, 0.085, (42, 36, 56), sides=6, uv_v=(0.54, 0.80))
+
+        # 4. Distant Ruined Cathedral Spires flanking the misty abyss (never blocking center moon!)
+        for deg, r_dist, base_y, rad, h in (
+            (-146.0, 22.0, -4.0, 1.35, 13.5),
+            (-132.0, 26.5, -5.0, 1.10, 11.0),
+            (-48.0,  26.5, -5.0, 1.15, 11.5),
+            (-34.0,  22.0, -4.0, 1.40, 14.0),
+        ):
+            a = math.radians(deg)
+            sx, sz = math.cos(a) * r_dist, math.sin(a) * r_dist
+            self._add_prism_at(self.spire_tris, sx, sz, base_y, base_y + h * 0.58, rad, rad * 0.72, (20, 16, 30), sides=4)
+            self._add_spire(sx, base_y + h * 0.58, sz, rad * 0.76, h * 0.46, (16, 13, 26), sides=4)
 
     def _build_braziers(self):
-        """Place 4 sculpted wrought-iron gothic fire braziers outside the combat edge for warm/cool contrast."""
-        b_rad = self.radius + 1.55
-        for deg in (-142.0, -38.0, 38.0, 142.0):
+        """Place 4 ornate sculpted gothic bronze & iron fire braziers with glowing ember beds!"""
+        b_rad = self.radius + 1.05  # Close to arena rim -> warm firelight bathes the outer flagstones!
+        for deg in (-136.0, -44.0, 44.0, 136.0):
             a = math.radians(deg)
             bx = math.cos(a) * b_rad
             bz = math.sin(a) * b_rad
-            # Stone plinth pedestal + tapered wrought-iron stand + flared gothic fire bowl!
-            self._add_prism_at(self.pillar_tris, bx, bz, -1.6, 0.0, 0.44, 0.36, (28, 24, 38), sides=6, uv_v=(0.5, 1.0))
-            self._add_prism_at(self.pillar_tris, bx, bz, 0.0, 0.72, 0.14, 0.10, (34, 30, 44), sides=6, uv_v=(0.0, 0.4))
-            self._add_prism_at(self.pillar_tris, bx, bz, 0.72, 1.06, 0.12, 0.36, (44, 34, 48), sides=6, uv_v=(0.5, 0.8))
-            self.braziers.append((bx, 1.08, bz))
+            # Tiered carved octagonal stone pedestal + wrought-iron stem + wide flared gothic cauldron bowl!
+            self._add_prism_at(self.pillar_tris, bx, bz, -2.0, 0.02, 0.54, 0.44, (28, 24, 38), sides=8, uv_v=(0.54, 0.96))
+            self._add_prism_at(self.pillar_tris, bx, bz, 0.02, 0.36, 0.44, 0.28, (38, 34, 50), sides=8, uv_v=(0.54, 0.80))
+            self._add_prism_at(self.pillar_tris, bx, bz, 0.36, 0.92, 0.16, 0.12, (36, 32, 46), sides=6, uv_v=(0.04, 0.42))
+            # Flared ornate hammered-bronze fire bowl
+            self._add_prism_at(self.pillar_tris, bx, bz, 0.92, 1.24, 0.14, 0.48, (64, 48, 42), sides=8, uv_v=(0.54, 0.78))
+            self._add_prism_at(self.pillar_tris, bx, bz, 1.24, 1.34, 0.48, 0.54, (84, 64, 48), sides=8, uv_v=(0.54, 0.68))
+
+            # Glowing molten orange-crimson ember dome nestled inside the cauldron rim (unlit emissive!)
+            n_em = 8
+            top_em = (bx, 1.44, bz)
+            for k in range(n_em):
+                a0 = (k / float(n_em)) * math.pi * 2.0
+                a1 = ((k + 1) / float(n_em)) * math.pi * 2.0
+                p0 = (bx + math.cos(a0) * 0.42, 1.26, bz + math.sin(a0) * 0.42)
+                p1 = (bx + math.cos(a1) * 0.42, 1.26, bz + math.sin(a1) * 0.42)
+                self.ember_tris.append((p0, p1, top_em, (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (255, 134, 36)))
+
+            self.braziers.append((bx, 1.32, bz))
 
     def _init_particles(self):
         rng = random.Random(2026)
-        # 26 drifting warm brazier sparks
-        for i in range(26):
+        # 32 drifting warm brazier sparks
+        for i in range(32):
             bx, by, bz = self.braziers[i % len(self.braziers)]
-            if i < 16:
+            if i < 20:
                 ex = bx + rng.uniform(-0.35, 0.35)
                 ez = bz + rng.uniform(-0.35, 0.35)
-                ey = by + rng.uniform(0.0, 4.5)
+                ey = by + rng.uniform(0.0, 4.6)
             else:
                 a = rng.uniform(0.0, math.pi * 2.0)
                 rr = rng.uniform(1.8, self.radius + 3.5)
@@ -313,54 +414,47 @@ class Arena3D:
             self.embers.append([
                 ex, ey, ez,
                 rng.uniform(-0.22, 0.22),
-                rng.uniform(0.45, 1.15),
+                rng.uniform(0.45, 1.18),
                 rng.uniform(-0.22, 0.22),
                 rng.uniform(0.0, 6.28),
                 rng.uniform(0.65, 1.35),
-                i % len(self.braziers) if i < 16 else -1,
+                i % len(self.braziers) if i < 20 else -1,
             ])
 
-        # 18 tumbling dark-crimson gothic rose petals drifting across the moonlit belfry!
-        for _ in range(18):
+        # 20 tumbling dark-crimson gothic rose petals drifting across the moonlit belfry
+        for _ in range(20):
             a = rng.uniform(0.0, math.pi * 2.0)
             rr = rng.uniform(0.5, self.radius + 2.4)
             self.petals.append([
                 math.cos(a) * rr,
                 rng.uniform(0.5, 5.8),
                 math.sin(a) * rr,
-                rng.uniform(0.35, 0.85),   # wind vx
-                rng.uniform(-0.48, -0.22), # gentle fall vy
-                rng.uniform(-0.25, 0.25),  # drift vz
-                rng.uniform(0.0, 6.28),    # tumble phase
-                rng.uniform(1.8, 3.6),     # tumble speed
+                rng.uniform(0.35, 0.85),
+                rng.uniform(-0.48, -0.22),
+                rng.uniform(-0.25, 0.25),
+                rng.uniform(0.0, 6.28),
+                rng.uniform(0.055, 0.095),
             ])
 
     def update(self, dt):
-        # Update rising brazier embers
         for e in self.embers:
-            e[6] += dt * 2.4
-            e[0] += (e[3] + math.sin(e[6]) * 0.22) * dt
+            e[6] += dt * 3.1
+            e[0] += (e[3] + math.sin(e[6]) * 0.24) * dt
             e[1] += e[4] * dt
-            e[2] += (e[5] + math.cos(e[6] * 0.8) * 0.22) * dt
+            e[2] += (e[5] + math.cos(e[6] * 0.8) * 0.24) * dt
             if e[1] > 6.2:
-                b_idx = e[8]
-                if b_idx >= 0:
-                    bx, by, bz = self.braziers[b_idx]
-                    e[0] = bx + math.sin(e[6] * 3.1) * 0.22
-                    e[1] = by + 0.05
-                    e[2] = bz + math.cos(e[6] * 2.7) * 0.22
-                else:
-                    e[1] = 0.25
-                    e[0] = math.cos(e[6] * 1.9) * (self.radius * 0.9)
-                    e[2] = math.sin(e[6] * 1.9) * (self.radius * 0.9)
+                e[1] = 1.32 if e[8] >= 0 else 0.25
+                if e[8] >= 0:
+                    bx, _, bz = self.braziers[e[8]]
+                    e[0] = bx + math.sin(e[6] * 2.3) * 0.26
+                    e[2] = bz + math.cos(e[6] * 1.9) * 0.26
 
-        # Update drifting rose petals
         for p in self.petals:
-            p[6] += dt * p[7]
-            p[0] += (p[3] + math.sin(p[6]) * 0.35) * dt
+            p[6] += dt * 2.4
+            p[0] += (p[3] + math.sin(p[6] * 1.4) * 0.45) * dt
             p[1] += p[4] * dt
-            p[2] += (p[5] + math.cos(p[6] * 0.9) * 0.28) * dt
-            if p[1] < 0.05 or abs(p[0]) > self.radius + 4.5:
-                p[0] = -self.radius - 2.0 + (p[6] % 4.0) * 1.2
-                p[1] = 5.4 + (p[6] % 1.4)
-                p[2] = math.sin(p[6] * 1.7) * (self.radius * 0.85)
+            p[2] += (p[5] + math.cos(p[6] * 1.1) * 0.32) * dt
+            if p[1] < 0.08 or math.hypot(p[0], p[2]) > self.radius + 4.8:
+                p[0] = -self.radius * 0.95 + math.sin(p[6] * 3.7) * 2.8
+                p[1] = 4.6 + (abs(math.cos(p[6])) * 1.8)
+                p[2] = math.cos(p[6] * 2.9) * 4.2
