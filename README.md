@@ -1,4 +1,8 @@
-[Important: do NOT change anything in the following document.]
+**Changelog:**
+v0.00.0.1:
+...
+
+[Important: do NOT change anything below this line in the following document.]
 
 "Queen's Battleground" is a 3D arcade-style fighting game implemented in PyGame (Python 3.10.0), optimized for low-end systems such as mobile intel 4 series express chipset, or Android smartphone (but this specific version shall stay PC-oriented with NO mobile/touch controls). Avoid anything what is incompatible with old (as in year 2010) hardware.
 
