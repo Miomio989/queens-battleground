@@ -40,7 +40,12 @@ class AudioEngine:
     SR = 44100
 
     TRACK_FILES = {
-        "title":             "ost_title_pulse.ogg",
+        "title":             "ost_title_regalia.ogg",
+        "title_legacy":      "ost_title_pulse.ogg",
+        "battle_dynasty":    "ost_battle_crimson_dynasty.ogg",
+        "battle_sonata":     "ost_battle_midnight_sonata.ogg",
+        "battle_starfall":   "ost_battle_starfall_rush.ogg",
+        "battle_cathedral":  "ost_battle_black_cathedral.ogg",
         "battle":            "ost_battle_assault.ogg",
         "battle_acid":       "ost_battle_neon_guillotine.ogg",
         "battle_industrial": "ost_battle_iron_reckoning.ogg",
@@ -54,7 +59,12 @@ class AudioEngine:
     }
 
     TRACK_VOLUMES = {
-        "title":             0.60,
+        "title":             0.62,
+        "title_legacy":      0.60,
+        "battle_dynasty":    0.68,
+        "battle_sonata":     0.68,
+        "battle_starfall":   0.68,
+        "battle_cathedral":  0.68,
         "battle":            0.66,
         "battle_acid":       0.66,
         "battle_industrial": 0.66,
@@ -68,7 +78,12 @@ class AudioEngine:
     }
 
     TRACK_TITLES = {
-        "title":             "NOCTURNE CIRCUIT (136 BPM)",
+        "title":             "REGALIA (132 BPM)",
+        "title_legacy":      "NOCTURNE CIRCUIT (136 BPM)",
+        "battle_dynasty":    "CRIMSON DYNASTY (150 BPM)",
+        "battle_sonata":     "MIDNIGHT SONATA (172 BPM)",
+        "battle_starfall":   "STARFALL RUSH (160 BPM)",
+        "battle_cathedral":  "BLACK CATHEDRAL (140 BPM)",
         "battle":            "IRON LITURGY (148 BPM)",
         "battle_acid":       "NEON GUILLOTINE (146 BPM)",
         "battle_industrial": "IRON RECKONING (152 BPM)",
@@ -82,6 +97,10 @@ class AudioEngine:
     }
 
     BATTLE_TRACKS = (
+        "battle_cathedral",
+        "battle_sonata",
+        "battle_starfall",
+        "battle_dynasty",
         "battle",
         "battle_acid",
         "battle_industrial",
@@ -95,26 +114,26 @@ class AudioEngine:
 
     # Signature distinctive techno soundtrack per arena (all 10 stages in engine/stages.py)
     STAGE_TRACKS = {
-        "saint_veronikas_belfry": "battle",
-        "obsidian_orangerie":     "battle_acid",
+        "saint_veronikas_belfry": "battle_cathedral",
+        "obsidian_orangerie":     "battle_sonata",
         "ossuary_catacombs":      "battle_industrial",
         "boreal_abbey":           "battle_psy",
-        "celestial_throne":       "battle_breakbeat",
+        "celestial_throne":       "battle_starfall",
         "weeping_necropolis":     "battle_darksynth",
         "maelstrom_brigantine":   "battle_maelstrom",
-        "tidewater_pier":         "battle_maelstrom",
+        "tidewater_pier":         "battle_dynasty",
         "astral_bastion":         "battle_astral",
-        "sylvan_nave":            "battle_astral",
+        "sylvan_nave":            "battle_dynasty",
     }
 
     # Fighter signature theme mapping (used as fallback or character-themed battle selection)
     CHARACTER_TRACKS = {
-        "mireille":  "battle",
+        "mireille":  "battle_cathedral",
         "lisette":   "battle_acid",
         "isolde":    "battle_psy",
-        "akane":     "battle_industrial",
-        "seraphine": "battle_astral",
-        "nyx":       "battle_breakbeat",
+        "akane":     "battle_dynasty",
+        "seraphine": "battle_starfall",
+        "nyx":       "battle_sonata",
         "vesper":    "battle_darksynth",
     }
 
