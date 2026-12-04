@@ -146,8 +146,8 @@ _REST = {
 
 # (height scale, width scale) - identical to tools/build_characters.CHAR_PROPORTIONS
 PROPORTIONS = {
-    "mireille": (0.98, 0.96), "lisette": (0.91, 0.93), "isolde": (1.03, 0.99), "akane": (0.93, 0.96),
-    "seraphine": (1.02, 1.00), "nyx": (0.93, 0.93), "vesper": (1.02, 0.98),
+    "mireille": (0.98, 0.96), "lisette": (0.89, 0.92), "isolde": (1.04, 0.99), "akane": (0.96, 1.01),
+    "seraphine": (1.02, 1.00), "nyx": (0.97, 0.91), "vesper": (1.05, 0.98),
 }
 
 

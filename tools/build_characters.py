@@ -855,13 +855,14 @@ def _write_qbm(path, bones, parts_data):
 # True Japanese Anime 3D Proportions: (height_scale, width_scale, head_scale)
 # Petite cute anime fighters (~1:5.7-5.9 heads tall); heroic anime fighters (~1:6.2-6.4 heads tall)!
 CHAR_PROPORTIONS = {
+    # (height, width, head) - anime silhouettes: petite+big head, statuesque, sturdy, slender
     "mireille":  (0.98, 0.96, 1.07),
-    "lisette":   (0.91, 0.93, 1.15),
-    "isolde":    (1.03, 0.99, 1.05),
-    "akane":     (0.93, 0.96, 1.13),
+    "lisette":   (0.89, 0.92, 1.18),
+    "isolde":    (1.04, 0.99, 1.04),
+    "akane":     (0.96, 1.01, 1.12),
     "seraphine": (1.02, 1.00, 1.06),
-    "nyx":       (0.93, 0.93, 1.14),
-    "vesper":    (1.02, 0.98, 1.05),
+    "nyx":       (0.97, 0.91, 1.12),
+    "vesper":    (1.05, 0.98, 1.04),
 }
 
 
