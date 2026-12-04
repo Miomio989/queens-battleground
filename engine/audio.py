@@ -81,6 +81,19 @@ class AudioEngine:
         "ui_confirm":     ("ui_confirm.ogg",),
         "ui_cancel":      ("ui_cancel.ogg",),
         "ui_palette":     ("ui_palette.ogg",),
+        # Bespoke character weapon & elemental art cues (Lisette, Isolde, Akane, Seraphine, Nyx, Vesper)
+        "lisette_swing":   ("lisette_swing.ogg",),
+        "lisette_super":   ("lisette_super.ogg",),
+        "isolde_swing":    ("isolde_swing.ogg",),
+        "isolde_super":    ("isolde_super.ogg",),
+        "akane_swing":     ("akane_swing.ogg",),
+        "akane_super":     ("akane_super.ogg",),
+        "seraphine_swing": ("seraphine_swing.ogg",),
+        "seraphine_super": ("seraphine_super.ogg",),
+        "nyx_swing":       ("nyx_swing.ogg",),
+        "nyx_super":       ("nyx_super.ogg",),
+        "vesper_swing":    ("vesper_swing.ogg",),
+        "vesper_super":    ("vesper_super.ogg",),
     }
 
     # Short anti-spam cooldowns (seconds) so simultaneous hitboxes never distort
@@ -93,6 +106,12 @@ class AudioEngine:
         "land":        0.060,
         "dash":        0.060,
         "ui_move":     0.025,
+        "lisette_swing":   0.032,
+        "isolde_swing":    0.036,
+        "akane_swing":     0.042,
+        "seraphine_swing": 0.036,
+        "nyx_swing":       0.038,
+        "vesper_swing":    0.032,
     }
 
     def __init__(self, muted=False):
