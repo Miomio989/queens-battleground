@@ -80,6 +80,7 @@ class QueensBattlegroundApp:
         self.running = True
         self.clock = pygame.time.Clock()
         self._edge_keys = set()
+        self.audio.set_stage_ambience(self.arena.stage_id)
         self.audio.start_bgm()
 
     def _init_renderer(self, pref):
@@ -136,7 +137,7 @@ class QueensBattlegroundApp:
         else:
             self.combat.p2.set_character(nxt)
         save_user_config(self.cfg)
-        self.audio.play("ui_palette", 0.65)
+        self.audio.play("ui_char_select", 0.68)
 
     def _cycle_stage(self, delta):
         cur = self.ui_state.get("stage", self.arena.stage_id)
@@ -146,8 +147,9 @@ class QueensBattlegroundApp:
         self.cfg["stage"] = nxt
         self.arena.set_stage(nxt)
         self.combat.announcer_sub = self.arena.stage_name
+        self.audio.set_stage_ambience(nxt)
         save_user_config(self.cfg)
-        self.audio.play("ui_palette", 0.65)
+        self.audio.play("ui_stage", 0.68)
 
     def _start_selected_mode(self):
         cpu_vs_cpu = (self.ui_state["menu_sel"] == 1)
@@ -162,8 +164,10 @@ class QueensBattlegroundApp:
             p2_char=self.ui_state["p2_char"],
         )
         self.combat.announcer_sub = self.arena.stage_name
+        self.audio.set_stage_ambience(self.arena.stage_id)
         self.audio.play("ui_confirm", 0.72)
-        self.audio.set_track("battle", fade_ms=260)
+        trk = self.audio.select_battle_track(self.arena.stage_id, self.ui_state["p1_char"], self.ui_state["p2_char"])
+        self.audio.set_track(trk, fade_ms=260)
 
     def _return_to_title(self):
         self.ui_state["screen"] = "TITLE"
@@ -189,6 +193,10 @@ class QueensBattlegroundApp:
                     continue
                 if k == pygame.K_F3:
                     self._toggle_renderer()
+                    continue
+                if k == pygame.K_F4:
+                    self.audio.play("ui_track", 0.62)
+                    self.audio.cycle_battle_track(1, fade_ms=220)
                     continue
                 if k == pygame.K_m:
                     self.cfg["muted"] = self.audio.toggle_mute()

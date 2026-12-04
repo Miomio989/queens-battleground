@@ -1,18 +1,26 @@
-"""Studio High-BPM Techno / Techno-Trance / Breakbeat OST & Layered Stereo Combat SFX Engine.
+"""Studio High-BPM Techno / Techno-Trance / Breakbeat / Industrial OST & Layered Stereo Combat SFX Engine.
 
-Streams 4 album-mastered seamless circular-tail stereo 44.1 kHz OGG Vorbis instrumental tracks
+Streams 11 album-mastered seamless circular-tail stereo 44.1 kHz OGG Vorbis instrumental tracks
 from ./data/audio/:
-  - ost_title_pulse.ogg       ("Nocturne Circuit"    — 136 BPM dark analog synth-techno)
-  - ost_battle_assault.ogg    ("Iron Liturgy"        — 148 BPM industrial techno/trance/breakbeat)
-  - ost_battle_climax.ogg     ("Sovereign Overdrive" — 156 BPM Match-Point hyper-assault)
-  - ost_victory_afterglow.ogg ("Sanctuary Pulse"     — 132 BPM arcade victory electro-synthwave)
+  - ost_title_pulse.ogg              ("Nocturne Circuit"    — 136 BPM dark analog synth-techno)
+  - ost_battle_assault.ogg           ("Iron Liturgy"        — 148 BPM industrial techno/trance/breakbeat)
+  - ost_battle_neon_guillotine.ogg   ("Neon Guillotine"     — 146 BPM acid rave / PayDay assault techno)
+  - ost_battle_iron_reckoning.ogg    ("Iron Reckoning"      — 152 BPM Quake 3 industrial cyber-metal techno)
+  - ost_battle_glacial_velocity.ogg  ("Glacial Velocity"    — 150 BPM Tekken/Cytus rolling psy-trance)
+  - ost_battle_crimson_protocol.ogg  ("Crimson Protocol"    — 160 BPM Klepacki neuro-breakbeat hyper-techno)
+  - ost_battle_obsidian_motorway.ogg ("Obsidian Motorway"   — 138 BPM Lazerhawk/Daft Punk gothic darksynth)
+  - ost_battle_phantom_maelstrom.ogg ("Phantom Maelstrom"   — 142 BPM stormy big-beat breakbeat/acid)
+  - ost_battle_astral_hyperdrive.ogg ("Astral Hyperdrive"   — 154 BPM Goa psy-trance cyber-boss anthem)
+  - ost_battle_climax.ogg            ("Sovereign Overdrive" — 156 BPM Match-Point hyper-assault)
+  - ost_victory_afterglow.ogg        ("Sanctuary Pulse"     — 132 BPM arcade victory electro-synthwave)
 
-Loads a 39-asset studio-mastered stereo 44.1 kHz OGG SFX bank from ./data/audio/sfx/ with:
-  - Anti-repetition round-robin variant playback for slashes, impacts, kicks, and steel guards
-  - Equal-power 3D stereo panning for fighter positions
-  - Smooth dramatic BGM ducking (Super Flash, K.O. Slow-Mo, Pause)
-  - Subtle Saint Veronika's Belfry nocturnal rain & hearth ambience bed
-  - 100% zero-dependency pure-Python procedural fallback if any audio asset is missing
+Loads a 90-asset studio-mastered stereo 44.1 kHz OGG SFX & 4-stage ambience bank from ./data/audio/sfx/:
+  - Anti-repetition round-robin multi-take playback across slashes, blade-cuts, impacts, kicks, guards,
+    footsteps, dashes, landings, and all 7 fighters' bespoke weapon swings
+  - Dedicated AAA cues for Super Flash time-stop, Sovereign Gauge Ready, Oni Super Armor absorb,
+    Glacial Chill proc, Vampiric Blood Drain, 7 elemental projectiles & arcane impact, aerial launches & combos
+  - Stage-reactive seamless stereo ambience beds covering all 10 fighting arenas
+  - Equal-power 3D stereo panning, smooth BGM ducking, and 100% zero-dependency pure-Python fallbacks
 """
 from array import array
 import math
@@ -27,32 +35,111 @@ SFX_DIR = os.path.join(AUDIO_DIR, "sfx")
 
 
 class AudioEngine:
-    """Streams album-mastered techno-trance OGG OST tracks and plays layered stereo combat SFX."""
+    """Streams album-mastered techno/trance/breakbeat OGG OST tracks and plays layered stereo combat SFX."""
 
     SR = 44100
 
     TRACK_FILES = {
-        "title":   "ost_title_pulse.ogg",
-        "battle":  "ost_battle_assault.ogg",
-        "climax":  "ost_battle_climax.ogg",
-        "victory": "ost_victory_afterglow.ogg",
+        "title":             "ost_title_pulse.ogg",
+        "battle":            "ost_battle_assault.ogg",
+        "battle_acid":       "ost_battle_neon_guillotine.ogg",
+        "battle_industrial": "ost_battle_iron_reckoning.ogg",
+        "battle_psy":        "ost_battle_glacial_velocity.ogg",
+        "battle_breakbeat":  "ost_battle_crimson_protocol.ogg",
+        "battle_darksynth":  "ost_battle_obsidian_motorway.ogg",
+        "battle_maelstrom":  "ost_battle_phantom_maelstrom.ogg",
+        "battle_astral":     "ost_battle_astral_hyperdrive.ogg",
+        "climax":            "ost_battle_climax.ogg",
+        "victory":           "ost_victory_afterglow.ogg",
     }
 
     TRACK_VOLUMES = {
-        "title":   0.60,
-        "battle":  0.66,
-        "climax":  0.68,
-        "victory": 0.60,
+        "title":             0.60,
+        "battle":            0.66,
+        "battle_acid":       0.66,
+        "battle_industrial": 0.66,
+        "battle_psy":        0.66,
+        "battle_breakbeat":  0.66,
+        "battle_darksynth":  0.65,
+        "battle_maelstrom":  0.66,
+        "battle_astral":     0.66,
+        "climax":            0.68,
+        "victory":           0.60,
     }
 
     TRACK_TITLES = {
-        "title":   "NOCTURNE CIRCUIT (136 BPM)",
-        "battle":  "IRON LITURGY (148 BPM)",
-        "climax":  "SOVEREIGN OVERDRIVE (156 BPM)",
-        "victory": "SANCTUARY PULSE (132 BPM)",
+        "title":             "NOCTURNE CIRCUIT (136 BPM)",
+        "battle":            "IRON LITURGY (148 BPM)",
+        "battle_acid":       "NEON GUILLOTINE (146 BPM)",
+        "battle_industrial": "IRON RECKONING (152 BPM)",
+        "battle_psy":        "GLACIAL VELOCITY (150 BPM)",
+        "battle_breakbeat":  "CRIMSON PROTOCOL (160 BPM)",
+        "battle_darksynth":  "OBSIDIAN MOTORWAY (138 BPM)",
+        "battle_maelstrom":  "PHANTOM MAELSTROM (142 BPM)",
+        "battle_astral":     "ASTRAL HYPERDRIVE (154 BPM)",
+        "climax":            "SOVEREIGN OVERDRIVE (156 BPM)",
+        "victory":           "SANCTUARY PULSE (132 BPM)",
     }
 
-    # Mapping from logical event name -> list of studio stereo OGG filenames in ./data/audio/sfx/
+    BATTLE_TRACKS = (
+        "battle",
+        "battle_acid",
+        "battle_industrial",
+        "battle_psy",
+        "battle_breakbeat",
+        "battle_darksynth",
+        "battle_maelstrom",
+        "battle_astral",
+        "climax",
+    )
+
+    # Signature distinctive techno soundtrack per arena (all 10 stages in engine/stages.py)
+    STAGE_TRACKS = {
+        "saint_veronikas_belfry": "battle",
+        "obsidian_orangerie":     "battle_acid",
+        "ossuary_catacombs":      "battle_industrial",
+        "boreal_abbey":           "battle_psy",
+        "celestial_throne":       "battle_breakbeat",
+        "weeping_necropolis":     "battle_darksynth",
+        "maelstrom_brigantine":   "battle_maelstrom",
+        "tidewater_pier":         "battle_maelstrom",
+        "astral_bastion":         "battle_astral",
+        "sylvan_nave":            "battle_astral",
+    }
+
+    # Fighter signature theme mapping (used as fallback or character-themed battle selection)
+    CHARACTER_TRACKS = {
+        "mireille":  "battle",
+        "lisette":   "battle_acid",
+        "isolde":    "battle_psy",
+        "akane":     "battle_industrial",
+        "seraphine": "battle_astral",
+        "nyx":       "battle_breakbeat",
+        "vesper":    "battle_darksynth",
+    }
+
+    # 4 seamless circular-looping environmental ambience beds covering all 10 arenas
+    AMBIENCE_FILES = {
+        "belfry":         "belfry_ambience.ogg",
+        "storm_sea":      "storm_sea_ambience.ogg",
+        "crypt_wind":     "crypt_wind_ambience.ogg",
+        "astral_sanctum": "astral_sanctum_ambience.ogg",
+    }
+
+    STAGE_AMBIENCE = {
+        "saint_veronikas_belfry": "belfry",
+        "weeping_necropolis":     "belfry",
+        "obsidian_orangerie":     "belfry",
+        "maelstrom_brigantine":   "storm_sea",
+        "tidewater_pier":         "storm_sea",
+        "ossuary_catacombs":      "crypt_wind",
+        "boreal_abbey":           "crypt_wind",
+        "astral_bastion":         "astral_sanctum",
+        "celestial_throne":       "astral_sanctum",
+        "sylvan_nave":            "astral_sanctum",
+    }
+
+    # Mapping from logical event name -> tuple of studio stereo OGG filenames in ./data/audio/sfx/
     SFX_MANIFEST = {
         "slash_light":    ("slash_light_0.ogg", "slash_light_1.ogg", "slash_light_2.ogg"),
         "slash_heavy":    ("slash_heavy_0.ogg", "slash_heavy_1.ogg", "slash_heavy_2.ogg"),
@@ -60,19 +147,28 @@ class AudioEngine:
         "slash_launcher": ("slash_launcher.ogg",),
         "hit_light":      ("hit_light_0.ogg", "hit_light_1.ogg", "hit_light_2.ogg"),
         "hit_heavy":      ("hit_heavy_0.ogg", "hit_heavy_1.ogg", "hit_heavy_2.ogg"),
+        "hit_slash":      ("hit_slash_0.ogg", "hit_slash_1.ogg", "hit_slash_2.ogg"),
         "hit_counter":    ("hit_counter.ogg",),
-        "kick":           ("kick_0.ogg", "kick_1.ogg"),
+        "kick":           ("kick_0.ogg", "kick_1.ogg", "kick_2.ogg"),
         "guard":          ("guard_0.ogg", "guard_1.ogg", "guard_2.ogg"),
         "parry":          ("parry.ogg",),
         "guard_crush":    ("guard_crush.ogg",),
         "clash":          ("clash.ogg",),
         "wave":           ("wave.ogg",),
         "super":          ("super.ogg",),
+        "super_flash":    ("super_flash.ogg",),
+        "super_ready":    ("super_ready.ogg",),
+        "armor_absorb":   ("armor_absorb.ogg",),
+        "chill_proc":     ("chill_proc.ogg",),
+        "lifesteal":      ("lifesteal.ogg",),
+        "air_launch":     ("air_launch.ogg",),
+        "combo_finish":   ("combo_finish.ogg",),
         "ko":             ("ko.ogg",),
         "ring_out":       ("ring_out.ogg",),
-        "dash":           ("dash.ogg",),
+        "dash":           ("dash.ogg", "dash_1.ogg"),
         "jump":           ("jump.ogg",),
-        "land":           ("land.ogg",),
+        "land":           ("land.ogg", "land_1.ogg"),
+        "footstep":       ("footstep_0.ogg", "footstep_1.ogg", "footstep_2.ogg"),
         "knockdown":      ("knockdown.ogg",),
         "round":          ("round.ogg",),
         "bell":           ("bell.ogg",),
@@ -81,31 +177,54 @@ class AudioEngine:
         "ui_confirm":     ("ui_confirm.ogg",),
         "ui_cancel":      ("ui_cancel.ogg",),
         "ui_palette":     ("ui_palette.ogg",),
-        # Bespoke character weapon & elemental art cues (Lisette, Isolde, Akane, Seraphine, Nyx, Vesper)
-        "lisette_swing":   ("lisette_swing.ogg",),
+        "ui_char_select": ("ui_char_select.ogg",),
+        "ui_stage":       ("ui_stage.ogg",),
+        "ui_track":       ("ui_track.ogg",),
+        # All 7 fighters' bespoke multi-take weapon swings & Sovereign Art unleashes
+        "mireille_swing":  ("mireille_swing_0.ogg", "mireille_swing_1.ogg"),
+        "mireille_super":  ("mireille_super.ogg",),
+        "lisette_swing":   ("lisette_swing.ogg", "lisette_swing_1.ogg"),
         "lisette_super":   ("lisette_super.ogg",),
-        "isolde_swing":    ("isolde_swing.ogg",),
+        "isolde_swing":    ("isolde_swing.ogg", "isolde_swing_1.ogg"),
         "isolde_super":    ("isolde_super.ogg",),
-        "akane_swing":     ("akane_swing.ogg",),
+        "akane_swing":     ("akane_swing.ogg", "akane_swing_1.ogg"),
         "akane_super":     ("akane_super.ogg",),
-        "seraphine_swing": ("seraphine_swing.ogg",),
+        "seraphine_swing": ("seraphine_swing.ogg", "seraphine_swing_1.ogg"),
         "seraphine_super": ("seraphine_super.ogg",),
-        "nyx_swing":       ("nyx_swing.ogg",),
+        "nyx_swing":       ("nyx_swing.ogg", "nyx_swing_1.ogg"),
         "nyx_super":       ("nyx_super.ogg",),
-        "vesper_swing":    ("vesper_swing.ogg",),
+        "vesper_swing":    ("vesper_swing.ogg", "vesper_swing_1.ogg"),
         "vesper_super":    ("vesper_super.ogg",),
+        # Bespoke elemental projectile launch cues & shared arcane detonation
+        "proj_mireille":   ("proj_mireille.ogg",),
+        "proj_lisette":    ("proj_lisette.ogg",),
+        "proj_isolde":     ("proj_isolde.ogg",),
+        "proj_akane":      ("proj_akane.ogg",),
+        "proj_seraphine":  ("proj_seraphine.ogg",),
+        "proj_nyx":        ("proj_nyx.ogg",),
+        "proj_vesper":     ("proj_vesper.ogg",),
+        "proj_impact":     ("proj_impact.ogg",),
     }
 
-    # Short anti-spam cooldowns (seconds) so simultaneous hitboxes never distort
+    # Short anti-spam cooldowns (seconds) so simultaneous hitboxes never clip or distort
     COOLDOWNS = {
-        "slash_light": 0.032,
-        "slash_heavy": 0.040,
-        "hit_light":   0.028,
-        "hit_heavy":   0.032,
-        "guard":       0.030,
-        "land":        0.060,
-        "dash":        0.060,
-        "ui_move":     0.025,
+        "slash_light":     0.032,
+        "slash_heavy":     0.040,
+        "hit_light":       0.028,
+        "hit_heavy":       0.032,
+        "hit_slash":       0.035,
+        "guard":           0.030,
+        "armor_absorb":    0.055,
+        "chill_proc":      0.080,
+        "lifesteal":       0.080,
+        "super_ready":     0.500,
+        "combo_finish":    0.160,
+        "air_launch":      0.100,
+        "land":            0.060,
+        "dash":            0.060,
+        "footstep":        0.140,
+        "ui_move":         0.025,
+        "mireille_swing":  0.034,
         "lisette_swing":   0.032,
         "isolde_swing":    0.036,
         "akane_swing":     0.042,
@@ -128,7 +247,9 @@ class AudioEngine:
         self.fallback_bgm = None
         self.fallback_channel = None
 
-        # Subtle nocturnal belfry rain/brazier ambience channel (reserved channel 0)
+        # Multi-stage seamless ambience beds (reserved channel 0)
+        self.ambience_banks = {}
+        self.current_ambience = "belfry"
         self.ambience_snd = None
         self.ambience_channel = None
         self._ambience_vol_base = 0.14
@@ -141,12 +262,12 @@ class AudioEngine:
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(frequency=self.SR, size=-16, channels=2, buffer=1024)
-            pygame.mixer.set_num_channels(24)
-            pygame.mixer.set_reserved(1)  # Channel 0 reserved for nocturnal belfry ambience
+            pygame.mixer.set_num_channels(32)
+            pygame.mixer.set_reserved(1)  # Channel 0 reserved for stage ambience
             self.ambience_channel = pygame.mixer.Channel(0)
             self.ready = True
             self._load_or_build_sfx()
-            self._load_ambience()
+            self._load_ambiences()
         except Exception:
             self.ready = False
 
@@ -162,14 +283,16 @@ class AudioEngine:
             buf.append(32767 if rv > 32767 else (-32767 if rv < -32767 else rv))
         return pygame.mixer.Sound(buffer=buf.tobytes())
 
-    def _load_ambience(self):
-        """Load seamless stereo nocturnal Saint Veronika's Belfry ambience bed."""
-        amb_path = os.path.join(SFX_DIR, "belfry_ambience.ogg")
-        if os.path.isfile(amb_path):
-            try:
-                self.ambience_snd = pygame.mixer.Sound(amb_path)
-            except Exception:
-                self.ambience_snd = None
+    def _load_ambiences(self):
+        """Load all 4 seamless stereo environmental stage ambience beds."""
+        for key, fn in self.AMBIENCE_FILES.items():
+            amb_path = os.path.join(SFX_DIR, fn)
+            if os.path.isfile(amb_path):
+                try:
+                    self.ambience_banks[key] = pygame.mixer.Sound(amb_path)
+                except Exception:
+                    pass
+        self.ambience_snd = self.ambience_banks.get("belfry")
 
     def _load_or_build_sfx(self):
         """Load studio-mastered stereo OGG SFX bank, falling back cleanly per missing cue."""
@@ -203,7 +326,12 @@ class AudioEngine:
                 self.sound_banks[key] = [snd]
                 self.sounds[key] = snd
 
-        if needed_keys & {"slash_light", "slash_thrust", "dash", "jump"}:
+        light_swings = {
+            "slash_light", "slash_thrust", "dash", "jump",
+            "mireille_swing", "lisette_swing", "isolde_swing",
+            "seraphine_swing", "vesper_swing",
+        }
+        if needed_keys & light_swings:
             n = int(sr * 0.14)
             s, lp = [], 0.0
             for i in range(n):
@@ -212,10 +340,11 @@ class AudioEngine:
                 lp = lp * 0.72 + rng.uniform(-1.0, 1.0) * 0.28
                 ring = math.sin(2.0 * math.pi * (940.0 - 440.0 * t) * ti) * 0.16
                 s.append((lp * 0.58 + ring) * env * 0.68)
-            for k in ("slash_light", "slash_thrust", "dash", "jump"):
+            for k in light_swings:
                 register(k, s)
 
-        if needed_keys & {"slash_heavy", "slash_launcher"}:
+        heavy_swings = {"slash_heavy", "slash_launcher", "air_launch", "akane_swing", "nyx_swing"}
+        if needed_keys & heavy_swings:
             n = int(sr * 0.24)
             s, lp = [], 0.0
             for i in range(n):
@@ -225,10 +354,11 @@ class AudioEngine:
                 wh = math.sin(2.0 * math.pi * (560.0 - 320.0 * t) * ti) * 0.22
                 lo = math.sin(2.0 * math.pi * (128.0 - 62.0 * t) * ti) * 0.30
                 s.append((lp * 0.64 + wh + lo) * env * 0.82)
-            for k in ("slash_heavy", "slash_launcher"):
+            for k in heavy_swings:
                 register(k, s)
 
-        if needed_keys & {"hit_light", "land"}:
+        light_hits = {"hit_light", "hit_slash", "land", "footstep"}
+        if needed_keys & light_hits:
             n = int(sr * 0.12)
             s = [
                 math.tanh((math.sin(2.0 * math.pi * (210.0 - 125.0 * (i / float(n))) * (i / float(sr))) * 0.76
@@ -236,10 +366,11 @@ class AudioEngine:
                 * math.exp(-(i / float(n)) * 15.0) * 0.84
                 for i in range(n)
             ]
-            for k in ("hit_light", "land"):
+            for k in light_hits:
                 register(k, s)
 
-        if needed_keys & {"hit_heavy", "hit_counter", "knockdown"}:
+        heavy_hits = {"hit_heavy", "hit_counter", "knockdown", "proj_impact", "armor_absorb"}
+        if needed_keys & heavy_hits:
             n = int(sr * 0.25)
             s = []
             for i in range(n):
@@ -248,7 +379,7 @@ class AudioEngine:
                 ring = math.sin(2.0 * math.pi * 1440.0 * ti) * math.exp(-t * 22.0) * 0.28
                 cr = rng.uniform(-1.0, 1.0) * math.exp(-t * 17.0) * 0.64
                 s.append(math.tanh((sub * 0.82 + cr + ring) * 1.45) * math.exp(-t * 8.5) * 0.92)
-            for k in ("hit_heavy", "hit_counter", "knockdown"):
+            for k in heavy_hits:
                 register(k, s)
 
         if "kick" in needed_keys:
@@ -272,7 +403,8 @@ class AudioEngine:
             ]
             register("guard", s)
 
-        if needed_keys & {"parry", "clash", "guard_crush"}:
+        metal_chimes = {"parry", "clash", "guard_crush", "chill_proc", "combo_finish", "super_ready"}
+        if needed_keys & metal_chimes:
             n = int(sr * 0.40)
             s = [
                 math.tanh((math.sin(2.0 * math.pi * 880.0 * (i / float(sr))) * 0.35
@@ -282,10 +414,15 @@ class AudioEngine:
                 * math.exp(-(i / float(n)) * 6.0) * 0.86
                 for i in range(n)
             ]
-            for k in ("parry", "clash", "guard_crush"):
+            for k in metal_chimes:
                 register(k, s)
 
-        if "wave" in needed_keys:
+        projs = {
+            "wave", "lifesteal",
+            "proj_mireille", "proj_lisette", "proj_isolde", "proj_akane",
+            "proj_seraphine", "proj_nyx", "proj_vesper",
+        }
+        if needed_keys & projs:
             n = int(sr * 0.28)
             s = []
             for i in range(n):
@@ -293,7 +430,8 @@ class AudioEngine:
                 freq = 320.0 + 480.0 * math.sin(t * math.pi)
                 v = math.sin(2.0 * math.pi * freq * ti) * 0.48 + math.sin(2.0 * math.pi * freq * 1.5 * ti) * 0.26
                 s.append(v * (math.sin(t * math.pi) ** 0.85) * 0.72)
-            register("wave", s)
+            for k in projs:
+                register(k, s)
 
         if needed_keys & {"bell", "round", "victory"}:
             n = int(sr * 0.95)
@@ -309,7 +447,12 @@ class AudioEngine:
             for k in ("bell", "round", "victory"):
                 register(k, s)
 
-        if needed_keys & {"super", "ko", "ring_out"}:
+        supers = {
+            "super", "super_flash", "ko", "ring_out",
+            "mireille_super", "lisette_super", "isolde_super", "akane_super",
+            "seraphine_super", "nyx_super", "vesper_super",
+        }
+        if needed_keys & supers:
             n = int(sr * 0.62)
             s = []
             for i in range(n):
@@ -318,7 +461,7 @@ class AudioEngine:
                      + math.sin(2.0 * math.pi * 146.83 * ti) * 0.26
                      + rng.uniform(-1.0, 1.0) * math.exp(-t * 14.0) * 0.45)
                 s.append(math.tanh(v * 1.35) * math.exp(-t * 3.8) * 0.92)
-            for k in ("super", "ko", "ring_out"):
+            for k in supers:
                 register(k, s)
 
         for key, freqs, dur in (
@@ -326,6 +469,9 @@ class AudioEngine:
             ("ui_confirm", (554.37, 739.99, 1108.73), 0.16),
             ("ui_cancel", (493.88, 369.99), 0.11),
             ("ui_palette", (880.0, 1318.51), 0.14),
+            ("ui_char_select", (739.99, 1108.73, 1479.98), 0.16),
+            ("ui_stage", (440.0, 659.25, 987.77), 0.20),
+            ("ui_track", (523.25, 783.99), 0.12),
         ):
             if key in needed_keys:
                 n = int(sr * dur)
@@ -361,7 +507,7 @@ class AudioEngine:
     def _effective_bgm_volume(self):
         if self.muted:
             return 0.0
-        base = self.TRACK_VOLUMES.get(self.current_track, 0.64)
+        base = self.TRACK_VOLUMES.get(self.current_track, 0.65)
         pause_mul = 0.38 if self._paused else 1.0
         return max(0.0, min(1.0, base * self._duck_cur * pause_mul))
 
@@ -411,8 +557,50 @@ class AudioEngine:
             self.ambience_channel.play(self.ambience_snd, loops=-1, fade_ms=400)
         self.ambience_channel.set_volume(self._effective_ambience_volume())
 
+    def set_stage_ambience(self, stage_id):
+        """Switch seamlessly to the matching environmental ambience bed for the active arena."""
+        amb_key = self.STAGE_AMBIENCE.get(stage_id, "belfry")
+        if amb_key == self.current_ambience and self.ambience_snd is not None:
+            self._ensure_ambience_playing()
+            return
+        self.current_ambience = amb_key
+        snd = self.ambience_banks.get(amb_key) or self.ambience_banks.get("belfry")
+        self.ambience_snd = snd
+        if self.ready and self.ambience_channel is not None and snd is not None:
+            try:
+                self.ambience_channel.fadeout(240)
+                self.ambience_channel.play(snd, loops=-1, fade_ms=360)
+                self.ambience_channel.set_volume(self._effective_ambience_volume())
+            except Exception:
+                pass
+
+    def select_battle_track(self, stage_id=None, p1_char=None, p2_char=None):
+        """Return the signature distinctive techno battle track key for the active stage/matchup."""
+        if stage_id and stage_id in self.STAGE_TRACKS:
+            return self.STAGE_TRACKS[stage_id]
+        if p2_char and p2_char in self.CHARACTER_TRACKS:
+            return self.CHARACTER_TRACKS[p2_char]
+        if p1_char and p1_char in self.CHARACTER_TRACKS:
+            return self.CHARACTER_TRACKS[p1_char]
+        return "battle"
+
+    def cycle_battle_track(self, delta=1, fade_ms=220):
+        """Live jukebox track switcher across all distinctive techno battle soundtracks."""
+        tracks = self.BATTLE_TRACKS
+        if self.current_track in tracks:
+            idx = (tracks.index(self.current_track) + int(delta)) % len(tracks)
+        else:
+            idx = 0
+        nxt = tracks[idx]
+        self.set_track(nxt, fade_ms=fade_ms)
+        return self.get_track_title(nxt)
+
+    def get_track_title(self, track_name=None):
+        key = track_name or self.current_track or "title"
+        return self.TRACK_TITLES.get(key, key.upper())
+
     def set_track(self, track_name="title", fade_ms=260):
-        """Switch seamlessly between 'title', 'battle', 'climax', and 'victory' OST tracks."""
+        """Switch seamlessly between all 11 distinctive studio techno OST tracks."""
         if not self.ready:
             return
         if track_name not in self.TRACK_FILES:

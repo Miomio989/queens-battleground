@@ -322,7 +322,10 @@ class Fighter:
             self.invuln_frames = 22
         if audio:
             pan = clamp(self.x / 5.0, -0.62, 0.62)
-            audio.play(md["sfx_swing"], 0.78, pan=pan)
+            sfx_key = "mireille_super" if (move_id == "super_rites" and self.character_id == "mireille") else md["sfx_swing"]
+            audio.play(sfx_key, 0.82 if move_id == "super_rites" else 0.78, pan=pan)
+            if self.character_id == "mireille" and move_id in ("heavy_slash", "heavy_overhead", "heavy_sweep"):
+                audio.play("mireille_swing", 0.56, pan=pan)
         return True
 
     def record_sword_trail(self, base_pt, tip_pt):
@@ -595,6 +598,8 @@ class CombatEngine:
                 f.yaw = target_yaw
                 if f.start_move("super_rites", self.audio):
                     self.super_flash_timer = 0.45
+                    if self.audio:
+                        self.audio.play("super_flash", 0.88, pan=clamp(f.x / 5.0, -0.45, 0.45))
                     self.super_actor_slot = f.slot_id
                     self.announcer_text = f.moves["super_rites"]["name"]
                     self.announcer_sub = f"{f.name}  —  {f.title}"
@@ -714,6 +719,8 @@ class CombatEngine:
                     )
                 )
                 self.spawn_sparks((sx, 1.05, sz), f.palette["aura"], count=10, speed=4.8)
+                if self.audio:
+                    self.audio.play(f"proj_{f.character_id}", 0.76, pan=clamp(sx / 5.0, -0.62, 0.62))
 
             # Execute queued combo chain cleanly once active window ends
             if f.queued_chain and f.state_frames >= md["startup"] + md["active"] + 2:
@@ -919,9 +926,16 @@ class CombatEngine:
 
         dfn.hp = max(0.0, dfn.hp - dmg)
         dfn.flash_white = 1.0
+        prev_att_rage = att.rage
+        prev_dfn_rage = dfn.rage
         att.add_rage(md["rage_gain"])
         # Samurai Shodown Rage: taking heavy slashes fuels the defender's Stigmata gauge!
         dfn.add_rage(dmg * 0.13)
+        if self.audio:
+            if prev_att_rage < Fighter.MAX_RAGE <= att.rage:
+                self.audio.play("super_ready", 0.78, pan=clamp(att.x / 5.0, -0.50, 0.50))
+            elif prev_dfn_rage < Fighter.MAX_RAGE <= dfn.rage:
+                self.audio.play("super_ready", 0.78, pan=clamp(dfn.x / 5.0, -0.50, 0.50))
 
         # Vesper's Vampiric Lifesteal (Blood Rose / Danse Macabre heals attacker!)
         ls = md.get("lifesteal", 0.0)
@@ -930,6 +944,8 @@ class CombatEngine:
             att.banner_text = "BLOOD DRAIN!"
             att.banner_timer = 0.72
             self.spawn_sparks((att.x, att.y + 1.15, att.z), (242, 42, 86), count=10, speed=3.2, size=0.07)
+            if self.audio:
+                self.audio.play("lifesteal", 0.76, pan=clamp(att.x / 5.0, -0.55, 0.55))
 
         # Isolde's Glacial Chill debuff (slows victim movement & dashes!)
         chill_f = md.get("chill", 0)
@@ -938,6 +954,8 @@ class CombatEngine:
             dfn.banner_text = "FROSTBITTEN!"
             dfn.banner_timer = 0.78
             self.spawn_sparks((dfn.x, dfn.y + 1.05, dfn.z), (146, 226, 255), count=12, speed=3.6, size=0.065)
+            if self.audio:
+                self.audio.play("chill_proc", 0.76, pan=clamp(dfn.x / 5.0, -0.55, 0.55))
 
         att.combo_hits += 1
         att.combo_damage += int(dmg)
@@ -948,6 +966,8 @@ class CombatEngine:
             dfn.banner_text = "ONI ARMOR!"
             dfn.banner_timer = 0.72
             self.spawn_sparks(hit_pt, (255, 168, 52), count=16, speed=6.4, size=0.085)
+            if self.audio:
+                self.audio.play("armor_absorb", 0.88, pan=clamp(hit_pt[0] / 5.0, -0.55, 0.55))
         else:
             if counter:
                 att.banner_text = "FATAL COUNTER!"
@@ -982,6 +1002,12 @@ class CombatEngine:
         if self.audio:
             hpan = clamp(hit_pt[0] / 5.0, -0.58, 0.58)
             self.audio.play(md["sfx_hit"], 0.90 if dmg >= 130 else 0.75, pan=hpan)
+            if not dfn_armored and md["sfx_hit"] in ("hit_light", "hit_heavy") and att.character_id != "akane":
+                self.audio.play("hit_slash", 0.52 if dmg >= 120 else 0.38, pan=hpan)
+            if not dfn_armored and md["lift"] > 0.1:
+                self.audio.play("air_launch", 0.68, pan=hpan)
+            if att.combo_hits >= 3 and (dmg >= 115 or md["lift"] > 0.1):
+                self.audio.play("combo_finish", 0.66, pan=hpan)
             if counter:
                 self.audio.play("hit_counter", 0.84, pan=hpan)
 
@@ -998,6 +1024,8 @@ class CombatEngine:
             dist = math.hypot(target.x - p.x, target.z - p.z)
             if dist < p.radius and target.y < 1.65 and target.invuln_frames <= 0:
                 p.hit = True
+                if self.audio:
+                    self.audio.play("proj_impact", 0.74, pan=clamp(p.x / 5.0, -0.58, 0.58))
                 md = p.move_data if p.move_data is not None else owner.moves["special_wave"]
                 self._deliver_hit(owner, target, md, (p.x, p.y, p.z), p.yaw, camera)
                 continue
