@@ -7,10 +7,10 @@ from ./data/audio/:
   - ost_battle_neon_guillotine.ogg   ("Neon Guillotine"     — 146 BPM acid rave / PayDay assault techno)
   - ost_battle_iron_reckoning.ogg    ("Iron Reckoning"      — 152 BPM Quake 3 industrial cyber-metal techno)
   - ost_battle_glacial_velocity.ogg  ("Glacial Velocity"    — 150 BPM Tekken/Cytus rolling psy-trance)
-  - ost_battle_crimson_protocol.ogg  ("Crimson Protocol"    — 160 BPM Klepacki neuro-breakbeat hyper-techno)
-  - ost_battle_obsidian_motorway.ogg ("Obsidian Motorway"   — 138 BPM Lazerhawk/Daft Punk gothic darksynth)
+  - ost_battle_hypnotic_descent.ogg ("Hypnotic Descent"    — 156 BPM hypnotic acid hard-techno, 3-against-4 arp, rolling sub)
+  - ost_battle_chrome_oblivion.ogg  ("Chrome Oblivion"     — 128 BPM dark synthwave, octave-arp bass, gated snare)
   - ost_battle_phantom_maelstrom.ogg ("Phantom Maelstrom"   — 142 BPM stormy big-beat breakbeat/acid)
-  - ost_battle_astral_hyperdrive.ogg ("Astral Hyperdrive"   — 154 BPM Goa psy-trance cyber-boss anthem)
+  - ost_battle_cathedral_static.ogg ("Cathedral of Static" — 140 BPM industrial trance, gated super-saw, choir breakdown)
   - ost_battle_climax.ogg            ("Sovereign Overdrive" — 156 BPM Match-Point hyper-assault)
   - ost_victory_afterglow.ogg        ("Sanctuary Pulse"     — 132 BPM arcade victory electro-synthwave)
 
@@ -50,10 +50,10 @@ class AudioEngine:
         "battle_acid":       "ost_battle_neon_guillotine.ogg",
         "battle_industrial": "ost_battle_iron_reckoning.ogg",
         "battle_psy":        "ost_battle_glacial_velocity.ogg",
-        "battle_breakbeat":  "ost_battle_crimson_protocol.ogg",
-        "battle_darksynth":  "ost_battle_obsidian_motorway.ogg",
+        "battle_breakbeat":  "ost_battle_hypnotic_descent.ogg",
+        "battle_darksynth":  "ost_battle_chrome_oblivion.ogg",
         "battle_maelstrom":  "ost_battle_phantom_maelstrom.ogg",
-        "battle_astral":     "ost_battle_astral_hyperdrive.ogg",
+        "battle_astral":     "ost_battle_cathedral_static.ogg",
         "climax":            "ost_battle_climax.ogg",
         "victory":           "ost_victory_afterglow.ogg",
         "battle_abyssal":    "ost_battle_abyssal_pulse.ogg",
@@ -96,10 +96,10 @@ class AudioEngine:
         "battle_acid":       "NEON GUILLOTINE (146 BPM)",
         "battle_industrial": "IRON RECKONING (152 BPM)",
         "battle_psy":        "GLACIAL VELOCITY (150 BPM)",
-        "battle_breakbeat":  "CRIMSON PROTOCOL (160 BPM)",
-        "battle_darksynth":  "OBSIDIAN MOTORWAY (138 BPM)",
+        "battle_breakbeat":  "HYPNOTIC DESCENT (156 BPM)",
+        "battle_darksynth":  "CHROME OBLIVION (128 BPM)",
         "battle_maelstrom":  "PHANTOM MAELSTROM (142 BPM)",
-        "battle_astral":     "ASTRAL HYPERDRIVE (154 BPM)",
+        "battle_astral":     "CATHEDRAL OF STATIC (140 BPM)",
         "climax":            "SOVEREIGN OVERDRIVE (156 BPM)",
         "victory":           "SANCTUARY PULSE (132 BPM)",
         "battle_abyssal":    "ABYSSAL PULSE (150 BPM)",
