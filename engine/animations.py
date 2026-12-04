@@ -451,6 +451,19 @@ LAUNCHED_POSE = {
     "R_Foot": (18.0, 0.0, 0.0),
 }
 
+# Tuck of the tech roll (ukemi): chin in, knees to chest, arms wrapped; the whole body spins around the hips in CharacterAnimator
+TECH_ROLL_POSE = {
+    "Hips": (0.0, 0.0, 0.0),
+    "Spine": (38.0, 0.0, 0.0), "Spine1": (26.0, 0.0, 0.0), "Spine2": (14.0, 0.0, 0.0),
+    "Neck": (24.0, 0.0, 0.0), "Head": (20.0, 0.0, 0.0),
+    "L_Clavicle": (0.0, 6.0, 10.0), "R_Clavicle": (0.0, -6.0, -10.0),
+    "L_UpperArm": (-58.0, 18.0, -22.0), "R_UpperArm": (-58.0, -18.0, 22.0),
+    "L_LowerArm": (0.0, 96.0, 0.0), "R_LowerArm": (0.0, -96.0, 0.0),
+    "L_UpperLeg": (-112.0, 0.0, 6.0), "R_UpperLeg": (-112.0, 0.0, -6.0),
+    "L_LowerLeg": (128.0, 0.0, 0.0), "R_LowerLeg": (128.0, 0.0, 0.0),
+    "L_Foot": (24.0, 0.0, 0.0), "R_Foot": (24.0, 0.0, 0.0),
+}
+
 KNOCKDOWN_POSE = {
     "Hips": (-84.0, 0.0, 4.0),
     "Spine": (-4.0, 0.0, 0.0),
@@ -1291,6 +1304,10 @@ class Animator:
             target_pose = LAUNCHED_POSE
             target_off = (0.0, 0.0, 0.0)
             blend_rate = 16.0
+        elif state == "tech_roll":
+            target_pose = TECH_ROLL_POSE
+            target_off = (0.0, -0.40, 0.0)
+            blend_rate = 24.0
         elif state in ("knockdown", "ko"):
             target_pose = KNOCKDOWN_POSE
             target_off = (0.0, -0.78, 0.0)

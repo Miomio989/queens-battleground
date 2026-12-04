@@ -107,12 +107,41 @@ class CharacterAnimator(Animator):
         self._style_dt_scale = 1.0
         self._secondary = SecondaryDynamics(MASS.get(identifier, 1.0))
         self.mass = MASS.get(identifier, 1.0)
+        self._roll_axis = None
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         pose, offset = self._evaluate_core(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
         if title_mode:
             return pose, offset
+        if state == "tech_roll":
+            pose = self.tech_roll_pose(pose, state_norm, move_speed, side_speed)
+        else:
+            self._roll_axis = None
         return self._secondary.step(dt, pose), offset
+
+    def tech_roll_pose(self, pose, state_norm, move_speed, side_speed):
+        """Ukemi tumble: the tucked body rotates one full turn around the hips, head leading in the direction of travel.
+
+        Forward / back rolls pitch the hips (+x = head forward), side rolls bank them (+z = head to the fighter's right); the
+        axis is latched on the first frame because floor friction bleeds the velocity off during the roll.  A neutral
+        tech is an in-place kip-up with no tumble.
+        """
+        if self._roll_axis is None:
+            if abs(side_speed) > max(0.6, abs(move_speed)):
+                self._roll_axis = ("z", 1.0 if side_speed > 0 else -1.0)
+            elif abs(move_speed) > 0.6:
+                self._roll_axis = ("x", 1.0 if move_speed > 0 else -1.0)
+            else:
+                self._roll_axis = ("n", 0.0)
+        axis, sgn = self._roll_axis
+        out = dict(pose)
+        if axis == "n":
+            k = math.sin(math.pi * max(0.0, min(1.0, state_norm)))     # crouch and rise
+            out["Spine"] = (out.get("Spine", (0, 0, 0))[0] * k, 0.0, 0.0)
+            return out
+        ang = 360.0 * smootherstep(max(0.0, min(1.0, state_norm))) * sgn
+        out["Hips"] = (ang, 0.0, 0.0) if axis == "x" else (0.0, 0.0, ang)
+        return out
 
     def _evaluate_core(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         """Legacy layered pose, then the IK-solved combat-style pose blended over it."""

@@ -56,6 +56,12 @@ class FighterAI:
 
     def decide(self, me, opp, dt):
         inp = FighterInput()
+        # Ukemi: a downed CPU fighter rolls out of the knockdown (skill-dependent chance, side roll away from the opponent's line)
+        if me.state == "knockdown" and me.hp > 0 and getattr(me, "tech_cooldown", 0) <= 0 and 7 <= me.state_frames <= 12 \
+                and self.rng.random() < 0.30:
+            inp.dash = True
+            inp.side = self.orbit_dir
+            return inp
         if me.is_incapacitated() or opp.hp <= 0:
             return inp
 

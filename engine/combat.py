@@ -318,6 +318,9 @@ class ShockRing:
         self.horizontal = horizontal
 
 
+TECH_WINDOW = (6, 22)   # frames of the 32-frame knockdown in which a dash input rolls out of it
+
+
 class FighterInput:
     """Normalized fighting input snapshot (shared by keyboard player & AI)."""
 
@@ -403,6 +406,7 @@ class Fighter:
         self.invuln_frames = 0
         self.dash_cooldown = 0
         self.wave_cooldown = 0
+        self.tech_cooldown = 0
         self.ring_out = False
 
         self.combo_hits = 0
@@ -688,6 +692,8 @@ class CombatEngine:
             f.invuln_frames -= 1
         if f.dash_cooldown > 0:
             f.dash_cooldown -= 1
+        if f.tech_cooldown > 0:
+            f.tech_cooldown -= 1
         if f.wave_cooldown > 0:
             f.wave_cooldown -= 1
         if f.chill_frames > 0:
@@ -859,6 +865,37 @@ class CombatEngine:
         f.move_speed_local = f.vx * fx + f.vz * fz
         f.side_speed_local = f.vx * rx + f.vz * rz
 
+    def _start_tech_roll(self, f, opp, inp):
+        """Ukemi (Soulcalibur / Tekken style): dash during the knockdown window to roll out of it.
+
+        Side / back / forward input picks the roll direction; neutral is a quick in-place kip-up.  The roll grants 13 frames of
+        invulnerability, costs guard gauge and has a cooldown so it cannot be spammed into a wake-up loop.
+        """
+        dx, dz = opp.x - f.x, opp.z - f.z
+        dist = math.hypot(dx, dz)
+        dir_x, dir_z = (dx / dist, dz / dist) if dist > 1e-4 else (math.sin(f.yaw), math.cos(f.yaw))
+        right_x, right_z = -dir_z, dir_x
+        side, fwd = inp.side, inp.fwd
+        if abs(side) > 0.3:
+            vx, vz = right_x * (1.0 if side > 0 else -1.0), right_z * (1.0 if side > 0 else -1.0)
+        elif fwd < -0.3:
+            vx, vz = -dir_x, -dir_z
+        elif fwd > 0.3:
+            vx, vz = dir_x, dir_z
+        else:
+            vx = vz = 0.0
+        speed = 8.4 if (vx or vz) else 0.0
+        f.vx, f.vz = vx * speed, vz * speed
+        f.state = "tech_roll"
+        f.state_frames = 0
+        f.state_total = 18 if speed else 13
+        f.invuln_frames = max(f.invuln_frames, 13)
+        f.tech_cooldown = 150
+        f.guard_gauge = max(0.0, f.guard_gauge - 16.0)
+        self.spawn_ring((f.x, 0.05, f.z), (200, 190, 230), max_rad=1.2, life=0.22)
+        if self.audio:
+            self.audio.play("dash", 0.5, pan=clamp(f.x / 5.0, -0.62, 0.62))
+
     def _step_fighter_physics(self, f, opp, inp, dt):
         f.prev_yaw = f.yaw
         if f.is_attacking():
@@ -907,9 +944,12 @@ class CombatEngine:
             elif f.state_frames >= f.state_total:
                 f.state = "jump" if f.y > 0.06 else "idle"
                 f.move_id = None
-        elif f.state in ("dash", "parry", "hitstun", "guard_crush", "knockdown"):
+        elif f.state in ("dash", "parry", "hitstun", "guard_crush", "knockdown", "tech_roll"):
             f.state_frames += 1
-            fric = 0.88 if f.state == "dash" else 0.84
+            if (f.state == "knockdown" and inp.dash and f.hp > 0 and not f.ring_out and f.tech_cooldown <= 0
+                    and TECH_WINDOW[0] <= f.state_frames <= TECH_WINDOW[1]):
+                self._start_tech_roll(f, opp, inp)
+            fric = 0.88 if f.state == "dash" else (0.90 if f.state == "tech_roll" else 0.84)
             f.vx *= fric
             f.vz *= fric
             if f.state_frames >= f.state_total and f.hp > 0:

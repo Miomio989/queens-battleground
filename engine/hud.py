@@ -370,7 +370,7 @@ class GothicHUD:
             )
 
         # Unobtrusive bottom controls & telemetry
-        hint = "WASD:8-Way  J:Chain/Side-Reap  K:Heavy  L:GuardBreak  U:Special  I:Guard/Parry  O:Last Rites  Shift:Dash"
+        hint = "WASD:8-Way  J:Chain/Side-Reap  K:Heavy  L:GuardBreak  U:Special  I:Guard/Parry  O:Last Rites  Shift:Dash/Roll"
         if combat.cpu_vs_cpu:
             hint = f"CPU VS CPU SPECTATOR  |  {ARENA_NAME}  |  F2: 480p/720p  |  F3: GL/SW  |  M: Mute  |  ESC: Title"
         self._draw_outlined_text(
