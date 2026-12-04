@@ -24,7 +24,7 @@ from tools import synth_studio as ss
 
 SFX_DIR = os.path.join(ROOT, "data", "audio", "sfx")
 SR = ss.SR
-CHAR_SFX_Q = 0.58
+CHAR_SFX_Q = 0.66
 
 
 def _bp(x, lo, hi, order=2):
@@ -55,7 +55,7 @@ def _master_and_save(st, fname, peak_db=-1.5, room_wet=0.22, room_rt60=0.82):
         x[-fo:] *= (np.linspace(1.0, 0.0, fo) ** 1.4)[:, None]
     x -= np.mean(x, axis=0, keepdims=True)
     pk = float(np.max(np.abs(x))) + 1e-12
-    x *= ss.db_to_lin(min(peak_db, -3.2)) / pk
+    x *= ss.db_to_lin(min(peak_db, -3.4)) / pk
     out_path = os.path.join(SFX_DIR, fname)
     ss.save_ogg_vorbis(out_path, x, quality=CHAR_SFX_Q)
     sz = os.path.getsize(out_path)
@@ -93,11 +93,11 @@ def build_all_character_sfx():
         [0.52, 0.45, 0.36, 0.34, 0.24, 0.16], [0.75, 0.62, 0.48, 0.42, 0.30, 0.20], rng, stereo_detune=1.004
     )
     st += bell * 1.15
-    for t0, pan in ((0.10, -0.60), (0.34, 0.60), (0.58, 0.0)):
+    for t0, pan in ((0.10, -0.60), (0.34, 0.60), (0.66, 0.0)):
         dt = np.maximum(0.0, t - t0)
         m = (t >= t0).astype(np.float64)
         sub = np.sin(math.tau * np.cumsum(42.0 + 150.0 * np.exp(-dt / 0.03)) / SR) * np.exp(-dt / 0.16) * m * 0.90
-        tear = _bp(rng.standard_normal(n), 1400, 6800) * np.exp(-dt / 0.065) * m * 0.58
+        tear = _bp(rng.standard_normal(n), 1400, 6800) * np.exp(-dt / 0.065) * m * 0.66
         st += ss.make_stereo(tear, pan) + np.column_stack((sub, sub))
     tot += _master_and_save(st, "mireille_super.ogg", peak_db=-1.0, room_wet=0.34, room_rt60=1.35)
 
@@ -123,7 +123,7 @@ def build_all_character_sfx():
     n = int(SR * 0.96)
     t = np.arange(n, dtype=np.float64) / SR
     st = np.zeros((n, 2), dtype=np.float64)
-    for idx, (t0, pan) in enumerate(((0.02, -0.68), (0.14, 0.68), (0.26, -0.58), (0.38, 0.58), (0.50, 0.0))):
+    for idx, (t0, pan) in enumerate(((0.02, -0.68), (0.14, 0.68), (0.26, -0.66), (0.38, 0.66), (0.50, 0.0))):
         dt = np.maximum(0.0, t - t0)
         m = (t >= t0).astype(np.float64)
         pitch = 1.0 + idx * 0.075
@@ -148,7 +148,7 @@ def build_all_character_sfx():
         t = np.arange(n, dtype=np.float64) / SR
         noise = rng.standard_normal(n)
         whistle = np.sin(math.tau * (1850.0 * ps * t - 920.0 * ps * t * t)) * np.exp(-t * 13.5) * 0.40
-        frost = _bp(noise, 3200, 9800) * np.exp(-t * 9.2) * 0.58
+        frost = _bp(noise, 3200, 9800) * np.exp(-t * 9.2) * 0.66
         crystal = ss.synth_modal_bank(
             n, [2093.0 * ps, 2793.8 * ps, 3729.3 * ps, 5274.0 * ps, 6644.9 * ps],
             [0.44, 0.38, 0.32, 0.24, 0.16], [0.085, 0.068, 0.052, 0.040, 0.030], rng, stereo_detune=1.008
@@ -181,7 +181,7 @@ def build_all_character_sfx():
         fc = (480.0 * ps) * np.exp(-t / 0.14) + 120.0
         whoosh_l = ss.zdf_svf(rng.standard_normal(n), fc, q=1.8, mode=1) * (np.sin(u * math.pi) ** 0.9) * 1.05
         whoosh_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.12, q=1.8, mode=1) * (np.sin(u * math.pi) ** 0.9) * 1.05
-        sub = np.sin(math.tau * np.cumsum((55.0 + 125.0 * np.exp(-t / 0.08)) * ps) / SR) * np.sin(u * math.pi) * 0.58
+        sub = np.sin(math.tau * np.cumsum((55.0 + 125.0 * np.exp(-t / 0.08)) * ps) / SR) * np.sin(u * math.pi) * 0.66
         fire = _bp(rng.standard_normal(n), 800, 3400) * np.exp(-((t - 0.16) / 0.085) ** 2) * 0.55
         iron = ss.synth_modal_bank(n, [320 * ps, 515 * ps, 840 * ps], [0.28, 0.22, 0.16], [0.12, 0.09, 0.06], rng)
         tot += _master_and_save(np.column_stack((whoosh_l + sub + fire, whoosh_r + sub + fire)) + iron, fname, room_wet=0.18, room_rt60=0.70)
@@ -190,7 +190,7 @@ def build_all_character_sfx():
     t = np.arange(n, dtype=np.float64) / SR
     st = np.zeros((n, 2), dtype=np.float64)
     # Charging magma roar -> tectonic war-maul slam at t=0.22s!
-    charge = _bp(rng.standard_normal(n), 180, 1400) * np.clip(t / 0.22, 0.0, 1.0) * (t < 0.24) * 0.58
+    charge = _bp(rng.standard_normal(n), 180, 1400) * np.clip(t / 0.22, 0.0, 1.0) * (t < 0.24) * 0.66
     dt = np.maximum(0.0, t - 0.22)
     m = (t >= 0.22).astype(np.float64)
     quake = np.sin(math.tau * np.cumsum(34.0 + 165.0 * np.exp(-dt / 0.045)) / SR) * np.exp(-dt / 0.34) * m * 1.35
@@ -222,11 +222,11 @@ def build_all_character_sfx():
     choir = ss.synth_modal_bank(
         n, [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5, 2093.0],
         [0.42, 0.38, 0.44, 0.36, 0.32, 0.28, 0.22, 0.16],
-        [0.65, 0.58, 0.54, 0.46, 0.40, 0.32, 0.26, 0.18], rng, stereo_detune=1.004
+        [0.65, 0.66, 0.54, 0.46, 0.40, 0.32, 0.26, 0.18], rng, stereo_detune=1.004
     )
     dt = np.maximum(0.0, t - 0.18)
     m = (t >= 0.18).astype(np.float64)
-    beam = _bp(rng.standard_normal(n), 900, 7400) * np.exp(-dt / 0.26) * m * 0.58
+    beam = _bp(rng.standard_normal(n), 900, 7400) * np.exp(-dt / 0.26) * m * 0.66
     sub = np.sin(math.tau * np.cumsum(48.0 + 150.0 * np.exp(-dt / 0.03)) / SR) * np.exp(-dt / 0.24) * m * 0.95
     st = choir * 1.15 + np.column_stack((beam + sub, beam * 0.96 + sub))
     tot += _master_and_save(st, "seraphine_super.ogg", peak_db=-1.0, room_wet=0.38, room_rt60=1.45)
@@ -255,8 +255,8 @@ def build_all_character_sfx():
         [0.68, 0.56, 0.48, 0.38, 0.30, 0.22, 0.16], rng, stereo_detune=1.008
     )
     fc_v = 340.0 + 2600.0 * np.sin(math.pi * t / t[-1])
-    vort_l = ss.zdf_svf(rng.standard_normal(n), fc_v, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.58
-    vort_r = ss.zdf_svf(rng.standard_normal(n), fc_v * 1.14, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.58
+    vort_l = ss.zdf_svf(rng.standard_normal(n), fc_v, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.66
+    vort_r = ss.zdf_svf(rng.standard_normal(n), fc_v * 1.14, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.66
     sub = np.sin(math.tau * np.cumsum(38.0 + 130.0 * np.exp(-t / 0.06)) / SR) * np.exp(-t / 0.36) * 0.92
     st = void_bell * 1.12 + np.column_stack((vort_l + sub, vort_r + sub))
     tot += _master_and_save(st, "nyx_super.ogg", peak_db=-1.0, room_wet=0.38, room_rt60=1.45)
@@ -280,12 +280,12 @@ def build_all_character_sfx():
     t = np.arange(n, dtype=np.float64) / SR
     st = np.zeros((n, 2), dtype=np.float64)
     # 5 lightning aristocratic rapier fleches panning L/R -> crimson blood-rose blossom finale!
-    for idx, (t0, pan) in enumerate(((0.02, -0.58), (0.11, 0.58), (0.20, -0.60), (0.29, 0.60), (0.38, -0.30), (0.48, 0.0))):
+    for idx, (t0, pan) in enumerate(((0.02, -0.66), (0.11, 0.66), (0.20, -0.60), (0.29, 0.60), (0.38, -0.30), (0.48, 0.0))):
         dt = np.maximum(0.0, t - t0)
         m = (t >= t0).astype(np.float64)
         sc = 1.0 + idx * 0.06
         foil = ss.synth_modal_bank(n, [1480 * sc, 2489 * sc, 4186 * sc], [0.46, 0.38, 0.28], [0.07, 0.05, 0.035], rng) * m[:, None]
-        slash = _bp(rng.standard_normal(n), 2000, 8200) * np.exp(-dt * 20.0) * m * 0.58
+        slash = _bp(rng.standard_normal(n), 2000, 8200) * np.exp(-dt * 20.0) * m * 0.66
         st += foil * (0.95 if idx < 5 else 1.45) + ss.make_stereo(slash, pan)
     dt = np.maximum(0.0, t - 0.48)
     m = (t >= 0.48).astype(np.float64)
@@ -310,7 +310,7 @@ def build_all_character_sfx():
         n = int(SR * dur)
         t = np.arange(n, dtype=np.float64) / SR
         u = t / dur
-        env = (np.sin(u * math.pi) ** 0.8) * np.exp(-t / (dur * 0.58))
+        env = (np.sin(u * math.pi) ** 0.8) * np.exp(-t / (dur * 0.66))
         fc = f_lo + (f_hi - f_lo) * (1.0 - np.exp(-t / 0.045)) * np.exp(-t / 0.18)
         sw_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.5, mode=1) * env * 0.85
         sw_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.10, q=2.5, mode=1) * env * 0.85

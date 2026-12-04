@@ -24,7 +24,7 @@ from tools import synth_studio as ss
 
 SR = ss.SR
 SFX_DIR = os.path.join(BASE_DIR, "data", "audio", "sfx")
-SFX_Q = 0.58
+SFX_Q = 0.66
 AMB_Q = 0.88
 
 
@@ -44,7 +44,7 @@ def _finalize(st, peak_db=-1.6, hp_hz=28.0, fade_in_ms=2.0, fade_out_ms=16.0):
     x[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
     x[-fo:] *= (np.linspace(1.0, 0.0, fo) ** 1.4)[:, None]
     pk = float(np.max(np.abs(x))) + 1e-12
-    x *= ss.db_to_lin(min(peak_db, -3.2)) / pk
+    x *= ss.db_to_lin(min(peak_db, -3.4)) / pk
     return x
 
 
@@ -83,7 +83,7 @@ def sfx_super_flash():
     # Glassy snap transient at 0.14s
     snap = ss.zdf_svf(rng.standard_normal(n), np.full(n, 4600.0), q=1.8, mode=1) * np.exp(-dt / 0.012) * m * 0.85
 
-    st = np.column_stack((suck_l * 0.58 + sub + snap * 0.65, suck_r * 0.58 + sub + snap * 0.65)) + shimmer * 0.95
+    st = np.column_stack((suck_l * 0.66 + sub + snap * 0.65, suck_r * 0.66 + sub + snap * 0.65)) + shimmer * 0.95
     st = _add_room(st, wet=0.34, rt60=1.25, hp_hz=320.0)
     return _finalize(st, peak_db=-1.0, fade_out_ms=35.0)
 
@@ -160,7 +160,7 @@ def sfx_chill_proc():
             rng, stereo_detune=1.009,
         ) * m[:, None]
         crackle = ss.zdf_svf(rng.standard_normal(n), np.full(n, 5800.0), q=1.6, mode=1) * np.exp(-dt / 0.012) * m * 0.55
-        st += shard * 0.58 + ss.make_stereo(crackle, pan)
+        st += shard * 0.66 + ss.make_stereo(crackle, pan)
 
     # Sub-zero freezing wind bite
     fc = 4200.0 - 2600.0 * np.clip(t / dur, 0.0, 1.0)
@@ -245,7 +245,7 @@ def sfx_air_launch():
     wh_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.4, mode=1) * env * 0.95
     wh_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.10, q=2.4, mode=1) * env * 0.95
     f_up = 95.0 + 340.0 * (u ** 1.6)
-    lift = np.sin(math.tau * np.cumsum(f_up) / SR) * np.exp(-t / 0.16) * 0.58
+    lift = np.sin(math.tau * np.cumsum(f_up) / SR) * np.exp(-t / 0.16) * 0.66
     st = np.column_stack((wh_l + lift, wh_r + lift))
     st = _add_room(st, wet=0.18, rt60=0.65, hp_hz=350.0)
     return _finalize(st, peak_db=-1.5, fade_out_ms=18.0)
@@ -309,7 +309,7 @@ def sfx_land_take2():
     rng = np.random.default_rng(7205)
     f = 58.0 + 95.0 * np.exp(-t / 0.010)
     thud = np.sin(math.tau * np.cumsum(f) / SR) * np.exp(-t / 0.042) * 0.95
-    grit = ss.zdf_svf(rng.standard_normal(n), np.full(n, 1650.0), q=1.5, mode=1) * np.exp(-t / 0.022) * 0.58
+    grit = ss.zdf_svf(rng.standard_normal(n), np.full(n, 1650.0), q=1.5, mode=1) * np.exp(-t / 0.022) * 0.66
     return _finalize(np.column_stack((thud + grit, thud + grit * 0.94)), peak_db=-2.2, fade_out_ms=12.0)
 
 
@@ -388,7 +388,7 @@ def _finalize_ambience(st, n_loop, hp_hz=60.0):
 
 def sfx_belfry_ambience_v2():
     """Nocturnal Cathedral Rain, Stone Wind Draft & Hearth Brazier Embers (8.5s circular)."""
-    dur = 7.0
+    dur = 5.5
     n_loop = int(SR * dur)
     n_tot = int(SR * (dur + 1.5))
     t = np.arange(n_tot, dtype=np.float64) / SR
@@ -427,7 +427,7 @@ def sfx_belfry_ambience_v2():
 
 def sfx_storm_sea_ambience():
     """Cursed Ocean Gale, Crashing Surf & Ship Timber Creaks (Brigantine & Tidewater Pier, 8.5s)."""
-    dur = 7.0
+    dur = 5.5
     n_loop = int(SR * dur)
     n_tot = int(SR * (dur + 1.5))
     t = np.arange(n_tot, dtype=np.float64) / SR
@@ -455,7 +455,7 @@ def sfx_storm_sea_ambience():
 
 def sfx_crypt_wind_ambience():
     """Subterranean Ossuary Resonance, Torch Draft & Arctic Frost Whisper (Ossuary & Boreal Abbey, 8.5s)."""
-    dur = 7.0
+    dur = 5.5
     n_loop = int(SR * dur)
     n_tot = int(SR * (dur + 1.5))
     t = np.arange(n_tot, dtype=np.float64) / SR
@@ -488,7 +488,7 @@ def sfx_crypt_wind_ambience():
 
 def sfx_astral_sanctum_ambience():
     """Ethereal Cosmic Cathedral Wind-Choir Drone & Harmonic Glass Shimmer (Astral/Throne/Sylvan, 8.5s)."""
-    dur = 7.0
+    dur = 5.5
     n_loop = int(SR * dur)
     n_tot = int(SR * (dur + 1.5))
     t = np.arange(n_tot, dtype=np.float64) / SR

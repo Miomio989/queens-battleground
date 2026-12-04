@@ -324,7 +324,7 @@ class Fighter:
             pan = clamp(self.x / 5.0, -0.62, 0.62)
             sfx_key = "mireille_super" if (move_id == "super_rites" and self.character_id == "mireille") else md["sfx_swing"]
             audio.play(sfx_key, 0.82 if move_id == "super_rites" else 0.78, pan=pan)
-            if self.character_id == "mireille" and move_id in ("heavy_slash", "heavy_overhead", "heavy_sweep"):
+            if self.character_id == "mireille" and move_id in ('light_3', 'sidestep_slash', 'heavy_cleave'):
                 audio.play("mireille_swing", 0.56, pan=pan)
         return True
 

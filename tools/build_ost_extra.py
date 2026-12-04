@@ -652,7 +652,7 @@ def build_ost_glacial_velocity():
 
 def build_ost_crimson_protocol():
     bpm = 160.0
-    n_bars = 24
+    n_bars = 16
     tail_bars = 2
     step_dur = 60.0 / bpm / 4.0
     loop_samples = int(round(n_bars * 16 * step_dur * SR))
@@ -688,13 +688,13 @@ def build_ost_crimson_protocol():
     for bar in range(n_bars):
         # Genuine chopped syncopated Neuro/Amen breakbeat!
         # 0-3 Filtered Break Intro, 4-11 Full Breakbeat Assault, 12-13 Tension Drop-out, 14-23 Hyper-Climax
-        in_cut = (bar in (12, 13))
-        hyper = (bar >= 14)
+        in_cut = (bar in (8, 9))
+        hyper = (bar >= 10)
 
-        if bar in (0, 4, 14):
+        if bar in (0, 4, 10):
             place_stereo(fx_bus, crash, int(round(bar * 16 * step_dur * SR)), gain=0.72)
             place_mono(fx_bus, sub_drop, int(round(bar * 16 * step_dur * SR)), gain=0.78)
-        if bar == 12:
+        if bar == 8:
             place_stereo(fx_bus, riser, int(round(bar * 16 * step_dur * SR)), gain=0.76)
 
         for s in range(16):
@@ -702,7 +702,7 @@ def build_ost_crimson_protocol():
             i0 = int(round(st * step_dur * SR))
 
             if in_cut:
-                if bar == 13 and s >= 8:
+                if bar == 9 and s >= 8:
                     place_mono(drum_bus, snare, i0, gain=0.45 + 0.50 * ((s - 8) / 7.0))
                 elif s in (0, 10):
                     place_mono(kick_bus, kick, i0, gain=0.80)
@@ -747,7 +747,7 @@ def build_ost_crimson_protocol():
     # 1. Roaring Neurofunk Reese Bass (modulating stereo filter sweep)
     reese_notes = []
     for bar in range(n_bars):
-        if bar == 13:
+        if bar == 9:
             continue
         r = roots[bar % 4]
         reese_notes.append((bar * 16 + 0, r, 0.96, 5.5))
@@ -762,7 +762,7 @@ def build_ost_crimson_protocol():
     a_pat = [(0, 12, True, False), (2, 15, False, True), (4, 19, True, False),
              (7, 15, False, False), (10, 12, True, True), (12, 17, True, False), (14, 15, False, True)]
     for bar in range(4, n_bars):
-        if bar in (12, 13):
+        if bar in (8, 9):
             continue
         r = roots[bar % 4]
         for st_r, semi, acc, sld in a_pat:
@@ -785,7 +785,7 @@ def build_ost_crimson_protocol():
     # 4. Aggressive Rave Hoover Brass Stabs
     hoover_notes = []
     for bar in range(n_bars):
-        if bar in (12, 13):
+        if bar in (8, 9):
             continue
         r = roots[bar % 4] + 12
         hoover_notes.append((bar * 16 + 0, r, 0.94, 2.0))
@@ -801,7 +801,7 @@ def build_ost_crimson_protocol():
         (32, 78, 0.98, 3.0), (36, 77, 0.95, 2.5), (39, 73, 0.96, 3.5), (44, 70, 0.92, 3.0),
         (48, 72, 0.98, 3.0), (52, 76, 0.96, 3.0), (56, 79, 1.00, 4.0), (61, 84, 0.98, 2.5),
     ]
-    lead_notes = [(b * 16 + r, m, v, g) for b in (4, 8, 14, 18) for r, m, v, g in lead_phrase if (b * 16 + r) < n_bars * 16]
+    lead_notes = [(b * 16 + r, m, v, g) for b in (4, 10, 12) for r, m, v, g in lead_phrase if (b * 16 + r) < n_bars * 16]
     lead_st = ss.synth_supersaw_lead(
         lead_notes, step_dur, total_samples,
         detune=22.0, cutoff=4800.0, env_mod=4400.0, res=0.28,
@@ -842,7 +842,7 @@ def build_ost_crimson_protocol():
 
 def build_ost_obsidian_motorway():
     bpm = 138.0
-    n_bars = 24
+    n_bars = 16
     tail_bars = 2
     step_dur = 60.0 / bpm / 4.0
     loop_samples = int(round(n_bars * 16 * step_dur * SR))
@@ -879,13 +879,13 @@ def build_ost_obsidian_motorway():
 
     for bar in range(n_bars):
         # 0-7 French Electro Motorway Groove, 8-15 Talking Formant & Harpsichord Duel, 16-19 Nocturnal Pad Break, 20-23 Darksynth Anthem Climax
-        in_break = (16 <= bar <= 18)
-        in_build = (bar == 19)
+        in_break = (8 <= bar <= 10)
+        in_build = (bar == 11)
 
-        if bar in (0, 8, 20):
+        if bar in (0, 4, 12):
             place_stereo(fx_bus, crash, int(round(bar * 16 * step_dur * SR)), gain=0.72)
             place_mono(fx_bus, sub_drop, int(round(bar * 16 * step_dur * SR)), gain=0.76)
-        if bar == 16:
+        if bar == 8:
             place_stereo(fx_bus, riser, int(round(bar * 16 * step_dur * SR)), gain=0.72)
 
         for s in range(16):
@@ -920,7 +920,7 @@ def build_ost_obsidian_motorway():
                 place_mono(drum_bus, chh, i0, gain=0.46 if s % 2 == 0 else 0.28, pan=-0.22 if s % 2 == 0 else 0.24)
             if s in (7, 15):
                 place_mono(drum_bus, ghost, i0, gain=0.38, pan=-0.30)
-            if bar in (7, 15, 23) and s in (12, 13, 14, 15):
+            if bar in (3, 7, 15) and s in (12, 13, 14, 15):
                 place_mono(drum_bus, tom_hi if s < 14 else tom_lo, i0, gain=0.76, pan=-0.38 + 0.25 * (s - 12))
 
     sc_env = ss.make_sidechain_envelope(kick_indices, total_samples, release_sec=0.145, depth=0.78)
@@ -942,7 +942,7 @@ def build_ost_obsidian_motorway():
     b_pat = [0, 0, 12, 0,  0, 12, 0, 7,  0, 0, 12, 0,  10, 12, 7, 3]
     bass_notes = [(bar * 16 + s, (roots[bar % 4] - 12) + b_pat[s],
                    0.58 if s % 4 == 0 else (0.98 if s % 4 == 2 else 0.82), 0.80)
-                  for bar in range(n_bars) if not (16 <= bar <= 18) for s in range(16)]
+                  for bar in range(n_bars) if not (8 <= bar <= 10) for s in range(16)]
     bass_macro = make_macro_curve(total_samples, [(0.0, 0.85), (0.33, 1.30), (0.66, 1.38), (0.83, 1.0), (0.85, 1.48), (1.0, 1.35)])
     bass_st = ss.make_stereo(ss.synth_rolling_bass(
         bass_notes, step_dur, total_samples, cutoff_base=265.0, env_mod=1620.0, sub_mix=0.46, res=0.30, drive=1.72, cutoff_macro=bass_macro
@@ -975,14 +975,14 @@ def build_ost_obsidian_motorway():
         (32, 74, 0.98, 3.0), (36, 76, 0.96, 2.5), (39, 77, 1.00, 4.0), (44, 76, 0.94, 3.0),
         (48, 76, 0.98, 3.0), (52, 74, 0.95, 2.5), (55, 71, 0.98, 4.0), (60, 68, 0.96, 3.5),
     ]
-    formant_notes = [(b * 16 + r, m, v, g) for b in (4, 8, 12, 20) for r, m, v, g in formant_phrase]
+    formant_notes = [(b * 16 + r, m, v, g) for b in (4, 12) for r, m, v, g in formant_phrase]
     formant_st = ss.synth_formant_lead(formant_notes, step_dur, total_samples, vowel_seq=(0, 1, 2, 3, 4), drive=2.1, stereo_spread=0.72)
     formant_st = ss.biquad_peaking(formant_st, 2400.0, 2.4, q=0.95)
     route_stem(mix, delay_in, reverb_in, formant_st, target_db=-12.8, sc_env=sc_env, sc_amt=0.34, dly_send=0.54, rev_send=0.32)
     del formant_st
 
     # 5. Soaring Lazerhawk Hypersaw Counter-Lead Climax (Bars 8-15 & 20-23)
-    hero_notes = [(b * 16 + r, m + 12, v * 0.92, g) for b in (8, 20) for r, m, v, g in formant_phrase]
+    hero_notes = [(b * 16 + r, m + 12, v * 0.92, g) for b in (4, 12) for r, m, v, g in formant_phrase]
     hero_st = ss.synth_supersaw_lead(
         hero_notes, step_dur, total_samples,
         detune=20.0, cutoff=4700.0, env_mod=3800.0, res=0.22,
@@ -1024,7 +1024,7 @@ def build_ost_obsidian_motorway():
 
 def build_ost_phantom_maelstrom():
     bpm = 142.0
-    n_bars = 24
+    n_bars = 16
     tail_bars = 2
     step_dur = 60.0 / bpm / 4.0
     loop_samples = int(round(n_bars * 16 * step_dur * SR))
@@ -1062,13 +1062,13 @@ def build_ost_phantom_maelstrom():
 
     for bar in range(n_bars):
         # 0-7 Storm Big-Beat Groove, 8-15 Full Hoover/Acid Surge, 16-19 Maelstrom Eye Break, 20-23 Tempest Climax
-        in_break = (16 <= bar <= 18)
-        in_build = (bar == 19)
+        in_break = (8 <= bar <= 10)
+        in_build = (bar == 11)
 
-        if bar in (0, 8, 20):
+        if bar in (0, 4, 12):
             place_stereo(fx_bus, crash, int(round(bar * 16 * step_dur * SR)), gain=0.76)
             place_mono(fx_bus, sub_drop, int(round(bar * 16 * step_dur * SR)), gain=0.82)
-        if bar == 16:
+        if bar == 8:
             place_stereo(fx_bus, riser, int(round(bar * 16 * step_dur * SR)), gain=0.76)
 
         for s in range(16):
@@ -1109,7 +1109,7 @@ def build_ost_phantom_maelstrom():
                 place_mono(drum_bus, chh, i0, gain=0.48 if s % 2 == 0 else 0.30, pan=-0.24)
             if bar % 2 == 1 and s == 6:
                 place_stereo(drum_bus, anvil, i0, gain=0.58)
-            if bar in (7, 15, 23) and s in (12, 13, 14, 15):
+            if bar in (3, 7, 15) and s in (12, 13, 14, 15):
                 place_mono(drum_bus, tom_hi if s < 14 else tom_lo, i0, gain=0.78, pan=-0.4 + 0.25 * (s - 12))
 
     sc_env = ss.make_sidechain_envelope(kick_indices, total_samples, release_sec=0.135, depth=0.72)
@@ -1130,7 +1130,7 @@ def build_ost_phantom_maelstrom():
     # 1. Swelling Storm Reese Sub-Bass
     reese_notes = []
     for bar in range(n_bars):
-        if 16 <= bar <= 18:
+        if 8 <= bar <= 10:
             continue
         r = roots[bar % 4]
         reese_notes.append((bar * 16 + 0, r, 0.96, 6.0))
@@ -1144,7 +1144,7 @@ def build_ost_phantom_maelstrom():
     acid_pat = [(0, 12, True, False), (3, 15, True, True), (6, 19, False, False),
                 (8, 18, True, True), (10, 15, False, False), (12, 12, True, True), (14, 10, False, True)]
     acid_notes = [(bar * 16 + s_r, roots[bar % 4] + semi, acc, sld, 0.90)
-                  for bar in range(n_bars) if not (16 <= bar <= 18) for s_r, semi, acc, sld in acid_pat]
+                  for bar in range(n_bars) if not (8 <= bar <= 10) for s_r, semi, acc, sld in acid_pat]
     acid_macro = make_macro_curve(total_samples, [(0.0, 0.8), (0.33, 1.45), (0.66, 1.65), (0.72, 0.7), (0.85, 1.85), (1.0, 1.7)])
     acid_st = ss.fx_chorus(ss.make_stereo(ss.synth_tb303_acid(
         acid_notes, step_dur, total_samples, cutoff_base=400.0, env_mod=3050.0, res=0.74, decay_s=0.14, drive=2.4, cutoff_macro=acid_macro
@@ -1155,7 +1155,7 @@ def build_ost_phantom_maelstrom():
     # 3. Massive Swelling Rave Hoover Stabs on Storm Syncopation
     hoover_notes = []
     for bar in range(n_bars):
-        if 16 <= bar <= 18:
+        if 8 <= bar <= 10:
             continue
         r = roots[bar % 4] + 12
         hoover_notes.append((bar * 16 + 0, r, 0.94, 2.5))
@@ -1179,7 +1179,7 @@ def build_ost_phantom_maelstrom():
         (32, 77, 0.98, 3.5), (36, 78, 0.96, 2.5), (39, 80, 1.00, 4.0), (44, 78, 0.95, 3.0),
         (48, 74, 0.98, 3.0), (52, 77, 0.96, 3.0), (56, 82, 1.00, 4.5), (61, 80, 0.95, 2.5),
     ]
-    lead_notes = [(b * 16 + r, m, v, g) for b in (8, 12, 20) for r, m, v, g in lead_phrase]
+    lead_notes = [(b * 16 + r, m, v, g) for b in (4, 12) for r, m, v, g in lead_phrase]
     lead_st = ss.synth_supersaw_lead(
         lead_notes, step_dur, total_samples,
         detune=23.0, cutoff=4700.0, env_mod=4200.0, res=0.28,
@@ -1219,7 +1219,7 @@ def build_ost_phantom_maelstrom():
 
 def build_ost_astral_hyperdrive():
     bpm = 154.0
-    n_bars = 24
+    n_bars = 16
     tail_bars = 2
     step_dur = 60.0 / bpm / 4.0
     loop_samples = int(round(n_bars * 16 * step_dur * SR))
@@ -1253,14 +1253,14 @@ def build_ost_astral_hyperdrive():
     kick_indices = []
 
     for bar in range(n_bars):
-        in_break = (12 <= bar <= 14)
-        in_build = (bar == 15)
-        hyper = (bar >= 16)
+        in_break = (8 <= bar <= 10)
+        in_build = (bar == 11)
+        hyper = (bar >= 12)
 
-        if bar in (0, 4, 16):
+        if bar in (0, 4, 12):
             place_stereo(fx_bus, crash, int(round(bar * 16 * step_dur * SR)), gain=0.72)
             place_mono(fx_bus, sub_drop, int(round(bar * 16 * step_dur * SR)), gain=0.70)
-        if bar == 12:
+        if bar == 8:
             place_stereo(fx_bus, riser, int(round(bar * 16 * step_dur * SR)), gain=0.74)
 
         for s in range(16):
@@ -1311,7 +1311,7 @@ def build_ost_astral_hyperdrive():
     # 1. Blistering 154 BPM Rolling Goa Psy-Trance Bassline (K-B-B-B octave dance)
     psy_notes = []
     for bar in range(n_bars):
-        if 12 <= bar <= 14:
+        if 8 <= bar <= 10:
             continue
         r = roots[bar % 4]
         for s in range(16):
@@ -1329,7 +1329,7 @@ def build_ost_astral_hyperdrive():
     goa_seq = [(0, 12, True, False), (2, 15, False, True), (3, 19, True, False), (5, 20, False, True),
                (7, 19, True, False), (9, 15, False, False), (11, 14, True, True), (14, 19, True, False)]
     goa_notes = [(bar * 16 + sr_i, roots[bar % 4] + semi, acc, sld, 0.78)
-                 for bar in range(n_bars) if not (12 <= bar <= 14) for sr_i, semi, acc, sld in goa_seq]
+                 for bar in range(n_bars) if not (8 <= bar <= 10) for sr_i, semi, acc, sld in goa_seq]
     goa_macro = make_macro_curve(total_samples, [(0.0, 0.85), (0.48, 1.55), (0.54, 0.75), (0.68, 1.85), (1.0, 1.70)])
     goa_st = ss.fx_chorus(ss.make_stereo(ss.synth_tb303_acid(
         goa_notes, step_dur, total_samples, cutoff_base=480.0, env_mod=3300.0, res=0.76, decay_s=0.11, drive=2.2, cutoff_macro=goa_macro
@@ -1339,7 +1339,7 @@ def build_ost_astral_hyperdrive():
 
     # 3. Trance-Gated Cathedral Choir & Cosmic Organ Swells
     gate_pat = [1.0, 0.0, 0.90, 0.65,  0.0, 0.95, 0.0, 0.85,  1.0, 0.70, 0.0, 0.90,  0.65, 0.0, 0.95, 0.0]
-    choir_chords = [(bar * 16, chords[bar % 4], 0.92 if (12 <= bar <= 15 or bar >= 16) else 0.70, 15.6) for bar in range(n_bars)]
+    choir_chords = [(bar * 16, chords[bar % 4], 0.92 if (8 <= bar <= 11 or bar >= 12) else 0.70, 15.6) for bar in range(n_bars)]
     choir_st = ss.synth_cathedral_choir(choir_chords, step_dur, total_samples, cutoff_base=2350.0, attack=0.06, release=0.24)
     choir_st = ss.fx_trance_gate(choir_st, step_dur, gate_pat, smooth_ms=3.8, depth=0.82)
     route_stem(mix, delay_in, reverb_in, choir_st, target_db=-14.6, sc_env=sc_env, sc_amt=0.68, rev_send=0.46)
@@ -1362,7 +1362,7 @@ def build_ost_astral_hyperdrive():
         (32, 81, 1.00, 3.5), (36, 79, 0.95, 2.5), (39, 76, 0.98, 4.0), (44, 72, 0.94, 3.0),
         (48, 75, 0.98, 3.0), (52, 78, 0.96, 3.0), (56, 83, 1.00, 4.5), (61, 88, 0.98, 2.5),
     ]
-    lead_notes = [(b * 16 + r, m, v, g) for b in (4, 8, 16, 20) for r, m, v, g in lead_phrase if (b * 16 + r) < n_bars * 16]
+    lead_notes = [(b * 16 + r, m, v, g) for b in (4, 12) for r, m, v, g in lead_phrase if (b * 16 + r) < n_bars * 16]
     lead_st = ss.synth_supersaw_lead(
         lead_notes, step_dur, total_samples,
         detune=22.0, cutoff=5200.0, env_mod=4500.0, res=0.26,

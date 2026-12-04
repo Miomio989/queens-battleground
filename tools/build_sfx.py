@@ -55,7 +55,7 @@ def _finalize_sfx(st, peak_db=-2.4, hp_hz=28.0, fade_out_ms=14.0, sr=SR):
 
     # Soft ceiling & normalize to target peak_db
     pk = float(np.max(np.abs(x))) + 1e-12
-    target = ss.db_to_lin(min(peak_db, -3.2))
+    target = ss.db_to_lin(min(peak_db, -3.4))
     x *= (target / pk)
     return x
 
@@ -164,7 +164,7 @@ def sfx_slash_thrust():
     zing = _modal_metal(n, [1480.0, 2760.0, 4420.0, 6180.0], [0.28, 0.24, 0.18, 0.12],
                         [0.12, 0.09, 0.07, 0.05], rng)
     sub = np.sin(2.0 * math.pi * np.cumsum(165.0 - 100.0 * u) / SR) * np.exp(-t / 0.07) * 0.35
-    st = np.column_stack((rip_l * 0.85 + zing * 0.65 + sub, rip_r * 0.85 + zing * 0.58 + sub))
+    st = np.column_stack((rip_l * 0.85 + zing * 0.65 + sub, rip_r * 0.85 + zing * 0.66 + sub))
     st = _add_stone_room(st, wet_amt=0.18, rt60=0.55)
     return _finalize_sfx(st, peak_db=-1.8, hp_hz=60.0)
 
@@ -184,7 +184,7 @@ def sfx_slash_launcher():
     rise_f = 240.0 + 980.0 * (u ** 1.4)
     shimmer = (np.sin(2.0 * math.pi * np.cumsum(rise_f) / SR) * 0.28
                + np.sin(2.0 * math.pi * np.cumsum(rise_f * 1.5) / SR) * 0.18)
-    st = np.column_stack(((w_l * 0.58 + shimmer) * env, (w_r * 0.58 + shimmer) * env))
+    st = np.column_stack(((w_l * 0.66 + shimmer) * env, (w_r * 0.66 + shimmer) * env))
     st = _add_stone_room(st, wet_amt=0.20, rt60=0.65)
     return _finalize_sfx(st, peak_db=-1.8, hp_hz=80.0)
 
@@ -240,7 +240,7 @@ def sfx_hit_heavy(variant=0):
                          [0.24, 0.22, 0.16, 0.10], [0.14, 0.10, 0.075, 0.048], rng)
 
     st = np.column_stack((
-        np.tanh((sub * 1.10 + cr_l * 0.92 + steel * 0.58) * 1.75),
+        np.tanh((sub * 1.10 + cr_l * 0.92 + steel * 0.66) * 1.75),
         np.tanh((sub * 1.10 + cr_r * 0.92 + steel * 0.68) * 1.75),
     ))
     st = _add_stone_room(st, wet_amt=0.22, rt60=0.75)
@@ -284,8 +284,8 @@ def sfx_kick(variant=0):
     slap_r = ss.zdf_svf(rng.standard_normal(n), np.full(n, 1820.0 * pm), q=1.0, mode=1) * np.exp(-t / 0.025)
     clink = _modal_metal(n, [980.0 * pm, 2410.0 * pm], [0.12, 0.09], [0.05, 0.035], rng)
     st = np.column_stack((
-        np.tanh((body * 1.1 + slap_l * 0.58 + clink) * 1.55),
-        np.tanh((body * 1.1 + slap_r * 0.58 + clink * 0.9) * 1.55),
+        np.tanh((body * 1.1 + slap_l * 0.66 + clink) * 1.55),
+        np.tanh((body * 1.1 + slap_r * 0.66 + clink * 0.9) * 1.55),
     ))
     st = _add_stone_room(st, wet_amt=0.16, rt60=0.50)
     return _finalize_sfx(st, peak_db=-1.3, hp_hz=32.0)
@@ -322,7 +322,7 @@ def sfx_guard(variant=0):
 
 def sfx_parry():
     """IRON REPEL! Soulcalibur Guard Impact / Sekiro Deflect blazing harmonic steel bloom!"""
-    dur = 0.58
+    dur = 0.66
     n = int(SR * dur)
     t = np.arange(n, dtype=np.float64) / SR
     rng = np.random.default_rng(3101)
@@ -379,7 +379,7 @@ def sfx_guard_crush():
         shards_l[onset:] += shard * amp * gl
         shards_r[onset:] += shard * amp * gr
 
-    burst = ss.zdf_svf(rng.standard_normal(n), np.full(n, 3800.0), q=1.0, mode=1) * np.exp(-t / 0.032) * 0.58
+    burst = ss.zdf_svf(rng.standard_normal(n), np.full(n, 3800.0), q=1.0, mode=1) * np.exp(-t / 0.032) * 0.66
     st = np.column_stack((np.tanh((sub + collapse + burst + shards_l) * 1.42),
                           np.tanh((sub + collapse + burst * 0.9 + shards_r) * 1.42)))
     st = _add_stone_room(st, wet_amt=0.32, rt60=1.15)
@@ -405,8 +405,8 @@ def sfx_clash():
 
     # Intense white-hot spark crackle & sub-collision shock
     sub = np.sin(2.0 * math.pi * np.cumsum(210.0 * np.exp(-t / 0.022) + 52.0) / SR) * np.exp(-t / 0.14) * 0.65
-    scrape_l = ss.zdf_svf(rng.standard_normal(n), np.linspace(6200.0, 2200.0, n), q=2.2, mode=1) * np.exp(-t / 0.055) * 0.58
-    scrape_r = ss.zdf_svf(rng.standard_normal(n), np.linspace(5800.0, 2600.0, n), q=2.2, mode=1) * np.exp(-t / 0.060) * 0.58
+    scrape_l = ss.zdf_svf(rng.standard_normal(n), np.linspace(6200.0, 2200.0, n), q=2.2, mode=1) * np.exp(-t / 0.055) * 0.66
+    scrape_r = ss.zdf_svf(rng.standard_normal(n), np.linspace(5800.0, 2600.0, n), q=2.2, mode=1) * np.exp(-t / 0.060) * 0.66
 
     st = np.column_stack((
         np.tanh((blade1 * 0.85 + blade2 * 0.55 + sub + scrape_l) * 1.45),
@@ -463,8 +463,8 @@ def sfx_super():
     tr = np.arange(nr, dtype=np.float64) / SR
     ur = tr / 0.13
     fc_r = 280.0 * ((6800.0 / 280.0) ** (ur ** 1.4))
-    rev_l = ss.zdf_svf(rng.standard_normal(nr), fc_r, q=2.6, mode=1) * (ur ** 2.2) * 0.58
-    rev_r = ss.zdf_svf(rng.standard_normal(nr), fc_r * 1.08, q=2.6, mode=1) * (ur ** 2.2) * 0.58
+    rev_l = ss.zdf_svf(rng.standard_normal(nr), fc_r, q=2.6, mode=1) * (ur ** 2.2) * 0.66
+    rev_r = ss.zdf_svf(rng.standard_normal(nr), fc_r * 1.08, q=2.6, mode=1) * (ur ** 2.2) * 0.66
     st[:nr, 0] += rev_l
     st[:nr, 1] += rev_r
 
@@ -529,8 +529,8 @@ def sfx_ring_out():
     rng = np.random.default_rng(4301)
 
     fc = 2400.0 * np.exp(-u * 2.5) + 180.0
-    wind_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.6, mode=1) * np.sin(u * math.pi) * 0.58
-    wind_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.08, q=2.6, mode=1) * np.sin(u * math.pi) * 0.58
+    wind_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.6, mode=1) * np.sin(u * math.pi) * 0.66
+    wind_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.08, q=2.6, mode=1) * np.sin(u * math.pi) * 0.66
     f_fall = 660.0 * np.exp(-t / 0.32) + 110.0
     fall = np.sin(2.0 * math.pi * np.cumsum(f_fall) / SR) * np.exp(-t / 0.45) * 0.42
     bell = _modal_metal(n, [146.83, 174.61, 293.66], [0.35, 0.22, 0.18], [0.75, 0.55, 0.38], rng)
@@ -641,7 +641,7 @@ def sfx_round():
                          [0.48, 0.40, 0.32, 0.22], rng)
     sub = np.sin(2.0 * math.pi * 73.42 * t) * np.exp(-t / 0.22) * 0.38
     st = np.column_stack((st_syn[:, 0] * 0.85 + chime * 0.62 + sub,
-                          st_syn[:, 1] * 0.85 + chime * 0.58 + sub))
+                          st_syn[:, 1] * 0.85 + chime * 0.66 + sub))
     st = _add_stone_room(st, wet_amt=0.36, rt60=1.35)
     return _finalize_sfx(st, peak_db=-1.5, hp_hz=35.0, fade_out_ms=35.0)
 
@@ -740,8 +740,8 @@ def sfx_ui_confirm():
         mod = np.sin(2.0 * math.pi * (hz * 2.0) * lt) * (1.6 * np.exp(-lt / 0.04))
         v = np.sin(2.0 * math.pi * hz * lt + mod) * np.exp(-lt / 0.075) * (1.0 - np.exp(-lt / 0.0015))
         gl, gr = ss.pan_gains(pan)
-        st[i0:, 0] += v * gl * 0.58
-        st[i0:, 1] += v * gr * 0.58
+        st[i0:, 0] += v * gl * 0.66
+        st[i0:, 1] += v * gr * 0.66
     click = np.sin(2.0 * math.pi * 180.0 * t) * np.exp(-t / 0.012) * 0.25
     st[:, 0] += click
     st[:, 1] += click
@@ -882,7 +882,7 @@ def main():
     tot_bytes = 0
     for name, fn in builders.items():
         st = fn()
-        q = 0.84 if name == "belfry_ambience" else 0.58
+        q = 0.84 if name == "belfry_ambience" else 0.66
         out_path = os.path.join(SFX_DIR, f"{name}.ogg")
         ss.save_ogg_vorbis(out_path, st, quality=q)
         sz = os.path.getsize(out_path)

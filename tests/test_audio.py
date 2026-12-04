@@ -13,9 +13,11 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 
 from engine.audio import AudioEngine, SFX_DIR
-from engine.combat import CombatEngine, MOVES
+from engine.combat import CombatEngine, FighterInput, MOVES
 from engine.config import AUDIO_DIR, ROUNDS_TO_WIN
 from engine.math3d import Camera3D
+from engine.roster import CHARACTER_IDS
+from engine.stages import STAGE_IDS
 
 try:
     import numpy as np
@@ -26,9 +28,10 @@ except ImportError:
 
 
 class AudioAssetQualityTests(unittest.TestCase):
-    """Verify studio mastering standards across all 4 OST tracks and 39 stereo SFX assets."""
+    """Verify AAA studio mastering standards across all 11 OST tracks and 90 stereo SFX/ambience assets."""
 
     def test_all_ost_files_present_and_compact(self):
+        self.assertGreaterEqual(len(AudioEngine.TRACK_FILES), 11)
         total_bytes = 0
         for key, fname in AudioEngine.TRACK_FILES.items():
             path = os.path.join(AUDIO_DIR, fname)
@@ -36,11 +39,12 @@ class AudioAssetQualityTests(unittest.TestCase):
             sz = os.path.getsize(path)
             self.assertGreater(sz, 100_000, f"OST asset suspiciously small: {fname}")
             total_bytes += sz
-        # Stay lean within 10 MB overall repo budget
-        self.assertLess(total_bytes, 4_500_000, f"OST footprint too large: {total_bytes} bytes")
+        # Keep all 11 full tracks lean within the 10 MB portable game budget
+        self.assertLess(total_bytes, 4_800_000, f"OST footprint too large: {total_bytes} bytes")
 
-    def test_all_sfx_manifest_files_present(self):
+    def test_all_sfx_and_stage_ambience_files_present(self):
         total_bytes = 0
+        seen = set()
         for event_name, fnames in AudioEngine.SFX_MANIFEST.items():
             self.assertGreater(len(fnames), 0, f"Empty manifest for {event_name}")
             for fn in fnames:
@@ -48,21 +52,46 @@ class AudioAssetQualityTests(unittest.TestCase):
                 self.assertTrue(os.path.isfile(p), f"Missing SFX asset: {p}")
                 sz = os.path.getsize(p)
                 self.assertGreater(sz, 1000, f"SFX asset suspiciously small: {fn}")
+                if fn not in seen:
+                    seen.add(fn)
+                    total_bytes += sz
+        for amb_key, amb_fn in AudioEngine.AMBIENCE_FILES.items():
+            p = os.path.join(SFX_DIR, amb_fn)
+            self.assertTrue(os.path.isfile(p), f"Missing stage ambience '{amb_key}': {p}")
+            sz = os.path.getsize(p)
+            self.assertGreater(sz, 10_000, f"Ambience suspiciously small: {amb_fn}")
+            if amb_fn not in seen:
+                seen.add(amb_fn)
                 total_bytes += sz
-        amb = os.path.join(SFX_DIR, "belfry_ambience.ogg")
-        self.assertTrue(os.path.isfile(amb), "Missing belfry_ambience.ogg")
-        total_bytes += os.path.getsize(amb)
-        self.assertLess(total_bytes, 900_000, f"SFX bank too large: {total_bytes} bytes")
+        self.assertGreaterEqual(len(seen), 90)
+        self.assertLess(total_bytes, 1_300_000, f"SFX bank too large: {total_bytes} bytes")
+
+    def test_all_stages_and_fighters_have_valid_audio_mappings(self):
+        for sid in STAGE_IDS:
+            trk = AudioEngine.STAGE_TRACKS.get(sid)
+            self.assertIn(trk, AudioEngine.TRACK_FILES, f"Stage '{sid}' mapped to unknown OST '{trk}'")
+            amb = AudioEngine.STAGE_AMBIENCE.get(sid)
+            self.assertIn(amb, AudioEngine.AMBIENCE_FILES, f"Stage '{sid}' mapped to unknown ambience '{amb}'")
+        for cid in CHARACTER_IDS:
+            self.assertIn(f"{cid}_swing", AudioEngine.SFX_MANIFEST)
+            self.assertGreaterEqual(len(AudioEngine.SFX_MANIFEST[f"{cid}_swing"]), 2)
+            self.assertIn(f"{cid}_super", AudioEngine.SFX_MANIFEST)
+            self.assertIn(f"proj_{cid}", AudioEngine.SFX_MANIFEST)
+            self.assertIn(AudioEngine.CHARACTER_TRACKS.get(cid), AudioEngine.TRACK_FILES)
 
     def test_all_combat_moves_reference_valid_sfx(self):
         valid_keys = set(AudioEngine.SFX_MANIFEST.keys())
         for move_id, md in MOVES.items():
             self.assertIn(md["sfx_swing"], valid_keys, f"Move '{move_id}' unknown sfx_swing")
             self.assertIn(md["sfx_hit"], valid_keys, f"Move '{move_id}' unknown sfx_hit")
-        # Regression check for previously silent missing cues!
-        for essential in ("round", "guard_crush", "bell", "parry", "clash", "hit_counter",
-                          "dash", "jump", "land", "knockdown", "ring_out", "victory",
-                          "ui_move", "ui_confirm", "ui_cancel", "ui_palette"):
+        for essential in (
+            "round", "guard_crush", "bell", "parry", "clash", "hit_counter",
+            "hit_slash", "super_flash", "super_ready", "armor_absorb", "chill_proc",
+            "lifesteal", "air_launch", "combo_finish", "proj_impact",
+            "dash", "jump", "land", "footstep", "knockdown", "ring_out", "victory",
+            "ui_move", "ui_confirm", "ui_cancel", "ui_palette",
+            "ui_char_select", "ui_stage", "ui_track",
+        ):
             self.assertIn(essential, valid_keys)
 
     @unittest.skipUnless(HAS_DSP_INSPECT, "soundfile/numpy required for spectral inspection")
@@ -93,7 +122,7 @@ class AudioAssetQualityTests(unittest.TestCase):
             sm = float(np.sqrt(np.mean(side * side)) / (np.sqrt(np.mean(mid * mid)) + 1e-12))
             self.assertGreaterEqual(sm, 0.28, f"{fname} stereo S/M width too narrow: {sm:.3f}")
 
-            # Balanced AAA studio spectrum (healthy mids & presence, not muddy bass-only)
+            # Balanced AAA studio spectrum (healthy mids, presence & air)
             spec = np.abs(np.fft.rfft(mid))
             freqs = np.fft.rfftfreq(len(mid), 1.0 / sr)
             e_tot = float(np.sum(spec * spec)) + 1e-12
@@ -109,9 +138,11 @@ class AudioAssetQualityTests(unittest.TestCase):
             self.assertLess(seam, 0.08, f"{fname} loop seam jump too large: {seam:.4f}")
 
     @unittest.skipUnless(HAS_DSP_INSPECT, "soundfile/numpy required for SFX inspection")
-    def test_sfx_mastering_specs(self):
-        all_files = [fn for fnames in AudioEngine.SFX_MANIFEST.values() for fn in fnames]
-        all_files.append("belfry_ambience.ogg")
+    def test_sfx_and_ambience_mastering_specs(self):
+        all_files = sorted(set(
+            [fn for fnames in AudioEngine.SFX_MANIFEST.values() for fn in fnames]
+            + list(AudioEngine.AMBIENCE_FILES.values())
+        ))
         for fn in all_files:
             data, sr = sf.read(os.path.join(SFX_DIR, fn))
             self.assertEqual(sr, 44100, f"{fn} must be 44.1 kHz")
@@ -121,25 +152,53 @@ class AudioAssetQualityTests(unittest.TestCase):
             self.assertLess(dc, 0.015, f"{fn} DC offset too high: {dc}")
             pk = float(np.max(np.abs(data)))
             self.assertLessEqual(pk, 1.08, f"{fn} clipping peak: {pk}")
+            rms = float(np.sqrt(np.mean(data * data)))
+            self.assertGreater(rms, 0.008, f"{fn} unexpectedly silent")
+            if fn.endswith("_ambience.ogg"):
+                seam = float(np.max(np.abs(data[0] - data[-1])))
+                self.assertLess(seam, 0.05, f"{fn} ambience loop seam too large: {seam:.4f}")
 
 
 class AudioEngineRuntimeTests(unittest.TestCase):
-    """Verify AudioEngine runtime playback, panning, ducking, fallback, and combat triggers."""
+    """Verify AudioEngine runtime playback, 11-track switching, stage ambience, ducking & combat triggers."""
 
     @classmethod
     def setUpClass(cls):
         pygame.init()
 
-    def test_engine_loads_all_banks_and_switches_tracks(self):
+    def test_engine_loads_all_banks_and_switches_all_tracks_and_stages(self):
         eng = AudioEngine(muted=False)
         self.assertTrue(eng.ready, "AudioEngine failed to initialize under dummy SDL driver")
         for event_name, files in AudioEngine.SFX_MANIFEST.items():
             self.assertIn(event_name, eng.sound_banks)
             self.assertEqual(len(eng.sound_banks[event_name]), len(files))
+        for amb_key in AudioEngine.AMBIENCE_FILES:
+            self.assertIn(amb_key, eng.ambience_banks)
 
-        for trk in ("title", "battle", "climax", "victory"):
+        # Switch across all 11 distinctive OST tracks
+        for trk in AudioEngine.TRACK_FILES:
             eng.set_track(trk, fade_ms=0)
             self.assertEqual(eng.current_track, trk)
+            self.assertTrue(len(eng.get_track_title()) > 4)
+
+        # Stage soundtrack & ambience routing across all 10 arenas
+        seen_tracks = set()
+        seen_ambs = set()
+        for sid in STAGE_IDS:
+            trk = eng.select_battle_track(sid)
+            seen_tracks.add(trk)
+            eng.set_stage_ambience(sid)
+            seen_ambs.add(eng.current_ambience)
+        self.assertGreaterEqual(len(seen_tracks), 8)
+        self.assertEqual(len(seen_ambs), 4)
+
+        # Live F4 battle track jukebox cycling visits every battle track
+        eng.set_track("battle", fade_ms=0)
+        cycled = {eng.current_track}
+        for _ in range(len(AudioEngine.BATTLE_TRACKS)):
+            eng.cycle_battle_track(1, fade_ms=0)
+            cycled.add(eng.current_track)
+        self.assertEqual(cycled, set(AudioEngine.BATTLE_TRACKS))
 
         # Anti-repetition variant selection across multi-take bank
         eng.COOLDOWNS = {}
@@ -172,14 +231,36 @@ class AudioEngineRuntimeTests(unittest.TestCase):
         self.assertFalse(eng.toggle_mute())
         self.assertGreater(eng._effective_bgm_volume(), 0.2)
 
-    def test_combat_dynamic_climax_and_victory_track_hooks(self):
+    def test_combat_dynamic_climax_victory_and_aaa_mechanic_sfx_hooks(self):
+        played = []
         eng = AudioEngine(muted=True)
+        orig_play = eng.play
+
+        def spy_play(name, volume=0.72, pan=0.0):
+            played.append(name)
+            return orig_play(name, volume, pan)
+
+        eng.play = spy_play
         combat = CombatEngine(audio=eng)
         cam = Camera3D()
 
-        combat.start_match(cpu_vs_cpu=True)
-        eng.set_track("battle", fade_ms=0)
-        self.assertEqual(eng.current_track, "battle")
+        combat.start_match(cpu_vs_cpu=True, p1_char="vesper", p2_char="akane")
+        eng.set_track(eng.select_battle_track("ossuary_catacombs"), fade_ms=0)
+        self.assertEqual(eng.current_track, "battle_industrial")
+
+        # Test Sovereign Gauge Ready + Vampiric Lifesteal + Oni Armor Absorb hooks
+        combat.p1.rage = 95.0
+        combat.p2.state = "heavy_cleave"
+        combat.p2.move_id = "heavy_cleave"
+        combat.p2.state_frames = 5  # Inside Akane's Oni Armor active window
+        md_vamp = dict(combat.p1.moves["heavy_cleave"])
+        md_vamp["lifesteal"] = 0.25
+        md_vamp["chill"] = 90
+        combat._deliver_hit(combat.p1, combat.p2, md_vamp, (0.0, 1.0, 0.0), 0.0, cam)
+        self.assertIn("super_ready", played)
+        self.assertIn("lifesteal", played)
+        self.assertIn("chill_proc", played)
+        self.assertIn("armor_absorb", played)
 
         # Winning Round 1 -> Round 2 is Match Point -> automatically engages "climax" track!
         combat.winner_slot = 0
@@ -199,8 +280,7 @@ class AudioEngineRuntimeTests(unittest.TestCase):
         # Ensure step runs cleanly with audio ducking active
         combat.phase = "KO_SLOWMO"
         combat.phase_timer = 0.5
-        combat.step(1.0 / 60.0, combat.p1.animator and __import__("engine.combat", fromlist=["FighterInput"]).FighterInput(),
-                    __import__("engine.combat", fromlist=["FighterInput"]).FighterInput(), cam)
+        combat.step(1.0 / 60.0, FighterInput(), FighterInput(), cam)
         self.assertLess(eng._duck_target, 0.5)
 
 
