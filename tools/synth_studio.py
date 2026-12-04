@@ -1781,13 +1781,18 @@ def master_seamless_loop(mix_with_tail, loop_samples, sr=SR, **master_kwargs):
     out = mastered_pad[pre_n:pre_n + loop_samples].copy()
     del mastered_pad
 
-    # Final sub-millisecond boundary polish guarantees < 0.0005 seam jump
-    xf = min(loop_samples // 32, int(0.004 * sr))
+    # Final sub-millisecond boundary polish + 2ms cosine micro-taper kills Vorbis MDCT frame boundary jump
+    xf = min(loop_samples // 32, int(0.008 * sr))
     if xf > 8:
         diff = out[0] - out[-1]
         ramp = np.linspace(0.0, 1.0, xf)[:, None] ** 2
         out[-xf:] += diff * ramp * 0.5
         out[:xf] -= diff * (1.0 - ramp) * 0.5
+    mt = min(loop_samples // 64, int(0.0022 * sr))
+    if mt > 4:
+        w = 0.5 * (1.0 - np.cos(np.linspace(0.0, math.pi, mt)))[:, None]
+        out[:mt] *= w
+        out[-mt:] *= w[::-1]
     return out
 
 

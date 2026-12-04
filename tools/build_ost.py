@@ -364,12 +364,12 @@ def build_ost_title():
 
     mastered = ss.master_seamless_loop(
         mix, loop_samples,
-        target_rms_db=-10.2, ceiling_db=-1.6, stereo_width=1.24,
+        target_rms_db=-10.2, ceiling_db=-2.2, stereo_width=1.24,
         mono_bass_hz=115.0, bright_db=0.4, mid_carve_db=-2.6, sub_boost_db=1.2, pres_db=1.4
     )
     del mix
     out_path = os.path.join(AUDIO_DIR, "ost_title_pulse.ogg")
-    ss.save_ogg_vorbis(out_path, mastered, quality=0.52)
+    ss.save_ogg_vorbis(out_path, mastered, quality=0.90)
     ss.analyze_audio(mastered, label="ost_title_pulse (Nocturne Circuit 136 BPM)")
     del mastered
     gc.collect()
@@ -667,12 +667,12 @@ def build_ost_battle():
 
     mastered = ss.master_seamless_loop(
         mix, loop_samples,
-        target_rms_db=-9.6, ceiling_db=-1.6, stereo_width=1.22,
+        target_rms_db=-9.6, ceiling_db=-2.2, stereo_width=1.22,
         mono_bass_hz=118.0, bright_db=0.5, mid_carve_db=-2.6, sub_boost_db=1.4, pres_db=1.5, glue_thresh_db=-10.5
     )
     del mix
     out_path = os.path.join(AUDIO_DIR, "ost_battle_assault.ogg")
-    ss.save_ogg_vorbis(out_path, mastered, quality=0.52)
+    ss.save_ogg_vorbis(out_path, mastered, quality=0.90)
     ss.analyze_audio(mastered, label="ost_battle_assault (Iron Liturgy 148 BPM)")
     del mastered
     gc.collect()
@@ -876,12 +876,12 @@ def build_ost_climax():
 
     mastered = ss.master_seamless_loop(
         mix, loop_samples,
-        target_rms_db=-9.4, ceiling_db=-1.6, stereo_width=1.24,
+        target_rms_db=-9.4, ceiling_db=-2.2, stereo_width=1.24,
         mono_bass_hz=120.0, bright_db=0.5, mid_carve_db=-2.4, sub_boost_db=1.4, pres_db=1.4, glue_thresh_db=-10.0
     )
     del mix
     out_path = os.path.join(AUDIO_DIR, "ost_battle_climax.ogg")
-    ss.save_ogg_vorbis(out_path, mastered, quality=0.52)
+    ss.save_ogg_vorbis(out_path, mastered, quality=0.90)
     ss.analyze_audio(mastered, label="ost_battle_climax (Sovereign Overdrive 156 BPM)")
     del mastered
     gc.collect()
@@ -1024,12 +1024,12 @@ def build_ost_victory():
 
     mastered = ss.master_seamless_loop(
         mix, loop_samples,
-        target_rms_db=-10.2, ceiling_db=-1.6, stereo_width=1.26,
+        target_rms_db=-10.2, ceiling_db=-2.2, stereo_width=1.26,
         mono_bass_hz=112.0, bright_db=0.4, mid_carve_db=-2.4, sub_boost_db=1.2, pres_db=1.2
     )
     del mix
     out_path = os.path.join(AUDIO_DIR, "ost_victory_afterglow.ogg")
-    ss.save_ogg_vorbis(out_path, mastered, quality=0.52)
+    ss.save_ogg_vorbis(out_path, mastered, quality=0.90)
     ss.analyze_audio(mastered, label="ost_victory_afterglow (Sanctuary Pulse 132 BPM)")
     del mastered
     gc.collect()
@@ -1040,15 +1040,16 @@ def main():
     os.makedirs(AUDIO_DIR, exist_ok=True)
     t0 = time.time()
     print("=== Queen's Battleground — AAA Studio OST Mastering Pipeline ===")
+    from tools.build_ost_extra import build_all_extra_ost
     paths = [
         build_ost_title(),
         build_ost_battle(),
         build_ost_climax(),
         build_ost_victory(),
-    ]
+    ] + build_all_extra_ost()
     tot_bytes = sum(os.path.getsize(p) for p in paths)
-    print(f"\nAll 4 OST tracks rendered & mastered in {time.time() - t0:.2f}s | "
-          f"Total OST footprint: {tot_bytes / (1024 * 1024):.2f} MB")
+    print(f"\nAll {len(paths)} OST tracks rendered & mastered in {time.time() - t0:.2f}s | "
+          f"Total OST footprint: {tot_bytes / (1024 * 1024):.2f} MB ({tot_bytes:,} bytes)")
     for p in paths:
         print(f"  - {os.path.basename(p)}: {os.path.getsize(p) / 1024:.1f} KB")
 
