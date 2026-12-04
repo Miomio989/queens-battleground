@@ -34,6 +34,9 @@ from tools.anime_sculpt import (
     build_anime_legs_and_boots,
 )
 from tools.char_textures import generate_character_textures
+from tools import fighters_ext
+from engine.roster import CHARACTER_IDS as ROSTER_IDS
+import tools.anime_sculpt as _anime_sculpt
 
 MODELS_DIR = os.path.join(ROOT, "data", "models")
 TEXTURES_DIR = os.path.join(ROOT, "data", "textures")
@@ -253,7 +256,7 @@ def _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="swept", cheek_len=0
             mb.add_ribbon(pts, wids, thick=0.008, uv_u=(0.2, 0.65), uv_v=(0.08, 0.88), weights=wgts, normal_hint=(sgn * 0.65, 0.0, 0.76))
 
 
-def build_hair(char_id, bi, lod):
+def _build_hair_base(char_id, bi, lod):
     """Build iconic layered anime hair silhouettes for all 7 fighters (zero clipping, zero moire)."""
     mb = MeshBuilder()
     head_i = bi["Head"]
@@ -396,6 +399,13 @@ def build_hair(char_id, bi, lod):
     return mb
 
 
+def build_hair(char_id, bi, lod):
+    """Hair for every fighter; the v0.00.0.15 additions live in tools/fighters_ext.py."""
+    if char_id in fighters_ext.EXT_IDS:
+        return fighters_ext.ext_hair(sys.modules[__name__], char_id, bi, lod, _build_hair_base)
+    return _build_hair_base(char_id, bi, lod)
+
+
 def build_skirt_and_lace(char_id, bi, lod):
     """Build bespoke sculpted 3D pleated skirts, split royal gowns, paladin surcoats, bustle overskirts & lace hems."""
     skirt_mb = MeshBuilder()
@@ -474,11 +484,13 @@ def build_skirt_and_lace(char_id, bi, lod):
                          pleat_freq=10, pleat_amp=0.022, ang_start=0.56, ang_end=math.tau - 0.56, bell_pow=0.90)
         add_lace_band(0.578, 0.522, 0.280, 0.252, 0.298, 0.268, uv_rep=6.0)
         add_lace_band(0.200, 0.135, 0.422, 0.392, 0.448, 0.418, ang_start=0.56, ang_end=math.tau - 0.56, uv_rep=6.0)
+    elif char_id in fighters_ext.EXT_IDS:
+        fighters_ext.ext_skirt(char_id, skirt_mb, add_pleated_cone, add_lace_band)
 
     return skirt_mb, lace_mb
 
 
-def build_accessories(char_id, bi, lod):
+def _build_accessories_base(char_id, bi, lod):
     """Build signature sculpted 3D accessories per character (zero rubber-tire belts, silky feathered wings!)."""
     mb = MeshBuilder()
     head_i = bi["Head"]
@@ -777,6 +789,12 @@ def build_accessories(char_id, bi, lod):
     return mb
 
 
+def build_accessories(char_id, bi, lod):
+    if char_id in fighters_ext.EXT_IDS:
+        return fighters_ext.ext_accessories(sys.modules[__name__], char_id, bi, lod)
+    return _build_accessories_base(char_id, bi, lod)
+
+
 def _bake_tri_rgb(tris, uv, tex_path):
     """Area-averaged RGB color baking per triangle from the 512x512 texture for crisp Software rendering."""
     im = Image.open(tex_path).convert("RGB")
@@ -864,6 +882,9 @@ CHAR_PROPORTIONS = {
     "nyx":       (0.97, 0.91, 1.12),
     "vesper":    (1.05, 0.98, 1.04),
 }
+
+
+fighters_ext.register(_anime_sculpt, sys.modules[__name__])
 
 
 def build_character_qbm(char_id):
@@ -978,7 +999,7 @@ def build_character_qbm(char_id):
 
 
 def main():
-    for cid in ("mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper"):
+    for cid in (sys.argv[1].split(",") if len(sys.argv) > 1 else ROSTER_IDS):
         build_character_qbm(cid)
 
 

@@ -13,6 +13,7 @@ costumes with crisp baked anime AO):
   6. vesper    - Glossy obsidian bob, high crimson vampire collar, sweetheart corset & bustle gown
 """
 import math
+import sys
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -372,7 +373,7 @@ def _soft_skin_decollete(u, v, skin_rgb, shadow_rgb):
     return out
 
 
-def generate_character_textures(char_id, out_dir):
+def _generate_base_textures(char_id, out_dir):
     """Generate all 9 supersampled 3D anime textures for any of the 7 Queen's Battleground fighters."""
     os.makedirs(out_dir, exist_ok=True)
     sz = 1024
@@ -879,3 +880,12 @@ def generate_character_textures(char_id, out_dir):
         acc = np.where((v < 0.20)[..., None], rose, acc)
         acc = np.where((v > 0.78)[..., None], obs, acc)
         _save_rgb(acc, p("accessories"))
+
+
+def generate_character_textures(char_id, out_dir):
+    """Texture set for any fighter; zaelith / marazel / caelithe are painted in tools/fighters_ext.py."""
+    from tools import fighters_ext
+    if char_id in fighters_ext.EXT_IDS:
+        os.makedirs(out_dir, exist_ok=True)
+        return fighters_ext.ext_textures(sys.modules[__name__], char_id, out_dir)
+    return _generate_base_textures(char_id, out_dir)

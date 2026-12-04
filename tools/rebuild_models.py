@@ -15,6 +15,6 @@ import build_characters as bc  # noqa: E402
 bc.generate_character_textures = lambda *a, **k: None
 
 if __name__ == "__main__":
-    ids = sys.argv[1].split(",") if len(sys.argv) > 1 else ["mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper"]
+    ids = sys.argv[1].split(",") if len(sys.argv) > 1 else list(bc.ROSTER_IDS)
     for cid in ids:
         bc.build_character_qbm(cid)
