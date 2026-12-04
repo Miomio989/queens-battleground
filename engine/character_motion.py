@@ -7,6 +7,7 @@ against each character's actual 60 Hz frame data.
 """
 import math
 from engine.animations import Animator, smootherstep
+from engine.combat_style import StyleLibrary
 
 # (hips_yaw, torso_pitch, r_arm_xyz, l_arm_roll, stance_width, r_hand_xyz)
 STANCES = {
@@ -29,6 +30,10 @@ STRIKES = {
 }
 
 
+LEGACY_MOVES = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break",
+                "special_wave", "special_launcher", "super_rites")
+
+
 class CharacterAnimator(Animator):
     """Per-character weapon choreography layered cleanly over the 120Hz ClothAndHairSolver."""
 
@@ -36,8 +41,43 @@ class CharacterAnimator(Animator):
         super().__init__()
         self.identifier = identifier
         self.moves = moves
+        self.styles = StyleLibrary(identifier)
+        self._mix = 0.0
+        self._style_dt_scale = 1.0
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
+        """Legacy layered pose, then the IK-solved combat-style pose blended over it."""
+        pose, offset = self._legacy_evaluate(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
+        solved = None
+        rate_in, rate_out = 11.0, 13.0
+        if not title_mode:
+            if state in self.moves and state != "super_rites_legacy":
+                md = self.moves[state]
+                total = max(1, md["startup"] + md["active"] + md["recovery"])
+                solved = self.styles.move_pose(state, md, state_norm * total)
+                rate_in = 42.0
+            elif state == "idle" and abs(move_speed) + abs(side_speed) < 0.35:
+                solved = self.styles.idle_pose(time_now)
+        target = 1.0 if solved is not None else 0.0
+        rate = rate_in if target > self._mix else rate_out
+        self._mix += (target - self._mix) * (-math.expm1(-max(0.0, dt) * rate))
+        if solved is None or self._mix < 1e-3:
+            return pose, offset
+        s_pose, s_off = solved
+        m = self._mix
+        out = dict(pose)
+        for bone, ang in s_pose.items():
+            if bone == "Root":
+                out["Root"] = (0.0, ang[1] * m, 0.0)
+                continue
+            base = pose.get(bone, (0.0, 0.0, 0.0))
+            out[bone] = tuple(base[i] + ((ang[i] - base[i] + 180.0) % 360.0 - 180.0) * m for i in range(3))
+        if "Root" not in s_pose and "Root" in out and m > 0.5:
+            out["Root"] = (0.0, 0.0, 0.0)
+        off = tuple(offset[i] + (s_off[i] - offset[i]) * m for i in range(3))
+        return out, off
+
+    def _legacy_evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         pose, offset = super().evaluate(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
         if self.identifier not in STANCES:
             return pose, offset
@@ -85,7 +125,7 @@ class CharacterAnimator(Animator):
                 pose["L_LowerArm"] = (0.0, -76.0, 14.0)
 
         # 2. Bespoke Combat Move Choreography synced to exact 60Hz frame data
-        if state in self.moves and not title_mode:
+        if state in self.moves and not title_mode and state in LEGACY_MOVES:
             md = self.moves[state]
             total = max(1, md["startup"] + md["active"] + md["recovery"])
             frame = state_norm * total

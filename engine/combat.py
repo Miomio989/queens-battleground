@@ -134,6 +134,62 @@ MOVES = {
         "rage_gain": 0.0, "rage_cost": 100.0,
         "sfx_swing": "super", "sfx_hit": "hit_heavy",
     },
+    # ---- v0.00.0.12 expanded toolkit: retreat / low / aerial / counter / rush options ----
+    "back_strike": {
+        "name": "RETREAT TOLL",
+        "startup": 9, "active": 5, "recovery": 17,
+        "damage": 70, "chip": 7, "guard_dmg": 14,
+        "range": 2.5, "arc_deg": 70.0, "is_vertical": False,
+        "hitstop": 4, "hitstun": 20, "blockstun": 11,
+        "push": 3.0, "lift": 0.0, "lunge": -2.4,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 8.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_light", "sfx_hit": "hit_light",
+    },
+    "low_sweep": {
+        "name": "SEXTON'S SWEEP",
+        "startup": 14, "active": 6, "recovery": 24,
+        "damage": 100, "chip": 10, "guard_dmg": 20,
+        "range": 2.55, "arc_deg": 125.0, "is_vertical": False, "low": True,
+        "hitstop": 7, "hitstun": 26, "blockstun": 14,
+        "push": 4.2, "lift": 2.2, "lunge": 2.2,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 11.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
+    "air_slash": {
+        "name": "AERIAL TOLL",
+        "startup": 7, "active": 8, "recovery": 16,
+        "damage": 95, "chip": 10, "guard_dmg": 18,
+        "range": 2.4, "arc_deg": 90.0, "is_vertical": False,
+        "hitstop": 5, "hitstun": 22, "blockstun": 12,
+        "push": 3.6, "lift": 0.0, "lunge": 3.0,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 10.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_slash",
+    },
+    "guard_counter": {
+        "name": "BELL RIPOSTE",
+        "startup": 6, "active": 5, "recovery": 20,
+        "damage": 95, "chip": 8, "guard_dmg": 40,
+        "range": 2.6, "arc_deg": 60.0, "is_vertical": False,
+        "hitstop": 7, "hitstun": 24, "blockstun": 15,
+        "push": 4.2, "lift": 0.0, "lunge": 4.8,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 6.0, "rage_cost": 8.0,
+        "sfx_swing": "slash_light", "sfx_hit": "hit_slash",
+    },
+    "dash_strike": {
+        "name": "RUSHING TOLL",
+        "startup": 6, "active": 6, "recovery": 18,
+        "damage": 88, "chip": 10, "guard_dmg": 22,
+        "range": 2.7, "arc_deg": 55.0, "is_vertical": False,
+        "hitstop": 5, "hitstun": 22, "blockstun": 12,
+        "push": 3.8, "lift": 0.0, "lunge": 6.2,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 9.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_light", "sfx_hit": "hit_slash",
+    },
 }
 
 
@@ -232,7 +288,7 @@ class Fighter:
         self.moves = build_moves(MOVES, self.character_id)
         for move_id, data in self.moves.items():
             data["move_id"] = move_id
-        self.animator = Animator() if self.character_id == "mireille" else CharacterAnimator(self.character_id, self.moves)
+        self.animator = CharacterAnimator(self.character_id, self.moves)
         self.facial = FacialAnimator(self.character_id)
 
     @property
@@ -619,15 +675,21 @@ class CombatEngine:
                     f.start_move("light_1", self.audio)
             elif inp.heavy:
                 f.yaw = target_yaw
-                mv = "heavy_thrust" if inp.fwd > 0.35 else "heavy_cleave"
+                mv = "heavy_thrust" if inp.fwd > 0.35 else ("low_sweep" if inp.fwd < -0.35 else "heavy_cleave")
                 f.start_move(mv, self.audio)
             elif inp.kick:
                 f.yaw = target_yaw
                 f.start_move("kick_break", self.audio)
             elif inp.light:
                 f.yaw = target_yaw
-                if abs(inp.side) > 0.55 and abs(inp.fwd) < 0.35:
+                if inp.guard and not f.start_move("guard_counter", self.audio):
+                    f.start_move("light_1", self.audio)
+                elif inp.guard:
+                    pass
+                elif abs(inp.side) > 0.55 and abs(inp.fwd) < 0.35:
                     f.start_move("sidestep_slash", self.audio)
+                elif inp.fwd < -0.35:
+                    f.start_move("back_strike", self.audio)
                 else:
                     f.start_move("light_1", self.audio)
             elif inp.dash and f.dash_cooldown <= 0:
@@ -671,12 +733,16 @@ class CombatEngine:
                 f.vx = lerp(f.vx, tx, clamp(dt * 16.0, 0.0, 1.0))
                 f.vz = lerp(f.vz, tz, clamp(dt * 16.0, 0.0, 1.0))
                 f.yaw += angle_diff(f.yaw, target_yaw) * min(1.0, dt * 11.0)
+        elif f.state == "dash" and inp.light and f.state_frames >= 3:
+            # Dash cancel: rushing slash that carries the dash momentum
+            f.yaw = target_yaw
+            f.start_move("dash_strike", self.audio)
         elif f.state == "jump":
-            # Aerial Helm Breaker / Air Slash!
+            # Aerial slash: brief hover into a diving cut
             if inp.heavy or inp.light:
                 f.yaw = target_yaw
-                f.start_move("heavy_cleave", self.audio)
-                f.vy = min(f.vy, -3.5)
+                f.start_move("air_slash", self.audio)
+                f.vy = f.vy * 0.35 - 0.8
 
         # Advance active state frame counters
         self._step_fighter_physics(f, opp, inp, dt)
@@ -733,7 +799,7 @@ class CombatEngine:
                 f.yaw = math.atan2(opp.x - f.x, opp.z - f.z)
                 f.start_move(nxt, self.audio)
             elif f.state_frames >= f.state_total:
-                f.state = "idle"
+                f.state = "jump" if f.y > 0.06 else "idle"
                 f.move_id = None
         elif f.state in ("dash", "parry", "hitstun", "guard_crush", "knockdown"):
             f.state_frames += 1
@@ -792,6 +858,8 @@ class CombatEngine:
             return False
         if abs(dfn.y - att.y) > 1.85:
             return False
+        if md.get("low") and dfn.y - att.y > 0.55:
+            return False  # sweeps whiff against airborne targets
         to_dfn = math.atan2(dx, dz)
         ang = abs(angle_diff(att.yaw, to_dfn)) * RAD2DEG
         return ang <= md["arc_deg"]

@@ -161,7 +161,11 @@ class RiggedModel:
             rx, ry, rz = pose_rotations.get(bname, (0.0, 0.0, 0.0))
 
             if p < 0:
-                world_mats[i] = mat4_trs(wx + ox, wy + oy, wz + oz, rx, root_yaw_deg + ry, rz)
+                # the animator expresses the root offset in character space (x = left, z = forward)
+                yr = math.radians(root_yaw_deg)
+                cyr, syr = math.cos(yr), math.sin(yr)
+                world_mats[i] = mat4_trs(wx + ox * cyr + oz * syr, wy + oy, wz - ox * syr + oz * cyr,
+                                         rx, root_yaw_deg + ry, rz)
             else:
                 world_mats[i] = mat4_mul(world_mats[p], mat4_trs(lx, ly, lz, rx, ry, rz))
 

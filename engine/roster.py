@@ -19,14 +19,15 @@ CHARACTER_IDS = tuple(ROSTER)
 NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 
 # Order follows the stable input/state contract shared with AI and Animator.
-MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites")
+MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
+             "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike")
 MOVE_NAMES = {
-    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS"),
-    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN"),
-    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM"),
-    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL"),
-    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS"),
-    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE"),
+    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH"),
+    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE"),
+    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER"),
+    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH"),
+    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE"),
+    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE"),
 }
 
 OVERRIDES = {
@@ -36,29 +37,54 @@ OVERRIDES = {
         "light_3": dict(startup=7, active=7, recovery=17, damage=105, arc_deg=145),
         "special_wave": dict(damage=80, wave_speed=16.0, wave_life=.65, wave_radius=.65, rage_cost=18),
         "super_rites": dict(startup=10, active=26, recovery=24, multi_hits=(10, 16, 22, 28, 34), damage=65, push=2.2, lift=0),
+        "back_strike": dict(startup=6, active=8, recovery=14, multi_hits=(6, 11), damage=40, lunge=-2.0, arc_deg=80),
+        "low_sweep": dict(startup=9, lunge=5.0, range=2.3, lift=1.6, damage=80),
+        "air_slash": dict(startup=5, active=9, multi_hits=(5, 10), damage=48, range=2.2),
+        "guard_counter": dict(startup=4, damage=80, recovery=16),
+        "dash_strike": dict(startup=5, lunge=8.0, damage=70, range=2.3),
     },
     "isolde": {
         "heavy_thrust": dict(range=3.65, arc_deg=21, startup=16),
         "special_wave": dict(startup=18, damage=105, wave_speed=9.2, wave_life=1.55, wave_radius=.72, chill=45, rage_cost=26),
         "special_launcher": dict(lift=7.0, chill=30),
         "super_rites": dict(startup=18, active=26, recovery=28, multi_hits=(18, 29, 40), damage=110, range=3.8, lunge=3.0, chill=75),
+        "back_strike": dict(range=3.1, arc_deg=34, damage=62, chill=20),
+        "low_sweep": dict(startup=12, lunge=6.0, range=3.1, arc_deg=40, chill=30, damage=88),
+        "air_slash": dict(range=3.1, arc_deg=40, damage=90, chill=24),
+        "guard_counter": dict(startup=5, range=3.5, arc_deg=30, chill=40, damage=100),
+        "dash_strike": dict(lunge=10.5, range=3.5, arc_deg=22, damage=92, recovery=22),
     },
     "akane": {
         "heavy_cleave": dict(startup=23, active=9, recovery=31, damage=270, guard_dmg=58, armor=True, lift=4.2),
         "heavy_thrust": dict(startup=20, damage=205, lunge=6.5, armor=True),
         "special_wave": dict(startup=24, damage=150, wave_speed=7.6, wave_life=1.0, wave_radius=1.2, guard_dmg=38),
         "super_rites": dict(startup=25, active=8, recovery=34, multi_hits=(25,), damage=365, range=3.6, arc_deg=180, lift=7.5, lunge=3.0),
+        "back_strike": dict(startup=12, active=6, recovery=22, damage=120, lunge=3.5, armor=True, push=6.0, range=2.1, arc_deg=60, lift=1.2),
+        "low_sweep": dict(startup=20, recovery=30, damage=150, lift=4.0, range=3.0, arc_deg=150, guard_dmg=40),
+        "air_slash": dict(startup=9, damage=160, lunge=2.0, push=5.0, lift=2.0, range=2.7, arc_deg=120),
+        "guard_counter": dict(startup=8, damage=150, armor=True, guard_dmg=60, lunge=3.8),
+        "dash_strike": dict(startup=9, lunge=9.0, damage=125, armor=True, push=5.4),
     },
     "seraphine": {
         "special_launcher": dict(startup=9, active=8, recovery=24, lift=8.2, lunge=5.4, damage=120, rage_cost=18),
         "special_wave": dict(wave_speed=13.8, wave_life=.9, wave_radius=.8, damage=100),
         "super_rites": dict(startup=14, active=27, recovery=25, multi_hits=(14, 26, 38), damage=110, lift=5.2, range=3.5),
+        "back_strike": dict(startup=8, damage=66, lunge=-3.0),
+        "low_sweep": dict(range=2.8, arc_deg=140, damage=95),
+        "air_slash": dict(startup=6, lunge=5.0, range=3.0, damage=100),
+        "guard_counter": dict(damage=100, lift=1.5, range=2.8),
+        "dash_strike": dict(lunge=7.5, damage=90, startup=5),
     },
     "nyx": {
         "light_3": dict(range=3.5, arc_deg=165, startup=15, damage=125),
         "heavy_cleave": dict(range=3.7, arc_deg=105, is_vertical=False, startup=22, recovery=30, damage=190),
         "special_wave": dict(startup=23, wave_speed=6.2, wave_life=1.9, wave_radius=1.12, damage=135, rage_cost=28),
         "super_rites": dict(startup=20, active=26, recovery=30, multi_hits=(20, 31, 42), range=4.0, arc_deg=180, damage=110, lunge=2.2),
+        "back_strike": dict(startup=11, range=3.1, arc_deg=110, damage=72, lunge=-2.8),
+        "low_sweep": dict(range=3.6, arc_deg=150, damage=105, startup=17),
+        "air_slash": dict(range=3.2, arc_deg=120, damage=95),
+        "guard_counter": dict(range=3.4, arc_deg=80, damage=100, startup=7),
+        "dash_strike": dict(lunge=7.0, range=3.3, arc_deg=90, damage=85),
     },
     "vesper": {
         "light_1": dict(startup=6, range=2.5, arc_deg=25, is_vertical=True, damage=65),
@@ -66,6 +92,11 @@ OVERRIDES = {
         "sidestep_slash": dict(startup=8, damage=95, lunge=2.5),
         "special_wave": dict(damage=95, wave_speed=12.5, wave_life=.9, wave_radius=.7, lifesteal=.20, rage_cost=25),
         "super_rites": dict(startup=12, active=25, recovery=27, multi_hits=(12, 23, 34), damage=100, arc_deg=55, lifesteal=.16),
+        "back_strike": dict(startup=7, range=3.0, arc_deg=22, is_vertical=True, damage=66, lunge=-3.2),
+        "low_sweep": dict(startup=11, range=3.1, arc_deg=24, lunge=7.0, damage=92, lift=1.4),
+        "air_slash": dict(startup=6, range=2.9, arc_deg=34, damage=88, lunge=4.0),
+        "guard_counter": dict(startup=4, range=3.4, arc_deg=20, damage=110, lunge=6.4),
+        "dash_strike": dict(lunge=12.0, range=3.6, arc_deg=18, damage=96, recovery=22),
     },
 }
 
