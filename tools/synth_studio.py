@@ -659,6 +659,256 @@ def synth_reese_bass(notes, step_dur, total_samples, cutoff_base=650.0, detune_c
     return out
 
 
+
+
+def synth_hoover_stab(notes, step_dur, total_samples, cutoff_base=1650.0, pitch_env_semi=6.5,
+                      detune_cents=34.0, res=0.35, drive=2.1, sr=SR):
+    """Roland Alpha Juno / 90s Rave 'Hoover' PWM-Chorus Techno Stab (Payday 2 / Tekken energy)."""
+    out = np.zeros((total_samples, 2), dtype=np.float64)
+    offsets = (-1.0, -0.48, 0.0, 0.52, 1.0)
+    pans = (-0.82, -0.40, 0.0, 0.42, 0.82)
+    for idx, (st, midi_n, vel, gate_st) in enumerate(notes):
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = gate_st * step_dur
+        n_samp = min(total_samples - i0, max(64, int(round((dur_s + 0.14) * sr))))
+        hz = float(midi_to_hz(midi_n))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+
+        # Signature Hoover pitch-drop + rapid chorus-vibrato sweep
+        pitch_sweep = 2.0 ** ((pitch_env_semi * np.exp(-t / 0.055) + 0.18 * np.sin(2.0 * math.pi * 6.8 * t)) / 12.0)
+        f_base = hz * pitch_sweep
+        acc = np.zeros((n_samp, 2), dtype=np.float64)
+        for vi, (off, pn) in enumerate(zip(offsets, pans)):
+            f_v = f_base * (2.0 ** ((off * detune_cents) / 1200.0))
+            pw = 0.50 + 0.36 * np.sin(2.0 * math.pi * (3.6 + 0.45 * vi) * t + vi * 1.1)
+            v = 0.65 * osc_pulse_array(f_v, pw, sr=sr, init_phase=0.17 * vi) + 0.35 * osc_saw_array(f_v * 0.5, sr=sr, init_phase=0.23 * vi)
+            gl, gr = pan_gains(pn)
+            acc[:, 0] += v * gl * 0.28
+            acc[:, 1] += v * gr * 0.28
+
+        fc = np.clip(cutoff_base + 3200.0 * np.exp(-t / 0.095), 220.0, 13500.0)
+        flt = zdf_svf_stereo(acc, fc, q=0.9 + res * 2.4, mode=0, sr=sr)
+        flt = np.tanh(flt * drive) / math.tanh(drive)
+        env = adsr_env(n_samp, 0.004, 0.12, 0.78, 0.10, gate_samples=int(round(dur_s * sr)), sr=sr)
+        out[i0:i0 + n_samp] += flt * env[:, None] * vel
+
+    sos_hp = signal.butter(2, 135.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    return out
+
+
+def synth_psy_bass(notes, step_dur, total_samples, cutoff_base=185.0, env_mod=2450.0,
+                   decay_s=0.042, sub_mix=0.52, res=0.26, drive=1.55, cutoff_macro=None, sr=SR):
+    """Phase-locked 16th-note Psy-Trance / Tekken Synthetic Pulse Rolling K-B-B-B Bassline."""
+    out = np.zeros(total_samples, dtype=np.float64)
+    for st, midi_n, vel, gate_st in notes:
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = gate_st * step_dur
+        n_samp = min(total_samples - i0, max(48, int(round((dur_s + 0.022) * sr))))
+        hz = float(midi_to_hz(midi_n))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+
+        # Phase-locked sawtooth + ultra-fast transient chirp for razor club articulation
+        f_arr = hz * (1.0 + 0.08 * np.exp(-t / 0.0032))
+        saw = osc_saw_array(f_arr, sr=sr, init_phase=0.0)
+        sub = np.sin(2.0 * math.pi * hz * t)
+        click = np.sin(2.0 * math.pi * (hz * 8.0) * t) * np.exp(-t / 0.0035) * 0.14
+
+        macro_val = float(cutoff_macro[min(i0, len(cutoff_macro) - 1)]) if cutoff_macro is not None else 1.0
+        f_env = np.clip(cutoff_base * macro_val + env_mod * macro_val * np.exp(-t / max(0.015, decay_s)), 90.0, 12000.0)
+        body = zdf_ladder_lp(saw, f_env, res=res, drive=drive, sr=sr)
+        sig = body * (1.0 - sub_mix * 0.42) + sub * sub_mix + click
+
+        env = adsr_env(n_samp, 0.0012, 0.045, 0.48, 0.016, gate_samples=int(round(dur_s * sr)), sr=sr)
+        out[i0:i0 + n_samp] += np.tanh(sig * 1.18) * env * vel
+
+    sos_hp = signal.butter(2, 34.0, btype="high", fs=sr, output="sos")
+    return signal.sosfilt(sos_hp, out)
+
+
+def synth_formant_lead(notes, step_dur, total_samples, vowel_seq=(0, 1, 2, 3), drive=1.9,
+                       vibrato_hz=5.6, stereo_spread=0.68, sr=SR):
+    """Instrumental Daft Punk / Lazerhawk Talking Formant-Filter Electro Synth (zero vocals)."""
+    # Classic 3-formant resonant filter frequencies (Hz): A, E, I, O, U
+    formants = (
+        (730.0, 1090.0, 2440.0),
+        (530.0, 1840.0, 2480.0),
+        (390.0, 2290.0, 3010.0),
+        (570.0, 840.0, 2410.0),
+        (440.0, 1020.0, 2240.0),
+    )
+    out = np.zeros((total_samples, 2), dtype=np.float64)
+    events = sorted(notes, key=lambda e: e[0])
+    prev_hz = None
+    for idx, (st, midi_n, vel, gate_st) in enumerate(events):
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = gate_st * step_dur
+        n_samp = min(total_samples - i0, max(64, int(round((dur_s + 0.14) * sr))))
+        hz = float(midi_to_hz(midi_n))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+
+        if prev_hz is not None:
+            f_arr = prev_hz + (hz - prev_hz) * (1.0 - np.exp(-t / 0.022))
+        else:
+            f_arr = np.full(n_samp, hz, dtype=np.float64)
+        prev_hz = hz
+        vib = np.clip((t - 0.08) / 0.14, 0.0, 1.0) * 11.0 * np.sin(2.0 * math.pi * vibrato_hz * t)
+        f_arr = f_arr * (2.0 ** (vib / 1200.0))
+
+        # Harmonically rich buzz excitation (saw + narrow pulse)
+        pw = np.full(n_samp, 0.24, dtype=np.float64)
+        exc = 0.58 * osc_saw_array(f_arr, sr=sr, init_phase=0.1 * idx) + 0.42 * osc_pulse_array(f_arr, pw, sr=sr, init_phase=0.3 * idx)
+        exc = np.tanh(exc * drive)
+
+        v0 = formants[vowel_seq[idx % len(vowel_seq)] % len(formants)]
+        v1 = formants[vowel_seq[(idx + 1) % len(vowel_seq)] % len(formants)]
+        morph = np.clip(t / max(0.08, dur_s * 0.85), 0.0, 1.0)
+        f1 = v0[0] + (v1[0] - v0[0]) * morph
+        f2 = v0[1] + (v1[1] - v0[1]) * morph
+        f3 = v0[2] + (v1[2] - v0[2]) * morph
+
+        b1 = zdf_svf(exc, f1, q=4.5, mode=1, sr=sr) * 0.95
+        b2 = zdf_svf(exc, f2, q=5.8, mode=1, sr=sr) * 0.78
+        b3 = zdf_svf(exc, f3, q=6.5, mode=1, sr=sr) * 0.45
+        raw_l = b1 + b2 * 1.15 + b3 * 0.75 + exc * 0.14
+        raw_r = b1 + b2 * 0.78 + b3 * 1.18 + exc * 0.14
+
+        env = adsr_env(n_samp, 0.005, 0.10, 0.78, 0.11, gate_samples=int(round(dur_s * sr)), sr=sr)
+        p = math.sin(idx * 0.9) * stereo_spread * 0.35
+        gl, gr = pan_gains(p)
+        out[i0:i0 + n_samp, 0] += raw_l * env * vel * gl
+        out[i0:i0 + n_samp, 1] += raw_r * env * vel * gr
+
+    sos_hp = signal.butter(2, 220.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    return out
+
+
+def synth_cyber_metal_riff(notes, step_dur, total_samples, cutoff_base=2200.0,
+                           drive=5.2, fm_grit=1.35, stereo_width=0.92, sr=SR):
+    """Quake 3 / Sonic Mayhem / Frontline Assembly Crushed FM Industrial Cyber-Metal Riff."""
+    out = np.zeros((total_samples, 2), dtype=np.float64)
+    for st, midi_n, vel, gate_st in notes:
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = gate_st * step_dur
+        n_samp = min(total_samples - i0, max(64, int(round((dur_s + 0.05) * sr))))
+        hz = float(midi_to_hz(midi_n))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+
+        for ch, det in ((0, -0.0055), (1, 0.0061)):
+            f_root = np.full(n_samp, hz * (1.0 + det), dtype=np.float64)
+            f_fifth = f_root * 1.4983
+            f_sub = f_root * 0.5
+            # Aggressive through-zero FM metallic edge
+            fm_mod = np.sin(2.0 * math.pi * (hz * 2.005) * t) * (fm_grit * np.exp(-t / 0.14))
+            fm_car = np.sin(2.0 * math.pi * hz * (1.0 + det) * t + fm_mod)
+            rng = np.random.default_rng(int(st * 19 + ch * 11 + 3))
+            pick = rng.standard_normal(n_samp) * np.exp(-t / 0.006) * 0.48
+            raw = (0.42 * osc_saw_array(f_root, sr=sr, init_phase=0.13 * ch)
+                   + 0.30 * osc_saw_array(f_fifth, sr=sr, init_phase=0.41 * ch)
+                   + 0.24 * fm_car + 0.18 * osc_saw_array(f_sub, sr=sr, init_phase=0.7 * ch) + pick)
+            # Asymmetric wavefolder + high-gain metal cabinet distortion
+            sat = np.tanh(raw * drive + 0.30 * np.sin(raw * 3.1))
+            sat = np.tanh(sat * 1.9 + 0.22 * sat * sat)
+            fc = np.clip(cutoff_base + 2800.0 * np.exp(-t / 0.055), 350.0, 9500.0)
+            cab = zdf_svf(sat, fc, q=1.25, mode=0, sr=sr)
+            env = adsr_env(n_samp, 0.0018, 0.075, 0.76, 0.032, gate_samples=int(round(dur_s * sr)), sr=sr)
+            out[i0:i0 + n_samp, ch] += cab * env * vel * 0.54
+
+    sos_hp = signal.butter(2, 130.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    if stereo_width < 1.0:
+        mid = 0.5 * (out[:, 0] + out[:, 1])
+        side = 0.5 * (out[:, 0] - out[:, 1]) * stereo_width
+        out[:, 0] = mid + side
+        out[:, 1] = mid - side
+    return out
+
+
+def synth_gothic_clav(notes, step_dur, total_samples, bright=1.0, pan_spread=0.62, sr=SR):
+    """Castlevania / Soulcalibur Baroque FM Harpsichord & Cyber-Clavinet Counter-Melody."""
+    out = np.zeros((total_samples, 2), dtype=np.float64)
+    for idx, (st, midi_n, vel, gate_st) in enumerate(notes):
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = max(0.18, gate_st * step_dur + 0.14)
+        n_samp = min(total_samples - i0, int(round(dur_s * sr)))
+        hz = float(midi_to_hz(midi_n))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+        f_arr = np.full(n_samp, hz, dtype=np.float64)
+        pw = np.full(n_samp, 0.14, dtype=np.float64)
+
+        # Thin quill-plucked harpsichord string + FM harmonic brilliance
+        str1 = osc_pulse_array(f_arr, pw, sr=sr, init_phase=0.0)
+        str2 = osc_pulse_array(f_arr * 2.0015, pw, sr=sr, init_phase=0.25)
+        fm = np.sin(2.0 * math.pi * hz * t + 2.4 * np.exp(-t / 0.045) * np.sin(2.0 * math.pi * hz * 3.0 * t))
+        raw = 0.45 * str1 + 0.30 * str2 + 0.35 * fm
+        fc = np.clip((1100.0 + 7800.0 * np.exp(-t / 0.075)) * bright, 350.0, 14500.0)
+        flt = zdf_svf(raw, fc, q=1.1, mode=0, sr=sr)
+        env = np.exp(-t / 0.24) * (1.0 - np.exp(-t / 0.0014))
+        p = max(-0.85, min(0.85, ((midi_n - 66.0) / 18.0) * pan_spread))
+        gl, gr = pan_gains(p)
+        sig = flt * env * vel * 0.56
+        out[i0:i0 + n_samp, 0] += sig * gl
+        out[i0:i0 + n_samp, 1] += sig * gr
+
+    sos_hp = signal.butter(2, 260.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    return out
+
+
+def synth_cathedral_choir(chords, step_dur, total_samples, cutoff_base=1850.0,
+                          attack=0.14, release=0.32, sr=SR):
+    """Instrumental Dark-Gothic Analog String-Machine & Pipe-Organ Ensemble (zero vocals)."""
+    out = np.zeros((total_samples, 2), dtype=np.float64)
+    for c_idx, (st, midi_notes, vel, gate_st) in enumerate(chords):
+        i0 = int(round(st * step_dur * sr))
+        if i0 >= total_samples:
+            continue
+        dur_s = gate_st * step_dur
+        n_samp = min(total_samples - i0, max(128, int(round((dur_s + release + 0.06) * sr))))
+        t = np.arange(n_samp, dtype=np.float64) / sr
+        acc = np.zeros((n_samp, 2), dtype=np.float64)
+        inv_n = 1.0 / max(1, len(midi_notes))
+        for ni, mn in enumerate(midi_notes):
+            hz = float(midi_to_hz(mn))
+            f_arr = np.full(n_samp, hz, dtype=np.float64)
+            saw_st = osc_supersaw_stereo(f_arr, detune_cents=16.0, mix=0.72, stereo_spread=0.92, sr=sr, seed=c_idx * 17 + ni)
+            # Drawbar pipe-organ harmonics (16', 8', 4', 2-2/3')
+            org = (0.38 * np.sin(2.0 * math.pi * hz * t)
+                   + 0.28 * np.sin(2.0 * math.pi * hz * 2.0 * t)
+                   + 0.16 * np.sin(2.0 * math.pi * hz * 3.0 * t)
+                   + 0.10 * np.sin(2.0 * math.pi * hz * 4.0 * t))
+            acc[:, 0] += (saw_st[:, 0] * 0.62 + org * 0.42) * inv_n
+            acc[:, 1] += (saw_st[:, 1] * 0.62 + org * 0.42) * inv_n
+
+        # Dual-peak cathedral resonant arch coloration
+        f_a = np.full(n_samp, 620.0 + 180.0 * np.sin(2.0 * math.pi * 0.35 * t), dtype=np.float64)
+        f_b = np.full(n_samp, cutoff_base + 550.0 * np.sin(2.0 * math.pi * 0.22 * t + 1.2), dtype=np.float64)
+        body = zdf_svf_stereo(acc, f_b, q=0.95, mode=0, sr=sr)
+        arch = zdf_svf_stereo(acc, f_a, q=2.6, mode=1, sr=sr)
+        env = adsr_env(n_samp, attack, 0.20, 0.84, release, gate_samples=int(round(dur_s * sr)), sr=sr)
+        out[i0:i0 + n_samp] += (body * 0.72 + arch * 0.36) * env[:, None] * vel
+
+    sos_hp = signal.butter(2, 185.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    return out
+
+
 # ==============================================================================
 # STUDIO DRUM & BREAKBEAT SYNTHESIS ENGINE
 # ==============================================================================
@@ -854,6 +1104,104 @@ def make_sub_drop(start_hz=115.0, end_hz=32.0, dur_sec=0.85, sr=SR):
     fade = np.linspace(1.0, 0.0, min(n, int(0.05 * sr)))
     sig[-len(fade):] *= fade
     return np.tanh(sig * 1.3) * 0.88
+
+
+
+
+def make_kick_hard_techno(root_hz=46.0, punch=1.25, decay_s=0.25, grit=2.4, sr=SR):
+    """Massive Berlin / Payday 2 Hard-Techno Rumble Kick with separate distorted top-punch & clean sub."""
+    n = int(sr * (decay_s + 0.09))
+    t = np.arange(n, dtype=np.float64) / sr
+    freq = root_hz + 95.0 * np.exp(-t / 0.020) + (240.0 * punch) * np.exp(-t / 0.0032)
+    ph = 2.0 * math.pi * np.cumsum(freq) / sr
+    sub = np.sin(ph) * np.exp(-t / decay_s) * (1.0 - np.exp(-t / 0.0005))
+
+    # Overdriven mid-punch crunch layer
+    sos_hp = signal.butter(2, 130.0, btype="high", fs=sr, output="sos")
+    top = np.tanh(signal.sosfilt(sos_hp, sub) * grit * 2.2) * 0.55
+    rng = np.random.default_rng(9099)
+    click = signal.sosfilt(signal.butter(2, [1900.0, 6800.0], btype="band", fs=sr, output="sos"),
+                           rng.standard_normal(n) * np.exp(-t / 0.0020)) * 0.65 * punch
+    sig = np.tanh((sub * 0.92 + top + click) * 1.45)
+    fade = np.linspace(1.0, 0.0, min(n, int(0.024 * sr)))
+    sig[-len(fade):] *= fade
+    return signal.sosfilt(signal.butter(2, 28.0, btype="high", fs=sr, output="sos"), sig)
+
+
+def make_kick_psy(root_hz=51.91, decay_s=0.135, sr=SR):
+    """Razor-fast, surgical 150 BPM Psy-Trance Laser-Click Kick (leaves ultra-clean room for 16th rolling bass)."""
+    n = int(sr * (decay_s + 0.04))
+    t = np.arange(n, dtype=np.float64) / sr
+    # Classic continuous exponential laser pitch sweep from 650 Hz -> fundamental in 14 ms
+    freq = root_hz + 580.0 * np.exp(-t / 0.0048) + 95.0 * np.exp(-t / 0.018)
+    ph = 2.0 * math.pi * np.cumsum(freq) / sr
+    env = np.exp(-t / decay_s) * (1.0 - np.exp(-t / 0.0004))
+    fade = np.linspace(1.0, 0.0, min(n, int(0.018 * sr)))
+    env[-len(fade):] *= fade
+    sig = np.tanh(np.sin(ph) * env * 1.38) / math.tanh(1.38)
+    return signal.sosfilt(signal.butter(2, 32.0, btype="high", fs=sr, output="sos"), sig)
+
+
+def make_snare_breakbeat(pitch_hz=238.0, decay_s=0.155, seed=808, sr=SR):
+    """Tight, snappy Amen / Neurofunk Chopped Breakbeat Snare with crisp wooden ring."""
+    n = int(sr * (decay_s + 0.06))
+    t = np.arange(n, dtype=np.float64) / sr
+    rng = np.random.default_rng(seed)
+    f1 = pitch_hz + 175.0 * np.exp(-t / 0.0055)
+    body = (0.65 * np.sin(2.0 * math.pi * np.cumsum(f1) / sr) * np.exp(-t / 0.036)
+            + 0.35 * np.sin(2.0 * math.pi * (pitch_hz * 1.62) * t) * np.exp(-t / 0.022))
+    raw = rng.standard_normal(n)
+    wire = signal.sosfilt(signal.butter(2, [1750.0, 10800.0], btype="band", fs=sr, output="sos"), raw) * np.exp(-t / (decay_s * 0.58))
+    crack = signal.sosfilt(signal.butter(2, [3800.0, 8200.0], btype="band", fs=sr, output="sos"), raw) * np.exp(-t / 0.011) * 0.9
+    sig = np.tanh((body * 1.18 + wire * 0.95 + crack) * 1.62)
+    fade = np.linspace(1.0, 0.0, min(n, int(0.014 * sr)))
+    sig[-len(fade):] *= fade
+    return sig
+
+
+def make_anvil_clang(base_hz=520.0, decay_s=0.34, seed=911, sr=SR):
+    """Heavy Forged Steel Anvil / Quake 3 Industrial Piston Clang (stereo)."""
+    n = int(sr * (decay_s + 0.08))
+    t = np.arange(n, dtype=np.float64) / sr
+    out = np.zeros((n, 2), dtype=np.float64)
+    ratios = (1.0, 1.586, 2.341, 3.19, 4.41, 5.87, 7.62)
+    amps = (0.42, 0.36, 0.30, 0.24, 0.18, 0.12, 0.08)
+    for ch in range(2):
+        rng = np.random.default_rng(seed + ch * 41)
+        det = 1.0 + (0.0055 if ch == 1 else -0.0045)
+        sig = np.zeros(n, dtype=np.float64)
+        for i, (r, a) in enumerate(zip(ratios, amps)):
+            sig += a * np.sin(2.0 * math.pi * (base_hz * r * det) * t + rng.uniform(0, 6.28)) * np.exp(-t / (decay_s / (1.0 + 0.45 * i)))
+        hit = rng.standard_normal(n) * np.exp(-t / 0.0035) * 0.55
+        out[:, ch] = np.tanh((sig + hit) * 1.65) * 0.78
+    sos_hp = signal.butter(2, 240.0, btype="high", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_hp, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_hp, out[:, 1])
+    return out
+
+
+def make_laser_zap(start_hz=1950.0, end_hz=110.0, decay_s=0.14, sr=SR):
+    """Classic Acid-Techno / Rave FM Laser Percussion Zap."""
+    n = int(sr * (decay_s + 0.03))
+    t = np.arange(n, dtype=np.float64) / sr
+    freq = end_hz + (start_hz - end_hz) * np.exp(-t / (decay_s * 0.24))
+    ph = 2.0 * math.pi * np.cumsum(freq) / sr
+    sig = np.sin(ph + 1.4 * np.sin(ph * 1.5) * np.exp(-t / 0.03)) * np.exp(-t / (decay_s * 0.65))
+    return np.tanh(sig * 1.5) * 0.78
+
+
+def synth_modal_bank(n, freqs, amps, decays, rng, stereo_detune=1.0042, sr=SR):
+    """Physically-modeled Stereo Modal Resonator Bank for AAA blades, ice, bells, and steel impacts."""
+    t = np.arange(n, dtype=np.float64) / sr
+    L = np.zeros(n, dtype=np.float64)
+    R = np.zeros(n, dtype=np.float64)
+    for f, a, d in zip(freqs, amps, decays):
+        ph_l = float(rng.uniform(0.0, math.tau))
+        ph_r = ph_l + float(rng.uniform(0.15, 0.95))
+        env = np.exp(-t / max(0.002, d)) * (1.0 - np.exp(-t / 0.0007))
+        L += a * np.sin(math.tau * f * t + ph_l) * env
+        R += a * np.sin(math.tau * (f * stereo_detune) * t + ph_r) * env
+    return np.column_stack((L, R))
 
 
 # ==============================================================================
@@ -1089,6 +1437,33 @@ def make_sidechain_envelope(kick_sample_indices, total_samples, release_sec=0.14
 def apply_sidechain(st, duck_env, amount=1.0):
     g = 1.0 - amount * (1.0 - duck_env)
     return st * g[:, None]
+
+
+
+
+def fx_trance_gate(st, step_dur, pattern, smooth_ms=4.5, depth=0.92, sr=SR):
+    """Sample-accurate rhythmic 16th-note Trance Gate / Stutter Chopper."""
+    n = len(st)
+    step_samps = step_dur * sr
+    idx = np.arange(n, dtype=np.float64)
+    step_num = (idx / step_samps).astype(np.int64)
+    pat = np.asarray(pattern, dtype=np.float64)
+    gate = pat[step_num % len(pat)]
+    # Smooth micro-ramp eliminates clicks at gate boundaries
+    sm_n = max(4, int(smooth_ms * 0.001 * sr))
+    kernel = np.ones(sm_n, dtype=np.float64) / sm_n
+    gate_s = np.convolve(gate, kernel, mode="same")
+    gain = (1.0 - depth) + depth * gate_s
+    return st * gain[:, None]
+
+
+def fx_industrial_crush(st, drive=2.2, fold=0.25, mix=0.45, sr=SR):
+    """Warm analog wavefolder & harmonic exciter for industrial techno / Quake 3 texture."""
+    w = np.tanh(st * drive + fold * np.sin(st * drive * 2.6))
+    sos = signal.butter(2, 13500.0, btype="low", fs=sr, output="sos")
+    w[:, 0] = signal.sosfilt(sos, w[:, 0])
+    w[:, 1] = signal.sosfilt(sos, w[:, 1])
+    return st * (1.0 - mix * 0.5) + w * mix
 
 
 # ==============================================================================
