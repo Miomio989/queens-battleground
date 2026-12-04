@@ -47,7 +47,7 @@ class TestMoveset(unittest.TestCase):
         for cid in CHARACTER_IDS[1:]:
             m = build_moves(MOVES, cid)
             sigs.add(tuple((m[k]["startup"], m[k]["damage"], m[k]["range"]) for k in NEW_MOVES))
-        self.assertEqual(len(sigs), 6)
+        self.assertEqual(len(sigs), len(CHARACTER_IDS) - 1)
 
 
 class TestChoreography(unittest.TestCase):

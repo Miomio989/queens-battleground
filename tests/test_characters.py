@@ -15,8 +15,8 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class CharacterTests(unittest.TestCase):
     def test_complete_unique_roster(self):
-        self.assertEqual(len(ROSTER),7)
-        self.assertEqual({ROSTER[c]['concept'] for c in NEW_CHARACTER_IDS},set(range(1,7)))
+        self.assertEqual(len(ROSTER),10)
+        self.assertEqual({ROSTER[c]['concept'] for c in NEW_CHARACTER_IDS},set(range(1,10)))
         fingerprints=set()
         for identifier in CHARACTER_IDS:
             f=Fighter(0,character_id=identifier)
@@ -28,7 +28,7 @@ class CharacterTests(unittest.TestCase):
                 self.assertGreater(move['recovery'],0)
                 for tick in move.get('multi_hits',()):
                     self.assertTrue(move['startup']<=tick<move['startup']+move['active'])
-        self.assertEqual(len(fingerprints),7)
+        self.assertEqual(len(fingerprints),len(CHARACTER_IDS))
 
     def test_moves_are_not_shared(self):
         a=Fighter(0,character_id='isolde');b=Fighter(1,character_id='isolde')
@@ -43,7 +43,7 @@ class CharacterTests(unittest.TestCase):
         engine=CombatEngine();engine.start_match(True,0,1,'nyx','akane')
         engine.start_round()
         self.assertEqual((engine.p1.character_id,engine.p2.character_id),('nyx','akane'))
-        self.assertEqual(engine.p1.name,'NYX')
+        self.assertEqual(engine.p1.name,ROSTER['nyx']['name'])
 
     def test_resource_costs_and_cooldowns(self):
         for identifier in CHARACTER_IDS:
@@ -125,11 +125,11 @@ class CharacterTests(unittest.TestCase):
                     pose,off=f.animator.evaluate(1/60,2,state,t,0,0,0,0)
                     self.assertTrue(all(math.isfinite(v) for values in pose.values() for v in values))
                     if state=='light_1' and t==.5:signatures.add(pose['R_UpperArm'])
-        self.assertEqual(len(signatures),6)
+        self.assertEqual(len(signatures),len(NEW_CHARACTER_IDS))
 
     def test_seeded_cpu_matchups(self):
         for n,identifier in enumerate(NEW_CHARACTER_IDS):
-            e=CombatEngine();e.start_match(True,0,1,identifier,NEW_CHARACTER_IDS[(n+1)%6])
+            e=CombatEngine();e.start_match(True,0,1,identifier,NEW_CHARACTER_IDS[(n+1)%len(NEW_CHARACTER_IDS)])
             cam=Camera3D();a=FighterAI(seed=400+n);b=FighterAI(seed=500+n)
             for _ in range(2100):
                 i1=a.think(1/60,e.p1,e.p2,e.projectiles) if e.phase=='FIGHT' else FighterInput()
