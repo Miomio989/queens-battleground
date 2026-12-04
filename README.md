@@ -1,0 +1,25 @@
+[Important: do NOT change anything in the following document.]
+
+"Queen's Battleground" is a 3D arcade-style fighting game implemented in PyGame (Python 3.10.0), optimized for low-end systems such as mobile intel 4 series express chipset, or Android smartphone (but this specific version shall stay PC-oriented with NO mobile/touch controls). Avoid anything what is incompatible with old (as in year 2010) hardware.
+
+The implementation shall stay minimal, with just two options in main menu: Player vs CPU, and CPU vs CPU. It has just one single character (with color options when it fights against itself), and just one arena - think of it as a demo version or early pre-alpha, or a free distributed version of shareware videogame.
+
+The constraints: 
+- Up to 10 megabytes in maximum size
+- Up to 100k lines of code
+- You can write in this repository, and can delete obsolete resources if there any
+- Keep everything optimized properly, balancing vibrant stylized 3D graphics with good performance on low-end hardware (mobile games approach)
+
+The sources of inspiration (DON'T do plagiarism: this is just the examples):
+- Overall approach to the game design: Soulcalibur
+- Fighting combat mechanics: Samurai Shodown
+- Approach to the design of female characters: Dead or Alive (i.e. fanservice-oriented)
+- Combat animations and martial arts styles: Devil May Cry 4, Bayonetta, Ninja Gaiden Sigma
+- The stylistical and visual art direction influences for the artstyle: BlazBlue, Death Note (anime show), Castlevania games for PS2
+- The lore is inspired by: Devil May Cry 3, Vampire: The Masquerade - Bloodline, Hellgate: London, Demon's Souls by FROM SOFTWARE, Dark Souls
+- The approach to the characters' 3D models design (in part of textures, etc) - Lineage II Interlude; the textures also has a bit of World of Warcraft and Diablo III stylization
+
+The project is old-school as in 2000s, and is being developed with consideration of the typical preferences of console and mobile gamers from East Asia region (South Korea, Japan), though the language stays English and only English. Do everything as they do in the Japan-made console games for PS3/PS4/PS Vita, (as the opposite to the westerners' preferences and expectation). All characters are female (think Queen's Blade or Touhou Project, or a typical gacha genre game).
+
+The artistic references (concept art images of the project) of the project are stored in ./concept subfolder. (May also be placed in a zip from that folder)
+For the very first version, use the model from char.zip in ./input to implement the available character.
