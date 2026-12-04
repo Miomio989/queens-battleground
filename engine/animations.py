@@ -1184,6 +1184,44 @@ class Animator:
         self._prev_state = "idle"
         self._prev_vy = 0.0
         self._land_timer = 0.0
+        self._land_total = 0.18
+        self._land_depth = 0.055
+        self.mass = 1.0
+
+    @staticmethod
+    def landing_response(impact_speed, mass=1.0):
+        """(pelvis dip in metres, total duration in seconds) for a touch-down at impact_speed (m/s).
+
+        The legs stop the body over a stroke d = v^2 / (2a) with a ~ 80 m/s^2 (clamped to a believable range), and a
+        heavier body needs a longer stroke to recover, so a hard fall from a launch bends the knees deeper and longer than a
+        hop, and a heavy fighter lands slower to rebound than a light one.
+        """
+        v = max(0.0, impact_speed)
+        depth = min(0.105, max(0.025, v * v / 160.0))
+        total = 0.12 + 0.95 * depth * (0.65 + 0.35 * mass)
+        return depth, total
+
+    _defer_landing = False
+
+    def apply_landing(self, out_pose, out_off, state):
+        """Impact-scaled landing compression on a finished pose (also used by subclasses that blend a solved pose over it)."""
+        out_pose = dict(out_pose)
+        if self._land_timer > 0.0 and state not in ("jump", "launched", "knockdown", "ko"):
+            # fast compression (peak at ~31 % of the contact), slower elastic rebound
+            ph = 1.0 - self._land_timer / max(1e-3, self._land_total)
+            lt = math.sin(math.pi * (max(0.0, min(1.0, ph)) ** 0.6))
+            k = self._land_depth / 0.055
+            out_off = (out_off[0], out_off[1] - self._land_depth * lt, out_off[2])
+            for leg_b, knee_b, foot_b in (("L_UpperLeg", "L_LowerLeg", "L_Foot"), ("R_UpperLeg", "R_LowerLeg", "R_Foot")):
+                lu = out_pose.get(leg_b, NEUTRAL_ZERO)
+                lk = out_pose.get(knee_b, NEUTRAL_ZERO)
+                lf = out_pose.get(foot_b, NEUTRAL_ZERO)
+                out_pose[leg_b] = (lu[0] - 10.0 * k * lt, lu[1], lu[2])
+                out_pose[knee_b] = (lk[0] + 20.0 * k * lt, lk[1], lk[2])
+                out_pose[foot_b] = (lf[0] - 10.0 * k * lt, lf[1], lf[2])
+            sp = out_pose.get("Spine", NEUTRAL_ZERO)       # the trunk folds forward over the bent knees to keep the COM over the feet
+            out_pose["Spine"] = (sp[0] + 5.0 * k * lt, sp[1], sp[2])
+        return out_pose, out_off
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         dt_safe = max(0.0, dt)
@@ -1192,7 +1230,8 @@ class Animator:
             if (self._prev_state in ("jump", "launched") and state not in ("jump", "launched", "knockdown", "ko")) or (
                 self._prev_vy < -3.0 and vy >= -0.2
             ):
-                self._land_timer = 0.18
+                self._land_depth, self._land_total = self.landing_response(max(2.0, abs(self._prev_vy)), self.mass)
+                self._land_timer = self._land_total
             self._land_timer = max(0.0, self._land_timer - dt_safe)
             self._prev_state = state
             self._prev_vy = vy
@@ -1283,17 +1322,8 @@ class Animator:
         out_pose = dict(self.current_pose)
         out_off = self.current_offset
 
-        # Subtle grounded landing knee compression (only active when dt > 0 triggered a real landing!)
-        if self._land_timer > 0.0 and state not in ("jump", "launched", "knockdown", "ko"):
-            lt = math.sin((self._land_timer / 0.18) * math.pi)
-            out_off = (out_off[0], out_off[1] - 0.055 * lt, out_off[2])
-            for leg_b, knee_b, foot_b in (("L_UpperLeg", "L_LowerLeg", "L_Foot"), ("R_UpperLeg", "R_LowerLeg", "R_Foot")):
-                lu = out_pose.get(leg_b, NEUTRAL_ZERO)
-                lk = out_pose.get(knee_b, NEUTRAL_ZERO)
-                lf = out_pose.get(foot_b, NEUTRAL_ZERO)
-                out_pose[leg_b] = (lu[0] - 10.0 * lt, lu[1], lu[2])
-                out_pose[knee_b] = (lk[0] + 20.0 * lt, lk[1], lk[2])
-                out_pose[foot_b] = (lf[0] - 10.0 * lt, lf[1], lf[2])
+        if not self._defer_landing:
+            out_pose, out_off = self.apply_landing(out_pose, out_off, state)
 
         self.ponytail.apply(out_pose)
         self.cloth.apply(out_pose)

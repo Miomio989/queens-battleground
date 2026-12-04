@@ -106,6 +106,7 @@ class CharacterAnimator(Animator):
         self._mix = 0.0
         self._style_dt_scale = 1.0
         self._secondary = SecondaryDynamics(MASS.get(identifier, 1.0))
+        self.mass = MASS.get(identifier, 1.0)
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         pose, offset = self._evaluate_core(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
@@ -130,7 +131,7 @@ class CharacterAnimator(Animator):
         rate = rate_in if target > self._mix else rate_out
         self._mix += (target - self._mix) * (-math.expm1(-max(0.0, dt) * rate))
         if solved is None or self._mix < 1e-3:
-            return pose, offset
+            return self.apply_landing(pose, offset, state)
         s_pose, s_off = solved
         m = self._mix
         out = dict(pose)
@@ -143,9 +144,10 @@ class CharacterAnimator(Animator):
         if "Root" not in s_pose and "Root" in out and m > 0.5:
             out["Root"] = (0.0, 0.0, 0.0)
         off = tuple(offset[i] + (s_off[i] - offset[i]) * m for i in range(3))
-        return out, off
+        return self.apply_landing(out, off, state)
 
     def _legacy_evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
+        self._defer_landing = True       # landing compression is applied once, on the final blended pose
         pose, offset = super().evaluate(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
         if self.identifier not in STANCES:
             return pose, offset
