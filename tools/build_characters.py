@@ -1,12 +1,18 @@
-"""Sculpted 3D Character Builder (LOD0/LOD1 .qbm + 54 PBR-baked textures) for Queen's Battleground.
+"""Sculpted 3D Anime Character Builder (LOD0/LOD1 .qbm + 63 textures) for Queen's Battleground.
 
-Builds all 6 new fighters faithfully matching concept/new-chars.zip (1.png .. 6.png):
-  - lisette   (35 bones, twin spiral drill-ponytails, Victorian maid apron & double-tiered frills)
-  - isolde    (35 bones, multi-spire silver ice-crown, cascading azure hair, pauldrons, steel tassets & floor-length split gown)
-  - akane     (35 bones, twin curved crimson oni horns, silver-blonde hair, kimono sleeves & flame-embroidered crimson robe)
-  - seraphine (37 bones w/ Wing_L & Wing_R, massive multi-tier sculpted 3D feathered angel wings, floating golden halo & split paladin coat)
-  - nyx       (35 bones, silver-white gothic lolita hair, dark beret, black pleated dress, white lace & striped stockings)
-  - vesper    (35 bones, jet-black bob, dramatic high standing vampire collar, crimson sweetheart corset & open-front bustle gown)
+Rebuilds ALL 7 fighters following a cohesive Japanese/East-Asian 3D anime aesthetic
+(Project Diva F, Phantasy Star Online 2, Idolmaster Xbox 360, Koikatsu, Persona 3/4):
+  - mireille  (35 bones, midnight-violet high ponytail, gothic sweetheart corset & steel knee-guards)
+  - lisette   (35 bones, twin spiral mint drill-ponytails, Victorian maid apron & double-tiered frills)
+  - isolde    (35 bones, multi-spire silver ice-crown, cascading azure hair, pauldrons, tassets & frost gown)
+  - akane     (35 bones, curved crimson oni horns, platinum-cream hair, kimono sleeves, structured obi & flame robe)
+  - seraphine (37 bones w/ Wing_L & Wing_R, silky sculpted 3D feathered angel wings, golden halo & paladin coat)
+  - nyx       (35 bones, silver-white gothic doll hair, tilted beret, pleated lolita dress & striped stockings)
+  - vesper    (35 bones, glossy obsidian bob, high crimson vampire collar, sweetheart corset & open bustle gown)
+
+Every fighter's M_head includes custom Anime Ellipsoid Normal Transfer, 8 quantized 3D facial
+morph targets (blink, happy_eyes, brow_angry, brow_pain, mouth_open, mouth_smile, mouth_smirk,
+mouth_wince), and tagged iris_verts for live 2D eye-gaze tracking.
 """
 import copy
 import json
@@ -20,116 +26,63 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from engine.mesh import RiggedModel
+from tools.anime_sculpt import (
+    AnimeMeshBuilder,
+    build_anime_arms,
+    build_anime_body,
+    build_anime_head,
+    build_anime_legs_and_boots,
+)
 from tools.char_textures import generate_character_textures
 
 MODELS_DIR = os.path.join(ROOT, "data", "models")
 TEXTURES_DIR = os.path.join(ROOT, "data", "textures")
 
+# Canonical 35-bone fighting rig (exact compatibility with engine/animations.py & character_motion.py)
+BASE_BONES_35 = [
+    {"name": "Root",       "parent": -1, "head": [0.0, 0.0, 0.0]},
+    {"name": "Hips",       "parent":  0, "head": [0.0, 0.915, 0.0]},
+    {"name": "Spine",      "parent":  1, "head": [0.0, 1.025, -0.004]},
+    {"name": "Spine1",     "parent":  2, "head": [0.0, 1.150, -0.008]},
+    {"name": "Spine2",     "parent":  3, "head": [0.0, 1.285, -0.010]},
+    {"name": "Neck",       "parent":  4, "head": [0.0, 1.380, -0.006]},
+    {"name": "Head",       "parent":  5, "head": [0.0, 1.452, -0.002]},
+    {"name": "Ponytail_1", "parent":  6, "head": [0.0, 1.635, -0.078]},
+    {"name": "Ponytail_2", "parent":  7, "head": [0.0, 1.615, -0.205]},
+    {"name": "Ponytail_3", "parent":  8, "head": [0.0, 1.240, -0.255]},
+    {"name": "Ponytail_4", "parent":  9, "head": [0.0, 0.840, -0.220]},
+    {"name": "L_Clavicle", "parent":  4, "head": [0.038, 1.342, -0.006]},
+    {"name": "L_UpperArm", "parent": 11, "head": [0.142, 1.334, -0.012]},
+    {"name": "L_LowerArm", "parent": 12, "head": [0.382, 1.330, -0.014]},
+    {"name": "L_Hand",     "parent": 13, "head": [0.600, 1.328, -0.010]},
+    {"name": "R_Clavicle", "parent":  4, "head": [-0.038, 1.342, -0.006]},
+    {"name": "R_UpperArm", "parent": 15, "head": [-0.142, 1.334, -0.012]},
+    {"name": "R_LowerArm", "parent": 16, "head": [-0.382, 1.330, -0.014]},
+    {"name": "R_Hand",     "parent": 17, "head": [-0.600, 1.328, -0.010]},
+    {"name": "L_UpperLeg", "parent":  1, "head": [0.078, 0.880, 0.002]},
+    {"name": "L_LowerLeg", "parent": 19, "head": [0.084, 0.480, 0.008]},
+    {"name": "L_Foot",     "parent": 20, "head": [0.084, 0.108, -0.012]},
+    {"name": "R_UpperLeg", "parent":  1, "head": [-0.078, 0.880, 0.002]},
+    {"name": "R_LowerLeg", "parent": 22, "head": [-0.084, 0.480, 0.008]},
+    {"name": "R_Foot",     "parent": 23, "head": [-0.084, 0.108, -0.012]},
+    {"name": "Hair_L",     "parent":  6, "head": [0.056, 1.495, 0.045]},
+    {"name": "Hair_R",     "parent":  6, "head": [-0.056, 1.495, 0.045]},
+    {"name": "Skirt_F",    "parent":  1, "head": [0.0, 0.905, 0.095]},
+    {"name": "Skirt_FL",   "parent":  1, "head": [0.095, 0.905, 0.068]},
+    {"name": "Skirt_FR",   "parent":  1, "head": [-0.095, 0.905, 0.068]},
+    {"name": "Skirt_B",    "parent":  1, "head": [0.0, 0.905, -0.105]},
+    {"name": "Skirt_BL",   "parent":  1, "head": [0.095, 0.905, -0.072]},
+    {"name": "Skirt_BR",   "parent":  1, "head": [-0.095, 0.905, -0.072]},
+    {"name": "Ribbon_L",   "parent":  2, "head": [0.016, 0.975, -0.098]},
+    {"name": "Ribbon_R",   "parent":  2, "head": [-0.016, 0.975, -0.098]},
+]
 
-class MeshBuilder:
-    """Clean manifold 3D quad-strip / loft / tube / feather builder with automatic smooth normals."""
 
-    def __init__(self):
-        self.pos = []
-        self.uv = []
-        self.jnt = []
-        self.wgt = []
-        self.tris = []
-
-    def add_vert(self, p, uv, j0, j1=None, w0=1.0, w1=0.0):
-        if j1 is None:
-            j1 = j0
-            w0, w1 = 1.0, 0.0
-        s = w0 + w1
-        if s <= 1e-6:
-            w0, w1 = 1.0, 0.0
-        else:
-            w0, w1 = w0 / s, w1 / s
-        idx = len(self.pos)
-        self.pos.append((float(p[0]), float(p[1]), float(p[2])))
-        self.uv.append((float(uv[0]), float(uv[1])))
-        self.jnt.append((int(j0), int(j1)))
-        self.wgt.append((float(w0), float(w1)))
-        return idx
-
-    def add_grid(self, rings, wrap_u=False, flip=False):
-        """rings: list of rows, each row is list of (pos, uv, j0, j1, w0, w1)."""
-        nr = len(rings)
-        nc = len(rings[0])
-        base = len(self.pos)
-        for row in rings:
-            for p, uv, j0, j1, w0, w1 in row:
-                self.add_vert(p, uv, j0, j1, w0, w1)
-        cols = nc if wrap_u else (nc - 1)
-        for r in range(nr - 1):
-            for c in range(cols):
-                cn = (c + 1) % nc
-                i00 = base + r * nc + c
-                i01 = base + r * nc + cn
-                i10 = base + (r + 1) * nc + c
-                i11 = base + (r + 1) * nc + cn
-                if flip:
-                    self.tris.append((i00, i11, i01))
-                    self.tris.append((i00, i10, i11))
-                else:
-                    self.tris.append((i00, i01, i11))
-                    self.tris.append((i00, i11, i10))
-
-    def add_tube(self, centers, radii, segs, uv_u_span=(0.0, 1.0), uv_v_span=(0.0, 1.0),
-                 weights=None, rx_scale=1.0, rz_scale=1.0, cap_end=False):
-        """Loft a smooth 3D tube along a curve of 3D center points with elliptic radii."""
-        n = len(centers)
-        rings = []
-        for i in range(n):
-            cx, cy, cz = centers[i]
-            # Tangent
-            if i == 0:
-                tx, ty, tz = centers[1][0] - cx, centers[1][1] - cy, centers[1][2] - cz
-            elif i == n - 1:
-                tx, ty, tz = cx - centers[i - 1][0], cy - centers[i - 1][1], cz - centers[i - 1][2]
-            else:
-                tx = centers[i + 1][0] - centers[i - 1][0]
-                ty = centers[i + 1][1] - centers[i - 1][1]
-                tz = centers[i + 1][2] - centers[i - 1][2]
-            tl = max(1e-6, math.sqrt(tx * tx + ty * ty + tz * tz))
-            tx, ty, tz = tx / tl, ty / tl, tz / tl
-            # Build stable perpendicular frame
-            ref = (0.0, 0.0, 1.0) if abs(tz) < 0.88 else (1.0, 0.0, 0.0)
-            bx = ty * ref[2] - tz * ref[1]
-            by = tz * ref[0] - tx * ref[2]
-            bz = tx * ref[1] - ty * ref[0]
-            bl = max(1e-6, math.sqrt(bx * bx + by * by + bz * bz))
-            bx, by, bz = bx / bl, by / bl, bz / bl
-            nx = by * tz - bz * ty
-            ny = bz * tx - bx * tz
-            nz = bx * ty - by * tx
-            rad = radii[i]
-            vv = uv_v_span[0] + (uv_v_span[1] - uv_v_span[0]) * (i / max(1, n - 1))
-            j0, j1, w0, w1 = weights[i] if weights else (6, 6, 1.0, 0.0)
-            row = []
-            for s in range(segs + 1):
-                frac = s / float(segs)
-                ang = frac * math.tau
-                ca, sa = math.cos(ang) * rad * rx_scale, math.sin(ang) * rad * rz_scale
-                px = cx + bx * ca + nx * sa
-                py = cy + by * ca + ny * sa
-                pz = cz + bz * ca + nz * sa
-                uu = uv_u_span[0] + (uv_u_span[1] - uv_u_span[0]) * frac
-                row.append(((px, py, pz), (uu, vv), j0, j1, w0, w1))
-            rings.append(row)
-        self.add_grid(rings, wrap_u=False, flip=False)
-        if cap_end and n >= 2:
-            cx, cy, cz = centers[-1]
-            j0, j1, w0, w1 = weights[-1] if weights else (6, 6, 1.0, 0.0)
-            tip = self.add_vert((cx, cy, cz), (0.5, uv_v_span[1]), j0, j1, w0, w1)
-            last_row_start = len(self.pos) - 1 - (segs + 1)
-            for s in range(segs):
-                self.tris.append((last_row_start + s, last_row_start + s + 1, tip))
+class MeshBuilder(AnimeMeshBuilder):
+    """Extended builder adding volumetric sculpted hair ribbons & torus primitives."""
 
     def add_ribbon(self, centers, widths, thick=0.008, uv_u=(0.0, 1.0), uv_v=(0.0, 1.0),
                    weights=None, normal_hint=(0.0, 0.0, 1.0)):
-        """Build a 3D volumetric hair/cloth/feather blade ribbon with central ridge (zero flat paper look)."""
         n = len(centers)
         rings = []
         hx, hy, hz = normal_hint
@@ -145,13 +98,11 @@ class MeshBuilder:
                 tz = centers[i + 1][2] - centers[i - 1][2]
             tl = max(1e-6, math.sqrt(tx * tx + ty * ty + tz * tz))
             tx, ty, tz = tx / tl, ty / tl, tz / tl
-            # Side vector = cross(tangent, hint)
             sx = ty * hz - tz * hy
             sy = tz * hx - tx * hz
             sz = tx * hy - ty * hx
             sl = max(1e-6, math.sqrt(sx * sx + sy * sy + sz * sz))
             sx, sy, sz = sx / sl, sy / sl, sz / sl
-            # Normal vector = cross(side, tangent)
             nx = sy * tz - sz * ty
             ny = sz * tx - sx * tz
             nz = sx * ty - sy * tx
@@ -165,13 +116,13 @@ class MeshBuilder:
                 ((cx - sx * w, cy - sy * w, cz - sz * w), (u0, vv), j0, j1, w0, w1),
                 ((cx + nx * th, cy + ny * th, cz + nz * th), (um, vv), j0, j1, w0, w1),
                 ((cx + sx * w, cy + sy * w, cz + sz * w), (u1, vv), j0, j1, w0, w1),
-                ((cx - nx * th * 0.65, cy - ny * th * 0.65, cz - nz * th * 0.65), (um, vv), j0, j1, w0, w1),
+                ((cx - nx * th * 0.62, cy - ny * th * 0.62, cz - nz * th * 0.62), (um, vv), j0, j1, w0, w1),
                 ((cx - sx * w, cy - sy * w, cz - sz * w), (u0, vv), j0, j1, w0, w1),
             ]
             rings.append(row)
         self.add_grid(rings, wrap_u=False, flip=False)
 
-    def add_torus(self, center, major_r, minor_r, seg_maj, seg_min, j0, uv_v_span=(0.70, 0.98)):
+    def add_torus(self, center, major_r, minor_r, seg_maj, seg_min, j0, uv_v_span=(0.72, 0.98)):
         cx, cy, cz = center
         rings = []
         for i in range(seg_maj + 1):
@@ -191,27 +142,9 @@ class MeshBuilder:
             rings.append(row)
         self.add_grid(rings, wrap_u=False, flip=False)
 
-    def compute_normals(self):
-        nv = len(self.pos)
-        pos = np.array(self.pos, dtype=np.float32)
-        nrm = np.zeros((nv, 3), dtype=np.float32)
-        if self.tris:
-            tris = np.array(self.tris, dtype=np.int32)
-            v0 = pos[tris[:, 0]]
-            v1 = pos[tris[:, 1]]
-            v2 = pos[tris[:, 2]]
-            fn = np.cross(v1 - v0, v2 - v0)
-            np.add.at(nrm, tris[:, 0], fn)
-            np.add.at(nrm, tris[:, 1], fn)
-            np.add.at(nrm, tris[:, 2], fn)
-        lens = np.linalg.norm(nrm, axis=1, keepdims=True)
-        nrm = np.where(lens > 1e-6, nrm / np.maximum(lens, 1e-6), np.array([0.0, 1.0, 0.0], dtype=np.float32))
-        return [tuple(map(float, row)) for row in nrm]
-
 
 def _skirt_bone_weight(angle_rad, t_down, bi):
     """Smooth 6-bone skirt panel skinning around Hips (matches ClothAndHairSolver!)."""
-    # angle_rad = atan2(x, z): 0=front(+z), pi=back(-z), +pi/2=left(+x), -pi/2=right(-x)
     cands = [
         (bi["Skirt_F"], 0.0),
         (bi["Skirt_FL"], math.radians(52.0)),
@@ -220,161 +153,198 @@ def _skirt_bone_weight(angle_rad, t_down, bi):
         (bi["Skirt_BR"], math.radians(-128.0)),
         (bi["Skirt_B"], math.pi),
     ]
-    best_b, best_d = bi["Skirt_F"], 99.0
-    for b, a0 in cands:
-        d = abs((angle_rad - a0 + math.pi) % math.tau - math.pi)
-        if d < best_d:
-            best_d = d
-            best_b = b
-    w_panel = max(0.0, min(1.0, t_down * 1.15))
-    return best_b, bi["Hips"], w_panel, 1.0 - w_panel
+    scored = []
+    for bidx, ba in cands:
+        d = abs(((angle_rad - ba + math.pi) % math.tau) - math.pi)
+        scored.append((d, bidx))
+    scored.sort(key=lambda x: x[0])
+    d0, b0 = scored[0]
+    d1, b1 = scored[1]
+    if t_down < 0.16:
+        hips = bi["Hips"]
+        w_sk = t_down / 0.16
+        return b0, hips, w_sk, 1.0 - w_sk
+    w0 = max(0.05, 1.0 - d0 / max(1e-4, d0 + d1))
+    w1 = 1.0 - w0
+    return b0, b1, w0, w1
 
 
-def _build_skullcap_and_bangs(mb, bi, lod, bang_style="swept", top_y=1.655):
-    """Build clean anatomical hair dome over cranium + styled bangs & cheek locks."""
-    u_segs = 28 if lod == 0 else 16
-    v_segs = 10 if lod == 0 else 6
+def _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="swept", cheek_len=0.22):
+    """Plush sculpted anime hair volume & airy layered bangs framing the anime eyes & 3D brows cleanly!"""
     head_i = bi["Head"]
     hl_i, hr_i = bi["Hair_L"], bi["Hair_R"]
 
-    # Sculpted hair skullcap covering top/back/sides cleanly above forehead & ears
+    # Plush anime hair cranium cap sitting cleanly around the new anime head (y_crown ~ 1.685)
+    nu = 24 if lod == 0 else 14
+    nv = 9 if lod == 0 else 6
     rings = []
-    for iv in range(v_segs + 1):
-        tv = iv / float(v_segs)
-        phi = tv * math.pi * 0.62
+    for iv in range(nv + 1):
+        tv = iv / float(nv)
+        phi = 0.06 + tv * 2.02
         row = []
-        for iu in range(u_segs + 1):
-            tu = iu / float(u_segs)
-            theta = (tu - 0.5) * math.tau  # 0 at front (+z), +-pi at back (-z)
-            # Smooth organic spherical dome lifting cleanly above brow in front
+        for iu in range(nu + 1):
+            tu = iu / float(nu)
+            theta = (tu - 0.5) * math.tau
             front_w = max(0.0, math.cos(theta))
-            local_phi = phi * (1.0 - 0.40 * front_w)
-            rx = 0.092 * math.sin(local_phi)
-            rz = 0.102 * math.sin(local_phi)
-            ry = 0.108 * math.cos(local_phi)
+            # Lift front hairline nicely above eyebrows (y ~ 1.595) while curving full & plush at temples/back!
+            local_phi = phi * (1.0 - 0.43 * (front_w ** 1.25))
+            rx = 0.106 * math.sin(local_phi)
+            rz = 0.114 * math.sin(local_phi)
+            ry = 0.118 * math.cos(local_phi)
             px = rx * math.sin(theta)
-            py = 1.552 + ry
+            py = 1.584 + ry
             pz = -0.008 + rz * math.cos(theta)
-            row.append(((px, py, pz), (tu * 2.0, tv * 0.65), head_i, head_i, 1.0, 0.0))
+            row.append(((px, py, pz), (tu * 1.5, tv * 0.62), head_i, head_i, 1.0, 0.0))
         rings.append(row)
     mb.add_grid(rings, wrap_u=False, flip=True)
 
-    # Front layered bangs (7-11 tapered sculpted locks framing the forehead cleanly above eyes)
-    n_bangs = 9 if lod == 0 else 5
+    # Lush sculpted overlapping Japanese anime bang clusters curving naturally around the forehead dome!
+    n_bangs = 11 if lod == 0 else 6
     for k in range(n_bangs):
         frac = (k / float(max(1, n_bangs - 1))) * 2.0 - 1.0  # -1..+1
-        ang = frac * 0.72
-        if bang_style == "parted":
-            # Slight center part revealing forehead (Isolde / Vesper)
-            if abs(frac) < 0.15:
-                continue
-            ang = frac * 0.78 + (0.12 if frac > 0 else -0.12)
-        x0 = math.sin(ang) * 0.048
-        z0 = 0.052 + math.cos(ang) * 0.046
-        y0 = 1.622 - 0.032 * (frac * frac)
-        z0 = 0.044 + math.cos(ang) * 0.042
-        # Keep eyes 100% crisp and unobstructed while framing brow naturally!
-        len_b = 0.080 if bang_style == "straight" else (0.088 - 0.016 * abs(frac))
-        pts = []
-        wids = []
-        wgts = []
-        for s in range(5):
-            ts = s / 4.0
-            curve_out = math.sin(ts * math.pi) * 0.018
-            bx = x0 + math.sin(ang) * (0.042 * ts) + (0.012 * frac * ts if bang_style == "swept" else 0.0)
-            by = y0 - len_b * ts
-            bz = z0 + 0.016 * math.cos(ang) * ts + curve_out
-            pts.append((bx, by, bz))
-            wids.append(0.022 * (1.0 - 0.72 * ts * ts))
-            wgts.append((head_i, head_i, 1.0, 0.0))
-        mb.add_ribbon(pts, wids, thick=0.007, uv_u=(0.1, 0.4), uv_v=(0.05, 0.55), weights=wgts, normal_hint=(0.0, 0.0, 1.0))
+        if bang_style == "parted" and abs(frac) < 0.14:
+            continue
+        ang = frac * 0.88 + ((0.09 if frac > 0 else -0.09) if bang_style == "parted" else 0.0)
+        # Tuck root smoothly 6mm beneath crown dome so bangs emerge silkenly with zero dark root stripes!
+        y0 = 1.678 - 0.010 * (frac * frac)
+        x0 = math.sin(ang) * 0.028
+        z0 = 0.002 + math.cos(ang) * 0.032
+        # Soft side framing longer at temples, wispy arch above eyes & eyebrows!
+        side_t = abs(frac)
+        if bang_style == "straight":
+            len_b = 0.104 + 0.032 * (side_t ** 1.8)
+        elif bang_style == "parted":
+            len_b = 0.096 + 0.052 * (side_t ** 1.4)
+        else:
+            len_b = 0.102 + 0.036 * (side_t ** 1.6) + (0.008 if k % 2 == 0 else -0.005)
 
-    # Face-framing cheek locks weighted to Hair_L / Hair_R
+        pts, wids, wgts = [], [], []
+        for s in range(6):
+            ts = s / 5.0
+            # Wrap smoothly around the curved forehead dome!
+            r_dome = 0.108 + 0.011 * math.sin(ts * math.pi * 0.85)
+            ang_s = ang + ((0.09 * frac * ts) if bang_style in ("swept", "parted") else (0.03 * frac * ts))
+            bx = x0 * (1.0 - ts) + math.sin(ang_s) * r_dome * ts
+            by = y0 - len_b * (ts ** 1.05)
+            bz = z0 * (1.0 - ts) + (-0.004 + math.cos(ang_s) * r_dome) * ts + 0.010 * math.sin(ts * math.pi)
+            pts.append((bx, by, bz))
+            # Wider lush overlapping anime locks tapering cleanly into soft V-tips!
+            wids.append(0.028 * (0.45 + 0.72 * math.sin(min(1.0, ts * 1.15) * math.pi * 0.65)) * (1.0 - 0.86 * (ts ** 1.9)))
+            wgts.append((head_i, head_i, 1.0, 0.0))
+        mb.add_ribbon(pts, wids, thick=0.008, uv_u=(0.15, 0.55), uv_v=(0.00, 0.58), weights=wgts, normal_hint=(math.sin(ang) * 0.5, 0.0, math.cos(ang)))
+
+    # Graceful face-framing anime cheek locks hugging cheekbones & tapering past chin (Hair_L / Hair_R)
     for sgn, hb in ((1.0, hl_i), (-1.0, hr_i)):
-        for offset_i, (dz_o, dx_o, length) in enumerate(((0.038, 0.072, 0.24), (0.010, 0.086, 0.27))):
-            if lod == 1 and offset_i > 0:
+        lock_specs = ((0.028, 0.086, cheek_len), (-0.004, 0.096, cheek_len + 0.045))
+        for oi, (dz_o, dx_o, length) in enumerate(lock_specs):
+            if lod == 1 and oi > 0:
                 continue
-            pts = []
-            wids = []
-            wgts = []
+            pts, wids, wgts = [], [], []
             for s in range(6):
                 ts = s / 5.0
-                px = sgn * (dx_o + 0.014 * math.sin(ts * math.pi) - 0.010 * ts)
-                py = 1.552 - length * ts
-                pz = dz_o + 0.012 * math.cos(ts * math.pi)
+                # Gentle anime inward curve hugging the jawline!
+                inward = -0.018 * (ts ** 1.4) + 0.014 * math.sin(ts * math.pi)
+                px = sgn * (dx_o + inward)
+                py = 1.592 - length * ts
+                pz = dz_o + 0.014 * math.sin(ts * math.pi) + 0.008 * ts
                 pts.append((px, py, pz))
-                wids.append(0.024 * (1.0 - 0.68 * ts * ts))
-                wgts.append((hb, head_i, min(1.0, ts * 1.4), max(0.0, 1.0 - ts * 1.4)))
-            mb.add_ribbon(pts, wids, thick=0.008, uv_u=(0.2, 0.6), uv_v=(0.1, 0.85), weights=wgts, normal_hint=(sgn * 0.6, 0.0, 0.8))
+                wids.append(0.025 * (1.0 - 0.74 * (ts ** 1.6)))
+                wgts.append((hb, head_i, min(1.0, ts * 1.35), max(0.0, 1.0 - ts * 1.35)))
+            mb.add_ribbon(pts, wids, thick=0.008, uv_u=(0.2, 0.65), uv_v=(0.08, 0.88), weights=wgts, normal_hint=(sgn * 0.65, 0.0, 0.76))
 
 
 def build_hair(char_id, bi, lod):
+    """Build iconic layered anime hair silhouettes for all 7 fighters (zero clipping, zero moire)."""
     mb = MeshBuilder()
     head_i = bi["Head"]
     hl_i, hr_i = bi["Hair_L"], bi["Hair_R"]
     pt1, pt2, pt3, pt4 = bi["Ponytail_1"], bi["Ponytail_2"], bi["Ponytail_3"], bi["Ponytail_4"]
 
-    if char_id == "lisette":
-        _build_skullcap_and_bangs(mb, bi, lod, bang_style="swept")
-        # Cute curved mint ahoge cowlick on crown
-        ahoge = [(0.0, 1.655, 0.01), (0.015, 1.715, 0.018), (0.055, 1.725, 0.024), (0.082, 1.695, 0.020)]
+    if char_id == "mireille":
+        _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="swept", cheek_len=0.25)
+        # Sculpted high gathered ponytail crown + lush multi-lock cascading midnight-violet ponytail!
+        n_locks = 7 if lod == 0 else 4
+        steps = 11 if lod == 0 else 6
+        for k in range(n_locks):
+            ang = (k / float(n_locks)) * math.tau
+            fan_x = math.cos(ang) * 0.048
+            fan_z = math.sin(ang) * 0.036
+            pts, wids, wgts = [], [], []
+            for s in range(steps):
+                ts = s / float(steps - 1)
+                # Dramatic high ponytail fountain arch -> cascading waist-length swing!
+                arch_y = 1.655 + 0.055 * math.sin(min(1.0, ts * 2.2) * math.pi * 0.5) - 0.76 * (ts ** 1.18)
+                arch_z = -0.095 - 0.145 * math.sin(min(1.0, ts * 1.5) * math.pi * 0.5) - 0.045 * ts
+                spread = 0.25 + 0.95 * math.sin(ts * math.pi * 0.75)
+                px = fan_x * spread
+                py = arch_y
+                pz = arch_z + fan_z * spread * 0.65
+                pts.append((px, py, pz))
+                wids.append(0.036 * (0.75 + 0.35 * math.sin(ts * math.pi)) * (1.0 - 0.78 * (ts ** 1.7)))
+                if ts < 0.20:
+                    wgts.append((pt1, head_i, ts / 0.20, 1.0 - ts / 0.20))
+                elif ts < 0.48:
+                    wgts.append((pt2, pt1, (ts - 0.20) / 0.28, 1.0 - (ts - 0.20) / 0.28))
+                elif ts < 0.78:
+                    wgts.append((pt3, pt2, (ts - 0.48) / 0.30, 1.0 - (ts - 0.48) / 0.30))
+                else:
+                    wgts.append((pt4, pt3, (ts - 0.78) / 0.22, 1.0 - (ts - 0.78) / 0.22))
+            mb.add_ribbon(pts, wids, thick=0.011, uv_u=(0.0, 1.0), uv_v=(0.06, 0.96), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
+
+    elif char_id == "lisette":
+        _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="swept", cheek_len=0.22)
+        # Cute bouncy curved pastel-mint ahoge cowlick on crown matching 1.png!
+        ahoge = [(0.0, 1.692, 0.010), (0.018, 1.748, 0.016), (0.060, 1.756, 0.022), (0.088, 1.724, 0.018)]
         mb.add_tube(ahoge, [0.009, 0.008, 0.006, 0.002], 6, weights=[(head_i, head_i, 1.0, 0.0)] * 4, cap_end=True)
 
-        # HUGE voluminous curly mint twin drill-ponytails! (6 coiled spiral locks per side!)
-        n_locks = 5 if lod == 0 else 3
-        segs_t = 16 if lod == 0 else 9
+        # Lush voluminous coiled pastel-mint twin drill-ponytails!
+        n_locks = 4 if lod == 0 else 2
+        segs_t = 14 if lod == 0 else 8
         rad_segs = 8 if lod == 0 else 5
         for sgn, hb in ((1.0, hl_i), (-1.0, hr_i)):
             for li in range(n_locks):
                 phase = (li / float(n_locks)) * math.tau
-                spread_x = 0.045 * math.cos(phase)
-                spread_z = 0.042 * math.sin(phase)
-                pts = []
-                rads = []
-                wgts = []
+                spread_x = 0.044 * math.cos(phase)
+                spread_z = 0.040 * math.sin(phase)
+                pts, rads, wgts = [], [], []
                 for s in range(segs_t):
                     ts = s / float(segs_t - 1)
-                    # Voluminous outward arch then thick helical spiral drill cascade!
-                    arch_x = sgn * (0.095 + 0.095 * math.sin(min(1.0, ts * 1.45) * math.pi * 0.5) + 0.048 * ts)
+                    arch_x = sgn * (0.108 + 0.095 * math.sin(min(1.0, ts * 1.45) * math.pi * 0.5) + 0.045 * ts)
                     curl_r = 0.026 * (0.35 + 0.65 * math.sin(ts * math.pi))
-                    curl_ang = ts * math.tau * 2.6 + phase
+                    curl_ang = ts * math.tau * 2.4 + phase
                     px = arch_x + spread_x * (0.35 + 0.65 * ts) + curl_r * math.cos(curl_ang)
-                    py = 1.595 + 0.032 * math.sin(ts * math.pi * 0.55) - 0.56 * ts
-                    pz = -0.042 - 0.068 * ts + spread_z * (0.35 + 0.65 * ts) + curl_r * math.sin(curl_ang)
+                    py = 1.622 + 0.028 * math.sin(ts * math.pi * 0.55) - 0.54 * ts
+                    pz = -0.045 - 0.065 * ts + spread_z * (0.35 + 0.65 * ts) + curl_r * math.sin(curl_ang)
                     pts.append((px, py, pz))
-                    rads.append(0.036 * (0.65 + 0.55 * math.sin(ts * math.pi)) * (1.0 - 0.65 * ts * ts))
+                    rads.append(0.036 * (0.68 + 0.52 * math.sin(ts * math.pi)) * (1.0 - 0.68 * ts * ts))
                     if ts < 0.25:
                         wgts.append((hb, head_i, ts * 4.0, 1.0 - ts * 4.0))
                     elif ts < 0.65:
                         wgts.append((pt2, hb, (ts - 0.25) / 0.40, 1.0 - (ts - 0.25) / 0.40))
                     else:
                         wgts.append((pt3, pt2, (ts - 0.65) / 0.35, 1.0 - (ts - 0.65) / 0.35))
-                mb.add_tube(pts, rads, rad_segs, uv_u_span=(0.0, 1.5), uv_v_span=(0.0, 1.0), weights=wgts, cap_end=True)
+                mb.add_tube(pts, rads, rad_segs, uv_u_span=(0.0, 1.0), uv_v_span=(0.0, 1.0), weights=wgts, cap_end=True)
 
     elif char_id in ("isolde", "akane", "nyx"):
         bstyle = "parted" if char_id == "isolde" else "straight"
-        _build_skullcap_and_bangs(mb, bi, lod, bang_style=bstyle)
-        # Long flowing waist-length cascading hair curtain (layered multi-ribbon fan across back & shoulders!)
-        n_strands = 13 if lod == 0 else 7
-        steps = 12 if lod == 0 else 7
-        length = 0.72 if char_id == "isolde" else (0.64 if char_id == "akane" else 0.66)
-        flare_x = 0.24 if char_id == "isolde" else (0.21 if char_id == "akane" else 0.20)
+        _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style=bstyle, cheek_len=0.25)
+        n_strands = 11 if lod == 0 else 6
+        steps = 11 if lod == 0 else 6
+        length = 0.72 if char_id == "isolde" else (0.66 if char_id == "akane" else 0.64)
+        flare_x = 0.22 if char_id == "isolde" else (0.19 if char_id == "akane" else 0.19)
         for k in range(n_strands):
-            frac = (k / float(max(1, n_strands - 1))) * 2.0 - 1.0  # -1..+1
-            ang = math.pi + frac * 1.15  # back arc around cranium
-            pts = []
-            wids = []
-            wgts = []
+            frac = (k / float(max(1, n_strands - 1))) * 2.0 - 1.0
+            ang = math.pi + frac * 1.15
+            pts, wids, wgts = [], [], []
             for s in range(steps):
                 ts = s / float(steps - 1)
-                swirl = 0.025 * math.sin(ts * math.pi * 1.5 + frac * 1.4) if char_id == "isolde" else 0.0
-                # Natural cascading S-curve drape tapering gracefully toward pointed tips!
-                drape = 0.095 + flare_x * 0.70 * math.sin(min(1.0, ts * 1.15) * math.pi * 0.65)
+                swirl = 0.022 * math.sin(ts * math.pi * 1.5 + frac * 1.4) if char_id == "isolde" else 0.0
+                drape = 0.096 + flare_x * 0.66 * (ts ** 1.15) * math.sin(min(1.0, ts * 1.10) * math.pi * 0.65)
                 px = math.sin(ang) * drape + swirl
-                py = 1.555 - length * (ts * (1.0 - 0.08 * abs(frac)))
-                pz = -0.018 + math.cos(ang) * 0.104 - 0.075 * math.sin(ts * math.pi * 0.75) - 0.045 * ts
+                py = 1.608 - length * (ts * (1.0 - 0.07 * abs(frac)))
+                pz = -0.018 + math.cos(ang) * 0.114 - 0.072 * math.sin(ts * math.pi * 0.75) - 0.040 * ts
                 pts.append((px, py, pz))
-                wids.append(0.042 * (0.90 + 0.25 * math.sin(ts * math.pi)) * (1.0 - 0.84 * (ts ** 1.7)))
+                wids.append(0.044 * (0.90 + 0.22 * math.sin(ts * math.pi)) * (1.0 - 0.82 * (ts ** 1.7)))
                 if ts < 0.22:
                     wgts.append((pt1, head_i, ts / 0.22, 1.0 - ts / 0.22))
                 elif ts < 0.55:
@@ -383,49 +353,43 @@ def build_hair(char_id, bi, lod):
                     wgts.append((pt3, pt2, (ts - 0.55) / 0.27, 1.0 - (ts - 0.55) / 0.27))
                 else:
                     wgts.append((pt4, pt3, (ts - 0.82) / 0.18, 1.0 - (ts - 0.82) / 0.18))
-            mb.add_ribbon(pts, wids, thick=0.012, uv_u=(0.0, 1.0), uv_v=(0.05, 0.98), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
+            mb.add_ribbon(pts, wids, thick=0.011, uv_u=(0.0, 1.0), uv_v=(0.05, 0.96), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
 
     elif char_id == "seraphine":
-        _build_skullcap_and_bangs(mb, bi, lod, bang_style="swept")
-        # Layered shoulder-length golden-blonde windswept paladin bob!
-        n_strands = 12 if lod == 0 else 7
+        _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="swept", cheek_len=0.22)
+        n_strands = 11 if lod == 0 else 6
         steps = 8 if lod == 0 else 5
         for k in range(n_strands):
             frac = (k / float(max(1, n_strands - 1))) * 2.0 - 1.0
             ang = math.pi + frac * 1.35
-            pts = []
-            wids = []
-            wgts = []
+            pts, wids, wgts = [], [], []
             for s in range(steps):
                 ts = s / float(steps - 1)
-                flare = 0.045 * math.sin(ts * math.pi * 0.8)
-                px = math.sin(ang) * (0.094 + flare)
-                py = 1.552 - 0.245 * ts
-                pz = -0.014 + math.cos(ang) * (0.102 + flare * 0.7)
+                flare = 0.042 * (ts ** 1.25) * math.sin(ts * math.pi * 0.82)
+                px = math.sin(ang) * (0.098 + flare)
+                py = 1.586 - 0.245 * ts
+                pz = -0.014 + math.cos(ang) * (0.114 + flare * 0.70)
                 pts.append((px, py, pz))
-                wids.append(0.034 * (1.0 - 0.85 * (ts ** 1.6)))
+                wids.append(0.036 * (1.0 - 0.84 * (ts ** 1.6)))
                 wgts.append((pt1, head_i, min(1.0, ts * 1.2), max(0.0, 1.0 - ts * 1.2)))
-            mb.add_ribbon(pts, wids, thick=0.011, uv_u=(0.0, 1.0), uv_v=(0.05, 0.95), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
+            mb.add_ribbon(pts, wids, thick=0.011, uv_u=(0.0, 1.0), uv_v=(0.05, 0.94), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
 
     elif char_id == "vesper":
-        _build_skullcap_and_bangs(mb, bi, lod, bang_style="parted")
-        # Chic short jet-black aristocratic vampire bob curving inward at jawline!
-        n_strands = 12 if lod == 0 else 7
+        _build_anime_skullcap_and_bangs(mb, bi, lod, bang_style="parted", cheek_len=0.19)
+        n_strands = 11 if lod == 0 else 6
         steps = 7 if lod == 0 else 5
         for k in range(n_strands):
             frac = (k / float(max(1, n_strands - 1))) * 2.0 - 1.0
-            ang = math.pi + frac * 1.48
-            pts = []
-            wids = []
-            wgts = []
+            ang = math.pi + frac * 1.46
+            pts, wids, wgts = [], [], []
             for s in range(steps):
                 ts = s / float(steps - 1)
-                bulge = 0.022 * math.sin(ts * math.pi) - 0.018 * (ts ** 2)
-                px = math.sin(ang) * (0.092 + bulge)
-                py = 1.552 - 0.185 * ts
-                pz = -0.012 + math.cos(ang) * (0.098 + bulge)
+                bulge = 0.024 * math.sin(ts * math.pi) - 0.018 * (ts ** 2)
+                px = math.sin(ang) * (0.104 + bulge)
+                py = 1.584 - 0.188 * ts
+                pz = -0.012 + math.cos(ang) * (0.110 + bulge)
                 pts.append((px, py, pz))
-                wids.append(0.032 * (1.0 - 0.82 * (ts ** 1.5)))
+                wids.append(0.034 * (1.0 - 0.82 * (ts ** 1.5)))
                 wgts.append((head_i, head_i, 1.0, 0.0))
             mb.add_ribbon(pts, wids, thick=0.010, uv_u=(0.0, 1.0), uv_v=(0.05, 0.92), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
 
@@ -433,481 +397,388 @@ def build_hair(char_id, bi, lod):
 
 
 def build_skirt_and_lace(char_id, bi, lod):
-    """Build bespoke 3D pleated skirts, floor-length split gowns, paladin surcoats, bustle overskirts & lace hems."""
+    """Build bespoke sculpted 3D pleated skirts, split royal gowns, paladin surcoats, bustle overskirts & lace hems."""
     skirt_mb = MeshBuilder()
     lace_mb = MeshBuilder()
-    n_u = 48 if lod == 0 else 24
-    n_v = 10 if lod == 0 else 6
+    n_u = 44 if lod == 0 else 22
+    n_v = 9 if lod == 0 else 5
 
     def add_pleated_cone(mb, y_top, y_bot, r_top_x, r_top_z, r_bot_x, r_bot_z,
-                         pleats=16, pleat_amp=0.014, u_reps=2.0, open_front_rad=0.0,
-                         v_span=(0.02, 0.98), bust_swell=0.0):
+                         pleat_freq=14, pleat_amp=0.018, ang_start=-math.pi, ang_end=math.pi,
+                         uv_u_rep=2.0, bell_pow=0.88):
         rings = []
         for iv in range(n_v + 1):
             tv = iv / float(n_v)
             y = y_top + (y_bot - y_top) * tv
-            # Smooth bell curve flare
-            flare = tv ** 0.88 + bust_swell * math.sin(tv * math.pi)
-            rx = r_top_x + (r_bot_x - r_top_x) * flare
-            rz = r_top_z + (r_bot_z - r_top_z) * flare
+            t_bell = tv ** bell_pow
+            rx = r_top_x + (r_bot_x - r_top_x) * t_bell
+            rz = r_top_z + (r_bot_z - r_top_z) * t_bell
             row = []
             for iu in range(n_u + 1):
                 tu = iu / float(n_u)
-                # Map angle over [open_front_rad, 2pi - open_front_rad] if split-front!
-                ang = open_front_rad + tu * (math.tau - 2.0 * open_front_rad)
-                p_wave = math.sin(ang * pleats) * pleat_amp * (0.18 + 0.82 * tv)
-                px = (rx + p_wave) * math.sin(ang)
-                pz = (rz + p_wave) * math.cos(ang)
-                j0, j1, w0, w1 = _skirt_bone_weight(ang if ang <= math.pi else ang - math.tau, tv, bi)
-                uu = tu * u_reps
-                vv = v_span[0] + (v_span[1] - v_span[0]) * tv
-                row.append(((px, y, pz), (uu, vv), j0, j1, w0, w1))
+                ang = ang_start + (ang_end - ang_start) * tu
+                pleat = math.cos(ang * pleat_freq) * pleat_amp * (0.2 + 0.8 * tv)
+                px = math.sin(ang) * (rx + pleat)
+                pz = -0.008 + math.cos(ang) * (rz + pleat)
+                j0, j1, w0, w1 = _skirt_bone_weight(ang, tv, bi)
+                row.append(((px, y, pz), (tu * uv_u_rep, 0.02 + 0.96 * tv), j0, j1, w0, w1))
             rings.append(row)
         mb.add_grid(rings, wrap_u=False, flip=False)
 
-    if char_id == "lisette":
-        # Flared double-tiered black Victorian maid skirt + twin concentric sculpted white lace tiers!
-        add_pleated_cone(skirt_mb, 0.915, 0.565, 0.120, 0.105, 0.345, 0.310, pleats=18, pleat_amp=0.016, u_reps=2.0)
-        # Upper white frill tier around y=0.66..0.72 and lower crisp white lace hem around y=0.51..0.58!
-        add_pleated_cone(lace_mb, 0.720, 0.655, 0.258, 0.232, 0.312, 0.282, pleats=20, pleat_amp=0.014, u_reps=6.0)
-        add_pleated_cone(lace_mb, 0.580, 0.510, 0.335, 0.302, 0.365, 0.330, pleats=22, pleat_amp=0.016, u_reps=6.0)
-
-    elif char_id == "isolde":
-        # Floor-length royal-blue velvet split-front sovereign gown + central sculpted royal tabard panel!
-        add_pleated_cone(skirt_mb, 0.915, 0.085, 0.128, 0.112, 0.350, 0.320,
-                         pleats=12, pleat_amp=0.014, u_reps=2.0, open_front_rad=0.42)
-        # Regal center front blue velvet tabard panel draping from waist (y=0.91) to ankle (y=0.08)!
-        tab_cols = 10 if lod == 0 else 6
-        tab_rows = 10 if lod == 0 else 6
+    def add_lace_band(y_top, y_bot, r_top_x, r_top_z, r_bot_x, r_bot_z,
+                      ang_start=-math.pi, ang_end=math.pi, uv_rep=6.0):
         rings = []
-        for iv in range(tab_rows + 1):
-            tv = iv / float(tab_rows)
-            y = 0.912 - 0.835 * tv
-            hw = 0.082 + 0.070 * (tv ** 0.9)
-            z_front = 0.116 + 0.088 * tv + 0.015 * math.sin(tv * math.pi)
+        lu = 36 if lod == 0 else 18
+        for iv in range(3):
+            tv = iv / 2.0
+            y = y_top + (y_bot - y_top) * tv
+            rx = r_top_x + (r_bot_x - r_top_x) * tv
+            rz = r_top_z + (r_bot_z - r_top_z) * tv
             row = []
-            for ic in range(tab_cols + 1):
-                tc = ic / float(tab_cols)
-                ang = (tc - 0.5) * 0.72
-                px = math.sin(ang) * hw * 2.5
-                pz = z_front * math.cos(ang * 0.65)
-                j0, j1, w0, w1 = _skirt_bone_weight(0.0, tv, bi)
-                row.append(((px, y, pz), (tc, 0.02 + 0.96 * tv), j0, j1, w0, w1))
+            for iu in range(lu + 1):
+                tu = iu / float(lu)
+                ang = ang_start + (ang_end - ang_start) * tu
+                px = math.sin(ang) * rx
+                pz = -0.008 + math.cos(ang) * rz
+                j0, j1, w0, w1 = _skirt_bone_weight(ang, 1.0, bi)
+                row.append(((px, y, pz), (tu * uv_rep, 0.03 + 0.94 * tv), j0, j1, w0, w1))
             rings.append(row)
-        skirt_mb.add_grid(rings, wrap_u=False, flip=False)
-        # Subtle frosted silver lace accent along hem
-        add_pleated_cone(lace_mb, 0.120, 0.068, 0.342, 0.312, 0.358, 0.328,
-                         pleats=12, pleat_amp=0.010, u_reps=4.0, open_front_rad=0.42)
+        lace_mb.add_grid(rings, wrap_u=False, flip=False)
 
+    if char_id == "mireille":
+        add_pleated_cone(skirt_mb, 0.955, 0.675, 0.132, 0.106, 0.305, 0.275, pleat_freq=16, pleat_amp=0.022, bell_pow=0.84)
+        add_lace_band(0.688, 0.625, 0.295, 0.268, 0.322, 0.294, uv_rep=7.0)
+    elif char_id == "lisette":
+        add_pleated_cone(skirt_mb, 0.955, 0.560, 0.135, 0.110, 0.375, 0.345, pleat_freq=18, pleat_amp=0.022, bell_pow=0.80)
+        add_lace_band(0.575, 0.505, 0.365, 0.335, 0.398, 0.365, uv_rep=8.0)
+        add_lace_band(0.675, 0.620, 0.315, 0.290, 0.345, 0.315, uv_rep=7.0)
+    elif char_id == "isolde":
+        add_pleated_cone(skirt_mb, 0.950, 0.125, 0.140, 0.112, 0.375, 0.340,
+                         pleat_freq=12, pleat_amp=0.016, ang_start=0.22, ang_end=math.tau - 0.22, bell_pow=0.92)
+        add_pleated_cone(skirt_mb, 0.950, 0.112, 0.148, 0.128, 0.348, 0.342,
+                         pleat_freq=3, pleat_amp=0.006, ang_start=-0.36, ang_end=0.36, uv_u_rep=0.35, bell_pow=0.92)
+        add_lace_band(0.148, 0.088, 0.365, 0.335, 0.382, 0.350, ang_start=0.22, ang_end=math.tau - 0.22, uv_rep=6.0)
     elif char_id == "akane":
-        # Mid-calf pleated crimson & gold Eastern-gothic battle robe/hakama-skirt (y=0.915 -> 0.23)!
-        add_pleated_cone(skirt_mb, 0.915, 0.230, 0.126, 0.112, 0.355, 0.315,
-                         pleats=16, pleat_amp=0.018, u_reps=2.0)
-        add_pleated_cone(lace_mb, 0.245, 0.210, 0.348, 0.308, 0.360, 0.320,
-                         pleats=16, pleat_amp=0.012, u_reps=4.0)
-
+        add_pleated_cone(skirt_mb, 0.945, 0.215, 0.142, 0.115, 0.385, 0.355, pleat_freq=12, pleat_amp=0.020, bell_pow=0.90)
+        add_lace_band(0.232, 0.182, 0.378, 0.348, 0.395, 0.365, uv_rep=7.0)
     elif char_id == "seraphine":
-        # Long dramatic split-front pearl-white & gold paladin battle-coat/surcoat (y=0.915 -> 0.22)!
-        add_pleated_cone(skirt_mb, 0.915, 0.220, 0.128, 0.114, 0.375, 0.330,
-                         pleats=10, pleat_amp=0.014, u_reps=2.0, open_front_rad=0.52)
-        add_pleated_cone(lace_mb, 0.250, 0.200, 0.365, 0.322, 0.382, 0.338,
-                         pleats=10, pleat_amp=0.010, u_reps=4.0, open_front_rad=0.52)
-
+        add_pleated_cone(skirt_mb, 0.955, 0.255, 0.138, 0.114, 0.355, 0.320,
+                         pleat_freq=8, pleat_amp=0.014, ang_start=0.52, ang_end=math.tau - 0.52, bell_pow=0.90)
+        add_lace_band(0.275, 0.222, 0.348, 0.315, 0.362, 0.328, ang_start=0.52, ang_end=math.tau - 0.52, uv_rep=6.0)
     elif char_id == "nyx":
-        # Flared 16-pleat black gothic knee-skirt (y=0.915 -> 0.545) + crisp white scalloped lace hem!
-        add_pleated_cone(skirt_mb, 0.915, 0.550, 0.118, 0.104, 0.305, 0.275,
-                         pleats=16, pleat_amp=0.015, u_reps=2.0)
-        add_pleated_cone(lace_mb, 0.562, 0.515, 0.298, 0.268, 0.315, 0.284,
-                         pleats=16, pleat_amp=0.012, u_reps=6.0)
-
+        add_pleated_cone(skirt_mb, 0.955, 0.560, 0.132, 0.108, 0.335, 0.305, pleat_freq=18, pleat_amp=0.021, bell_pow=0.84)
+        add_lace_band(0.578, 0.520, 0.328, 0.298, 0.350, 0.318, uv_rep=7.0)
     elif char_id == "vesper":
-        # Layer 1: Pleated crimson velvet inner mini-skirt visible through front bustle opening!
-        add_pleated_cone(skirt_mb, 0.912, 0.610, 0.122, 0.106, 0.235, 0.210,
-                         pleats=16, pleat_amp=0.012, u_reps=1.0, v_span=(0.02, 0.85))
-        # Layer 2: Dramatic floor-sweeping open-front black-and-crimson vampire bustle overskirt!
-        add_pleated_cone(skirt_mb, 0.915, 0.145, 0.138, 0.122, 0.420, 0.375,
-                         pleats=14, pleat_amp=0.020, u_reps=2.0, open_front_rad=0.58, bust_swell=0.14)
-        # Delicate burgundy-rose lace trim along inner & outer hem!
-        add_pleated_cone(lace_mb, 0.620, 0.578, 0.232, 0.208, 0.244, 0.218,
-                         pleats=16, pleat_amp=0.010, u_reps=4.0)
-        add_pleated_cone(lace_mb, 0.175, 0.125, 0.410, 0.365, 0.428, 0.382,
-                         pleats=14, pleat_amp=0.014, u_reps=5.0, open_front_rad=0.58)
+        add_pleated_cone(skirt_mb, 0.955, 0.565, 0.132, 0.106, 0.285, 0.258, pleat_freq=14, pleat_amp=0.016, bell_pow=0.85)
+        add_pleated_cone(skirt_mb, 0.960, 0.175, 0.146, 0.122, 0.435, 0.405,
+                         pleat_freq=10, pleat_amp=0.022, ang_start=0.56, ang_end=math.tau - 0.56, bell_pow=0.90)
+        add_lace_band(0.578, 0.522, 0.280, 0.252, 0.298, 0.268, uv_rep=6.0)
+        add_lace_band(0.200, 0.135, 0.422, 0.392, 0.448, 0.418, ang_start=0.56, ang_end=math.tau - 0.56, uv_rep=6.0)
 
     return skirt_mb, lace_mb
 
 
 def build_accessories(char_id, bi, lod):
-    """Build iconic bespoke 3D silhouette accessories: wings, halo, horns, crown, apron, collar, armor."""
+    """Build signature sculpted 3D accessories per character (zero rubber-tire belts, silky feathered wings!)."""
     mb = MeshBuilder()
     head_i = bi["Head"]
     neck_i = bi["Neck"]
-    sp2_i = bi["Spine2"]
-    sp1_i = bi["Spine1"]
-    hips_i = bi["Hips"]
-    lua_i, rua_i = bi["L_UpperArm"], bi["R_UpperArm"]
+    sp_i, sp1_i, sp2_i, hips_i = bi["Spine"], bi["Spine1"], bi["Spine2"], bi["Hips"]
+    rl_i, rr_i = bi["Ribbon_L"], bi["Ribbon_R"]
 
-    def add_pauldron(sgn, arm_b, y_base=1.335, rx=0.115, ry=0.072, rz=0.078, uv_v=(0.55, 0.95)):
-        """Sculpted curved 3D layered knight pauldron capping upper deltoid arm cleanly."""
-        nu = 14 if lod == 0 else 8
-        nv = 7 if lod == 0 else 4
-        rings = []
-        for iv in range(nv + 1):
-            tv = iv / float(nv)  # 0=inner neck edge -> 1=outer flared arm cuff
-            px_c = sgn * (0.105 + rx * tv)
-            # Arch high over deltoid then flare down over upper arm
-            arch_r = ry * (0.72 + 0.36 * math.sin(tv * math.pi * 0.85))
-            row = []
-            for iu in range(nu + 1):
-                tu = iu / float(nu)
-                # Wrap cleanly from front (-1.45 rad) over top (0) to back (+1.45 rad)
-                ang = (tu - 0.5) * 2.75
-                py = y_base + arch_r * math.cos(ang)
-                pz = -0.012 + rz * math.sin(ang) * (0.85 + 0.25 * tv)
-                vv = uv_v[0] + (uv_v[1] - uv_v[0]) * tv
-                row.append(((px_c, py, pz), (tu, vv), arm_b, sp2_i, 0.72, 0.28))
-            rings.append(row)
-        mb.add_grid(rings, wrap_u=False, flip=(sgn > 0))
+    if char_id == "mireille":
+        # 1. Gothic ruby choker around slender neck
+        mb.add_torus((0.0, 1.404, -0.005), 0.043, 0.0065, 16 if lod == 0 else 10, 6, neck_i, uv_v_span=(0.43, 0.53))
+        # 2. Twin trailing crimson back-corset ribbons weighted to Ribbon_L & Ribbon_R!
+        for sgn, rb in ((1.0, rl_i), (-1.0, rr_i)):
+            pts, wids, wgts = [], [], []
+            for s in range(6):
+                ts = s / 5.0
+                px = sgn * (0.022 + 0.048 * ts)
+                py = 0.985 - 0.34 * ts
+                pz = -0.105 - 0.065 * ts - 0.020 * math.sin(ts * math.pi)
+                pts.append((px, py, pz))
+                wids.append(0.024 * (1.0 - 0.25 * ts))
+                wgts.append((rb, sp_i, min(1.0, ts * 1.4), max(0.0, 1.0 - ts * 1.4)))
+            mb.add_ribbon(pts, wids, thick=0.004, uv_u=(0.1, 0.9), uv_v=(0.60, 0.94), weights=wgts, normal_hint=(0.0, 0.0, -1.0))
+        # 3. Sculpted beveled Gothic steel diamond knee-guards (L_LowerLeg / R_LowerLeg)!
+        for sgn, llb in ((1.0, bi["L_LowerLeg"]), (-1.0, bi["R_LowerLeg"])):
+            cx = sgn * 0.084
+            # Diamond shield plate sitting cleanly over front knee
+            r_top = [((cx - 0.014, 0.548, 0.055), (0.3, 0.08), llb, llb, 1.0, 0.0),
+                     ((cx,         0.556, 0.062), (0.5, 0.05), llb, llb, 1.0, 0.0),
+                     ((cx + 0.014, 0.548, 0.055), (0.7, 0.08), llb, llb, 1.0, 0.0)]
+            r_mid = [((cx - 0.044, 0.478, 0.056), (0.1, 0.22), llb, llb, 1.0, 0.0),
+                     ((cx,         0.480, 0.078), (0.5, 0.22), llb, llb, 1.0, 0.0),
+                     ((cx + 0.044, 0.478, 0.056), (0.9, 0.22), llb, llb, 1.0, 0.0)]
+            r_bot = [((cx - 0.016, 0.398, 0.048), (0.3, 0.36), llb, llb, 1.0, 0.0),
+                     ((cx,         0.382, 0.058), (0.5, 0.38), llb, llb, 1.0, 0.0),
+                     ((cx + 0.016, 0.398, 0.048), (0.7, 0.36), llb, llb, 1.0, 0.0)]
+            mb.add_grid([r_top, r_mid, r_bot], wrap_u=False, flip=True)
+        # 4. Crimson ponytail satin bow at crown base
+        for sgn in (-1.0, 1.0):
+            pts = [(0.0, 1.655, -0.095), (sgn * 0.042, 1.675, -0.112), (sgn * 0.062, 1.648, -0.118)]
+            mb.add_ribbon(pts, [0.014, 0.024, 0.010], thick=0.006, uv_u=(0.1, 0.9), uv_v=(0.62, 0.90),
+                          weights=[(head_i, head_i, 1.0, 0.0)] * 3, normal_hint=(0.0, 0.3, -0.95))
 
-    if char_id == "lisette":
-        # 1. Twin sculpted golden hair clips at twintail bases (UV V in [0.02, 0.13])
-        for sgn in (1.0, -1.0):
-            pts = [(sgn * 0.088, 1.595, -0.032), (sgn * 0.112, 1.590, -0.038), (sgn * 0.125, 1.572, -0.042)]
-            mb.add_tube(pts, [0.018, 0.022, 0.015], 8, uv_v_span=(0.02, 0.13), weights=[(head_i, head_i, 1.0, 0.0)] * 3, cap_end=True)
-        # 2. 3D Sculpted Rounded White Pleated Maid Apron draping proudly over front of skirt! (UV V in [0.35, 0.96])
-        nu = 18 if lod == 0 else 10
-        nv = 9 if lod == 0 else 5
+    elif char_id == "lisette":
+        # 1. Sculpted white Victorian maid front apron curving cleanly over pleated skirt!
+        au = 14 if lod == 0 else 8
+        av = 8 if lod == 0 else 5
         rings = []
-        for iv in range(nv + 1):
-            tv = iv / float(nv)
-            y = 0.918 - 0.305 * tv
-            # Rounded apron hem shape narrowing gracefully near bottom
-            width_ang = 0.88 * math.sqrt(max(0.18, 1.0 - 0.52 * (tv ** 2.2)))
-            rad_x = 0.132 + 0.215 * (tv ** 0.88)
-            rad_z = 0.118 + 0.205 * (tv ** 0.88)
+        for iv in range(av + 1):
+            tv = iv / float(av)
+            y = 0.952 - 0.355 * tv
+            t_b = tv ** 0.85
+            rx = 0.154 + 0.242 * t_b
+            rz = 0.138 + 0.248 * t_b
             row = []
-            for iu in range(nu + 1):
-                tu = iu / float(nu)
-                ang = (tu - 0.5) * 2.0 * width_ang
-                pleat = math.sin(tu * math.tau * 8.0) * 0.008 * tv
-                px = (rad_x + pleat) * math.sin(ang)
-                pz = (rad_z + pleat) * math.cos(ang) + 0.014
+            for iu in range(au + 1):
+                tu = iu / float(au)
+                ang = (tu - 0.5) * 1.18
+                arch = math.cos((tu - 0.5) * math.pi)
+                y_l = y + (1.0 - arch) * 0.048 * tv
+                px = math.sin(ang) * rx
+                pz = -0.004 + math.cos(ang) * rz
                 j0, j1, w0, w1 = _skirt_bone_weight(ang, tv, bi)
-                row.append(((px, y, pz), (tu, 0.34 + 0.62 * tv), j0, j1, w0, w1))
+                row.append(((px, y_l, pz), (tu, 0.04 + 0.46 * tv), j0, j1, w0, w1))
             rings.append(row)
         mb.add_grid(rings, wrap_u=False, flip=False)
-        # 3. 3D Black Neck Bow Tie (UV V in [0.16, 0.27])
-        for sgn in (1.0, -1.0):
-            pts = [(0.0, 1.318, 0.088), (sgn * 0.030, 1.324, 0.098), (sgn * 0.044, 1.312, 0.096)]
-            mb.add_tube(pts, [0.009, 0.018, 0.010], 6, uv_v_span=(0.16, 0.27), weights=[(sp2_i, sp2_i, 1.0, 0.0)] * 3, cap_end=True)
-        # 4. Crisp 3D White Ruffled Waist Sash Bow on Back (Ribbon_L / Ribbon_R)
-        for sgn, rb in ((1.0, bi["Ribbon_L"]), (-1.0, bi["Ribbon_R"])):
-            pts = [(0.0, 0.930, -0.118), (sgn * 0.065, 0.915, -0.175), (sgn * 0.088, 0.805, -0.215), (sgn * 0.095, 0.695, -0.228)]
-            mb.add_ribbon(pts, [0.024, 0.042, 0.038, 0.022], thick=0.008, uv_v=(0.35, 0.82),
-                          weights=[(hips_i, rb, 0.5, 0.5), (rb, hips_i, 0.8, 0.2), (rb, rb, 1.0, 0.0), (rb, rb, 1.0, 0.0)],
-                          normal_hint=(0.0, 0.0, -1.0))
+        # 2. Cute black Victorian chest bow
+        for sgn in (-1.0, 1.0):
+            pts = [(0.0, 1.318, 0.098), (sgn * 0.032, 1.326, 0.106), (sgn * 0.048, 1.312, 0.104)]
+            mb.add_ribbon(pts, [0.012, 0.020, 0.008], thick=0.006, uv_u=(0.1, 0.9), uv_v=(0.60, 0.76),
+                          weights=[(sp2_i, sp2_i, 1.0, 0.0)] * 3, normal_hint=(0.0, 0.0, 1.0))
+        # 3. Gold twin-tail hair clasps
+        for sgn in (-1.0, 1.0):
+            mb.add_torus((sgn * 0.102, 1.615, -0.036), 0.024, 0.006, 10, 5, head_i, uv_v_span=(0.82, 0.96))
 
     elif char_id == "isolde":
-        # 1. Iconic Sculpted 3D Multi-Spire Gothic Silver Ice-Crown perched cleanly on Head!
-        crown_segs = 28 if lod == 0 else 16
+        # 1. Multi-spire sculpted gothic silver ice crown matching 2.png!
+        c_u = 24 if lod == 0 else 14
         rings = []
-        for iv in range(4):
-            tv = iv / 3.0
+        for iv in range(3):
+            tv = iv / 2.0
             row = []
-            for iu in range(crown_segs + 1):
-                tu = iu / float(crown_segs)
+            for iu in range(c_u + 1):
+                tu = iu / float(c_u)
                 ang = (tu - 0.5) * math.tau
-                # Tall gothic spires peaking at front center (ang=0) and flanking peaks!
-                front_bias = 0.55 + 0.45 * math.cos(ang)
-                spire = (max(0.0, math.cos(ang * 4.5)) ** 2.2) * 0.085 * front_bias
-                spire += (math.exp(-((ang / 0.28) ** 2))) * 0.055  # Tallest regal center spire!
-                r_c = 0.084 + 0.012 * tv
-                py = 1.622 + tv * (0.032 + spire)
-                px = r_c * math.sin(ang)
-                pz = -0.005 + r_c * math.cos(ang) * 1.08
-                row.append(((px, py, pz), (tu, 0.02 + 0.22 * tv), head_i, head_i, 1.0, 0.0))
+                spire = 0.0
+                if tv > 0.5:
+                    front_peak = max(0.0, math.cos(ang)) ** 5 * 0.098
+                    side_peaks = max(0.0, math.cos(ang * 5.0)) ** 3 * 0.048
+                    spire = max(front_peak, side_peaks)
+                rad = 0.095 + 0.012 * tv
+                px = math.sin(ang) * rad
+                py = 1.652 + 0.026 * tv + spire
+                pz = -0.004 + math.cos(ang) * rad
+                row.append(((px, py, pz), (tu, 0.62 + 0.14 * tv), head_i, head_i, 1.0, 0.0))
             rings.append(row)
-        mb.add_grid(rings, wrap_u=False, flip=False)
-
-        # 2. Layered Arched Silver-Steel Shoulder Pauldrons!
-        add_pauldron(1.0, lua_i, y_base=1.352, rx=0.105, ry=0.072, rz=0.095, uv_v=(0.25, 0.85))
-        add_pauldron(-1.0, rua_i, y_base=1.352, rx=0.105, ry=0.072, rz=0.095, uv_v=(0.25, 0.85))
-
-        # 3. Sculpted Segmented Overlapping Silver-Steel Hip Tassets (4 overlapping lames per hip!)
-        for sgn, sk_b in ((1.0, bi["Skirt_FL"]), (-1.0, bi["Skirt_FR"])):
-            for lame in range(4):
-                tl0 = lame * 0.22
-                tl1 = tl0 + 0.28
-                y0 = 0.905 - lame * 0.085
-                y1 = y0 - 0.105
-                r0 = 0.145 + lame * 0.038
-                r1 = r0 + 0.045
-                rings = []
-                for iv in range(3):
-                    tv = iv / 2.0
-                    y = y0 + (y1 - y0) * tv
-                    r = r0 + (r1 - r0) * tv
-                    row = []
-                    for iu in range(7):
-                        tu = iu / 6.0
-                        ang = sgn * (0.58 + tu * 1.75)
-                        px = r * math.sin(ang)
-                        pz = r * 0.88 * math.cos(ang)
-                        w_s = min(1.0, (lame + tv) * 0.28)
-                        row.append(((px, y, pz), (tu, 0.35 + 0.55 * tv), sk_b, hips_i, w_s, 1.0 - w_s))
-                    rings.append(row)
-                mb.add_grid(rings, wrap_u=False, flip=(sgn < 0))
+        mb.add_grid(rings, wrap_u=False, flip=True)
+        # Glowing sapphire crown diamond
+        pts_c = [(0.0, 1.662, 0.104), (0.0, 1.710, 0.112), (0.0, 1.748, 0.106)]
+        mb.add_ribbon(pts_c, [0.006, 0.022, 0.004], thick=0.007, uv_u=(0.2, 0.8), uv_v=(0.80, 0.96),
+                      weights=[(head_i, head_i, 1.0, 0.0)] * 3, normal_hint=(0.0, 0.0, 1.0))
+        # 2. Segmented articulated curved steel hip tassets (left & right!)
+        for sgn in (-1.0, 1.0):
+            tu_n = 8 if lod == 0 else 5
+            tv_n = 6 if lod == 0 else 4
+            rings = []
+            for iv in range(tv_n + 1):
+                tv = iv / float(tv_n)
+                y = 0.942 - 0.345 * tv
+                rx = 0.152 + 0.132 * tv
+                rz = 0.128 + 0.115 * tv
+                row = []
+                for iu in range(tu_n + 1):
+                    tu = iu / float(tu_n)
+                    ang = sgn * (0.44 + tu * 1.48)
+                    px = math.sin(ang) * rx
+                    pz = -0.008 + math.cos(ang) * rz
+                    j0, j1, w0, w1 = _skirt_bone_weight(ang, tv, bi)
+                    row.append(((px, y, pz), (tu, 0.04 + 0.50 * tv), j0, j1, w0, w1))
+                rings.append(row)
+            mb.add_grid(rings, wrap_u=False, flip=(sgn < 0))
 
     elif char_id == "akane":
-        # 1. Twin Curved Glossy Crimson-Lacquered 3D Oni Horns sweeping upward & inward! (UV V in [0.02, 0.48])
-        h_steps = 11 if lod == 0 else 6
+        # 1. Sweeping curved crimson oni horns rising cleanly above bangs matching 3.png!
         h_segs = 10 if lod == 0 else 6
-        for sgn in (1.0, -1.0):
-            pts = []
-            rads = []
-            for s in range(h_steps):
-                ts = s / float(h_steps - 1)
-                # Iconic lyre/crescent inward curve matching 3.png!
-                px = sgn * (0.056 + 0.068 * math.sin(ts * math.pi * 0.82) - 0.032 * (ts ** 2.2))
-                py = 1.615 + 0.185 * ts + 0.022 * math.sin(ts * math.pi)
-                pz = 0.036 - 0.018 * ts
+        for sgn in (-1.0, 1.0):
+            pts, rads = [], []
+            for s in range(h_segs):
+                ts = s / float(h_segs - 1)
+                px = sgn * (0.048 + 0.088 * math.sin(ts * math.pi * 0.72) - 0.018 * (ts ** 2.2))
+                py = 1.655 + 0.215 * (ts ** 0.90)
+                pz = 0.036 + 0.020 * math.sin(ts * math.pi) - 0.012 * ts
                 pts.append((px, py, pz))
-                rads.append(0.026 * ((1.0 - ts) ** 0.72) + 0.002)
-            mb.add_tube(pts, rads, h_segs, uv_v_span=(0.02, 0.48), weights=[(head_i, head_i, 1.0, 0.0)] * h_steps, cap_end=True)
-
-        # 2. Sculpted 3D Gold-Trimmed Obi Belt Sash & Front Medallion (UV V in [0.55, 0.96])
-        obi_segs = 24 if lod == 0 else 14
+                rads.append(0.025 * (1.0 - 0.86 * (ts ** 1.25)))
+            mb.add_tube(pts, rads, 8 if lod == 0 else 5, uv_u_span=(0.0, 1.0), uv_v_span=(0.04, 0.50),
+                        weights=[(head_i, head_i, 1.0, 0.0)] * h_segs, cap_end=True)
+        # 2. Structured sleek wrapped traditional kimono Obi sash & front gold knot/tassel (NO tire tube!)
+        nu_o = 24 if lod == 0 else 14
         rings = []
         for iv in range(4):
             tv = iv / 3.0
-            y = 1.035 - 0.115 * tv
+            y = 1.062 - 0.112 * tv
+            # Sleek fitted flat wrap conforming cleanly to hourglass waist!
+            rx = (0.108 + 0.026 * tv) + 0.005 * math.sin(tv * math.pi)
+            rz = (0.088 + 0.020 * tv) + 0.005 * math.sin(tv * math.pi)
             row = []
-            for iu in range(obi_segs + 1):
-                tu = iu / float(obi_segs)
-                ang = tu * math.tau
-                rx = 0.128 + 0.010 * math.sin(tv * math.pi)
-                rz = 0.112 + 0.010 * math.sin(tv * math.pi)
-                row.append(((rx * math.sin(ang), y, rz * math.cos(ang)), (tu, 0.55 + 0.40 * tv), sp1_i, hips_i, 0.5, 0.5))
+            for iu in range(nu_o + 1):
+                tu = iu / float(nu_o)
+                ang = (tu - 0.5) * math.tau
+                px = math.sin(ang) * rx
+                pz = -0.004 + math.cos(ang) * rz
+                row.append(((px, y, pz), (tu, 0.57 + 0.19 * tv), sp_i, hips_i, 0.65, 0.35))
             rings.append(row)
         mb.add_grid(rings, wrap_u=False, flip=False)
-        # Gold shoulder trim pauldrons
-        add_pauldron(1.0, lua_i, y_base=1.348, rx=0.072, ry=0.044, rz=0.072, uv_v=(0.56, 0.96))
-        add_pauldron(-1.0, rua_i, y_base=1.348, rx=0.072, ry=0.044, rz=0.072, uv_v=(0.56, 0.96))
+        # Sculpted front gold Obi-jime cord & pendant tassel matching 3.png!
+        for sgn in (-1.0, 1.0):
+            pts = [(0.0, 1.005, 0.106), (sgn * 0.036, 0.975, 0.118), (sgn * 0.048, 0.895, 0.132)]
+            mb.add_ribbon(pts, [0.014, 0.020, 0.012], thick=0.006, uv_u=(0.1, 0.9), uv_v=(0.80, 0.96),
+                          weights=[(sp_i, hips_i, 0.5, 0.5)] * 3, normal_hint=(0.0, 0.0, 1.0))
 
     elif char_id == "seraphine":
-        # 1. FLOATING LUMINOUS 3D GOLDEN HALO hovering above crown! (UV V in [0.68, 0.98])
-        mb.add_torus((0.0, 1.775, -0.006), 0.125, 0.015, 28 if lod == 0 else 16, 10 if lod == 0 else 6, head_i, uv_v_span=(0.68, 0.98))
-
-        # 2. MASSIVE MULTI-TIER SCULPTED 3D FEATHERED ANGEL WINGS rigged to Wing_L (35) & Wing_R (36)!
-        wl_i, wr_i = bi["Wing_L"], bi["Wing_R"]
-        n_primary = 11 if lod == 0 else 7
-        n_secondary = 9 if lod == 0 else 5
-        for sgn, wb in ((1.0, wl_i), (-1.0, wr_i)):
-            # Sculpted wing arm/shoulder bone arch (covert ridge)
+        # 1. Radiant floating golden angelic halo above crown!
+        mb.add_torus((0.0, 1.815, -0.008), 0.108, 0.015, 22 if lod == 0 else 12, 8 if lod == 0 else 5,
+                     head_i, uv_v_span=(0.74, 0.96))
+        # 2. MASSIVE MULTI-TIERED SILKY 3D FEATHERED ANGEL WINGS (Wing_L & Wing_R)!
+        for sgn, wname in ((1.0, "Wing_L"), (-1.0, "Wing_R")):
+            wb = bi[wname]
+            # Smooth sculptural wing arch spine
             arm_pts = [
-                (sgn * 0.065, 1.325, -0.108),
-                (sgn * 0.240, 1.460, -0.165),
-                (sgn * 0.480, 1.595, -0.205),
-                (sgn * 0.720, 1.660, -0.220),
+                (sgn * 0.072, 1.335, -0.105),
+                (sgn * 0.280, 1.485, -0.185),
+                (sgn * 0.540, 1.665, -0.255),
+                (sgn * 0.820, 1.840, -0.290),
             ]
-            mb.add_tube(arm_pts, [0.036, 0.040, 0.032, 0.018], 7 if lod == 0 else 5,
-                        uv_v_span=(0.04, 0.35), weights=[(wb, sp2_i, 0.85, 0.15)] + [(wb, wb, 1.0, 0.0)] * 3, cap_end=True)
+            mb.add_tube(arm_pts, [0.026, 0.024, 0.020, 0.010], 7 if lod == 0 else 5,
+                        uv_u_span=(0.0, 1.0), uv_v_span=(0.05, 0.35),
+                        weights=[(wb, wb, 1.0, 0.0)] * 4, cap_end=True)
 
-            # Tier A: Long sweeping primary flight feathers fanning majestically outward & upward!
-            for k in range(n_primary):
-                tk = k / float(max(1, n_primary - 1))  # 0=top-outer tip, 1=lower-inner
-                # Attach point along wing arch
-                ax = sgn * (0.14 + 0.56 * (1.0 - tk * 0.78))
-                ay = 1.35 + 0.30 * (1.0 - tk * 0.82)
-                az = -0.125 - 0.085 * (1.0 - tk * 0.65)
-                # Feather span & graceful sweep angle
-                f_len = 0.58 * (1.0 - 0.36 * tk) + 0.10 * math.sin(tk * math.pi)
-                ang_up = math.radians(34.0 - 64.0 * tk)
-                pts = []
-                wids = []
-                wgts = []
-                for s in range(6):
-                    ts = s / 5.0
-                    px = ax + sgn * f_len * ts * math.cos(ang_up)
-                    py = ay + f_len * ts * math.sin(ang_up) - 0.045 * (ts ** 2)
-                    pz = az - 0.065 * ts - 0.025 * math.sin(ts * math.pi)
-                    pts.append((px, py, pz))
-                    wids.append(0.056 * math.sin(0.18 + ts * (math.pi - 0.30)) * (1.0 - 0.25 * tk))
-                    wgts.append((wb, wb, 1.0, 0.0))
-                mb.add_ribbon(pts, wids, thick=0.010, uv_u=(0.0, 1.0), uv_v=(0.05, 0.60),
-                              weights=wgts, normal_hint=(0.0, 0.15, 1.0))
-
-            # Tier B: Lush lower secondary plumage filling the inner wing silhouette!
-            for k in range(n_secondary):
-                tk = k / float(max(1, n_secondary - 1))
-                ax = sgn * (0.11 + 0.38 * (1.0 - tk * 0.85))
-                ay = 1.29 + 0.21 * (1.0 - tk * 0.85)
-                az = -0.115 - 0.055 * (1.0 - tk * 0.6)
-                f_len = 0.36 * (1.0 - 0.32 * tk)
-                ang_up = math.radians(10.0 - 58.0 * tk)
-                pts = []
-                wids = []
-                wgts = []
+            # Tier 1: Long primary sweeping flight feathers
+            n_prim = 10 if lod == 0 else 6
+            for k in range(n_prim):
+                t = k / float(max(1, n_prim - 1))
+                root_x = sgn * (0.14 + 0.68 * t)
+                root_y = 1.38 + 0.45 * t
+                root_z = -0.13 - 0.16 * t
+                flen = 0.36 + 0.24 * math.sin((0.25 + 0.75 * t) * math.pi * 0.75)
+                ang_s = math.radians(24.0 - 52.0 * (1.0 - t))
+                pts, wids = [], []
                 for s in range(5):
                     ts = s / 4.0
-                    px = ax + sgn * f_len * ts * math.cos(ang_up)
-                    py = ay + f_len * ts * math.sin(ang_up)
-                    pz = az - 0.040 * ts
-                    pts.append((px, py, pz))
-                    wids.append(0.048 * math.sin(0.2 + ts * (math.pi - 0.35)))
-                    wgts.append((wb, sp2_i, 0.90, 0.10))
-                mb.add_ribbon(pts, wids, thick=0.009, uv_u=(0.0, 1.0), uv_v=(0.08, 0.58),
-                              weights=wgts, normal_hint=(0.0, 0.1, 1.0))
+                    fx = root_x + sgn * flen * ts * math.cos(ang_s)
+                    fy = root_y + flen * ts * math.sin(ang_s) - 0.032 * ts * ts
+                    fz = root_z - 0.055 * ts - 0.014 * math.sin(ts * math.pi)
+                    pts.append((fx, fy, fz))
+                    wids.append(0.044 * (0.42 + 0.72 * math.sin(ts * math.pi * 0.85)) * (1.0 - 0.72 * ts * ts))
+                mb.add_ribbon(pts, wids, thick=0.008, uv_u=(0.05, 0.95), uv_v=(0.04, 0.64),
+                              weights=[(wb, wb, 1.0, 0.0)] * 5, normal_hint=(0.0, 0.15, 0.98))
 
-        # 3. Sculpted Golden-White Knight Pauldrons!
-        add_pauldron(1.0, lua_i, y_base=1.355, rx=0.098, ry=0.066, rz=0.090, uv_v=(0.68, 0.98))
-        add_pauldron(-1.0, rua_i, y_base=1.355, rx=0.098, ry=0.066, rz=0.090, uv_v=(0.68, 0.98))
+            # Tier 2: Secondary layered covert feathers filling inner fan cleanly!
+            n_sec = 7 if lod == 0 else 4
+            for k in range(n_sec):
+                t = k / float(max(1, n_sec - 1))
+                root_x = sgn * (0.11 + 0.46 * t)
+                root_y = 1.34 + 0.28 * t
+                root_z = -0.11 - 0.12 * t
+                flen = 0.27 + 0.12 * t
+                ang_s = math.radians(-16.0 - 24.0 * (1.0 - t))
+                pts, wids = [], []
+                for s in range(4):
+                    ts = s / 3.0
+                    fx = root_x + sgn * flen * ts * math.cos(ang_s)
+                    fy = root_y + flen * ts * math.sin(ang_s)
+                    fz = root_z - 0.035 * ts
+                    pts.append((fx, fy, fz))
+                    wids.append(0.040 * (0.45 + 0.65 * math.sin(ts * math.pi * 0.82)) * (1.0 - 0.65 * ts * ts))
+                mb.add_ribbon(pts, wids, thick=0.007, uv_u=(0.05, 0.95), uv_v=(0.10, 0.64),
+                              weights=[(wb, wb, 1.0, 0.0)] * 4, normal_hint=(0.0, 0.15, 0.98))
 
     elif char_id == "nyx":
-        # 1. Cute 3D Slanted Dark Gothic Beret perched on upper crown! (UV V in [0.04, 0.50])
-        nu = 22 if lod == 0 else 12
-        nv = 7 if lod == 0 else 4
+        # 1. Stylish tilted gothic beret resting atop silver hair matching 5.png!
+        nu_b = 18 if lod == 0 else 10
+        nv_b = 6 if lod == 0 else 4
+        tilt = math.radians(24.0)
+        ct, st = math.cos(tilt), math.sin(tilt)
         rings = []
-        for iv in range(nv + 1):
-            tv = iv / float(nv)
-            phi = tv * math.pi * 0.85
-            r = 0.112 * math.sin(phi) + 0.015 * (1.0 - tv)
-            h = 0.052 * math.cos(phi)
+        for iv in range(nv_b + 1):
+            tv = iv / float(nv_b)
+            ang_p = tv * math.pi
+            rad = 0.108 * math.sin(ang_p) ** 0.78
+            ly = 0.034 * math.cos(ang_p)
             row = []
-            for iu in range(nu + 1):
-                tu = iu / float(nu)
-                ang = tu * math.tau
-                lx = r * math.sin(ang)
-                ly = h
-                lz = r * math.cos(ang)
-                # Tilt beret charmingly to the side & back
-                px = -0.025 + lx * 0.92 - ly * 0.38
-                py = 1.655 + lx * 0.38 + ly * 0.92
-                pz = -0.032 + lz
-                row.append(((px, py, pz), (tu, 0.04 + 0.45 * tv), head_i, head_i, 1.0, 0.0))
+            for iu in range(nu_b + 1):
+                tu = iu / float(nu_b)
+                a = tu * math.tau
+                lx = rad * math.cos(a)
+                lz = rad * math.sin(a)
+                rx = lx * ct - ly * st - 0.038
+                ry = lx * st + ly * ct + 1.698
+                rz = lz - 0.010
+                row.append(((rx, ry, rz), (tu, 0.06 + 0.44 * tv), head_i, head_i, 1.0, 0.0))
             rings.append(row)
-        mb.add_grid(rings, wrap_u=False, flip=False)
-        # 2. 3D Slate-Blue Collar Bow Tie with hanging ribbon tails! (UV V in [0.60, 0.95])
-        for sgn in (1.0, -1.0):
-            pts = [(0.0, 1.325, 0.088), (sgn * 0.034, 1.330, 0.098), (sgn * 0.048, 1.315, 0.095)]
-            mb.add_tube(pts, [0.009, 0.016, 0.009], 6, uv_v_span=(0.60, 0.95), weights=[(sp2_i, sp2_i, 1.0, 0.0)] * 3, cap_end=True)
-            tail = [(sgn * 0.010, 1.318, 0.092), (sgn * 0.022, 1.270, 0.102), (sgn * 0.028, 1.222, 0.106)]
-            mb.add_ribbon(tail, [0.012, 0.016, 0.014], thick=0.004, uv_v=(0.62, 0.95),
+        mb.add_grid(rings, wrap_u=False, flip=True)
+        # 2. Royal-blue gothic satin ribbon bow at collar matching 5.png!
+        for sgn in (-1.0, 1.0):
+            pts = [(0.0, 1.320, 0.102), (sgn * 0.038, 1.332, 0.112), (sgn * 0.054, 1.312, 0.108)]
+            mb.add_ribbon(pts, [0.012, 0.022, 0.008], thick=0.006, uv_u=(0.1, 0.9), uv_v=(0.60, 0.92),
                           weights=[(sp2_i, sp2_i, 1.0, 0.0)] * 3, normal_hint=(0.0, 0.0, 1.0))
+            pts_t = [(sgn * 0.010, 1.312, 0.106), (sgn * 0.026, 1.248, 0.128), (sgn * 0.034, 1.198, 0.132)]
+            mb.add_ribbon(pts_t, [0.014, 0.018, 0.010], thick=0.004, uv_u=(0.1, 0.9), uv_v=(0.60, 0.92),
+                          weights=[(sp2_i, sp1_i, 0.7, 0.3)] * 3, normal_hint=(0.0, 0.0, 1.0))
 
     elif char_id == "vesper":
-        # 1. DRAMATIC 3D FLARED HIGH STANDING VAMPIRE COLLAR sweeping up behind neck & jaw! (Ref 6.png!)
-        nu = 24 if lod == 0 else 14
-        nv = 7 if lod == 0 else 4
+        # 1. Dramatic flared high standing crimson-lined vampire collar framing head & neck matching 6.png!
+        cu = 20 if lod == 0 else 12
+        cv = 6 if lod == 0 else 4
         rings = []
-        for iv in range(nv + 1):
-            tv = iv / float(nv)
+        for iv in range(cv + 1):
+            tv = iv / float(cv)
+            y = 1.345 + 0.230 * tv
+            rad_x = 0.092 + 0.118 * (tv ** 1.12)
+            rad_z = 0.088 + 0.096 * (tv ** 1.12)
             row = []
-            for iu in range(nu + 1):
-                tu = iu / float(nu)
-                # Sweeps around back & sides from front-left (+0.85 rad) around back (pi) to front-right (-0.85 rad)
-                ang = 0.72 + tu * (math.tau - 1.44)
-                # Taller dramatic pointed wings behind ears/head!
-                back_peak = 0.70 + 0.45 * math.sin(tu * math.pi)
-                y = 1.345 + tv * 0.185 * back_peak
-                flare_r = 0.082 + tv * 0.092 * back_peak
-                px = flare_r * math.sin(ang) * 1.15
-                pz = -0.012 + flare_r * math.cos(ang) * 0.95
-                row.append(((px, y, pz), (tu, 0.04 + 0.92 * tv), sp2_i, neck_i, 1.0 - 0.35 * tv, 0.35 * tv))
+            for iu in range(cu + 1):
+                tu = iu / float(cu)
+                ang = 0.56 + tu * (math.tau - 1.12)
+                tip_dip = 1.0 - 0.16 * (1.0 - math.sin(tu * math.pi)) * tv
+                px = math.sin(ang) * rad_x
+                py = 1.345 + (y - 1.345) * tip_dip
+                pz = -0.018 + math.cos(ang) * rad_z
+                row.append(((px, py, pz), (tu, 0.94 - 0.88 * tv), sp2_i, neck_i, 0.72, 0.28))
             rings.append(row)
         mb.add_grid(rings, wrap_u=False, flip=False)
-
-        # 2. Voluminous Sculpted Velvet Hip Bustle Swags framing the open-front crimson gown!
-        for sgn, sk_b in ((1.0, bi["Skirt_FL"]), (-1.0, bi["Skirt_FR"])):
-            pts = [
-                (sgn * 0.115, 0.910, 0.075),
-                (sgn * 0.220, 0.825, 0.020),
-                (sgn * 0.255, 0.735, -0.065),
-                (sgn * 0.175, 0.790, -0.155),
-            ]
-            mb.add_tube(pts, [0.028, 0.052, 0.058, 0.044], 8 if lod == 0 else 5,
-                        uv_v_span=(0.15, 0.85), weights=[(hips_i, sk_b, 0.65, 0.35)] * 4, cap_end=True)
+        # 2. Sleek sculpted gothic velvet hip-drape pannier folds hugging the overskirt cleanly (6.png!)
+        for sgn in (-1.0, 1.0):
+            pu = 8 if lod == 0 else 5
+            pv = 5 if lod == 0 else 3
+            p_rings = []
+            for iv in range(pv + 1):
+                tv = iv / float(pv)
+                y = 0.955 - 0.245 * tv
+                # Graceful gathered Victorian hip puff tapering smoothly into the flowing bustle skirt!
+                puff = 0.034 * math.sin(tv * math.pi)
+                rx = 0.148 + 0.115 * tv + puff
+                rz = 0.125 + 0.100 * tv + puff * 0.65
+                row = []
+                for iu in range(pu + 1):
+                    tu = iu / float(pu)
+                    ang = sgn * (0.58 + tu * 1.48)
+                    ripple = 0.010 * math.cos(tu * math.pi * 4.0) * math.sin(tv * math.pi)
+                    px = math.sin(ang) * (rx + ripple)
+                    pz = -0.008 + math.cos(ang) * (rz + ripple)
+                    j0, j1, w0, w1 = _skirt_bone_weight(ang, tv * 0.55, bi)
+                    row.append(((px, y, pz), (tu, 0.24 + 0.48 * tv), j0, j1, w0, w1))
+                p_rings.append(row)
+            mb.add_grid(p_rings, wrap_u=False, flip=(sgn < 0))
 
     return mb
 
 
-def _reshape_base_part(part, char_id):
-    """Clone Mireille's anatomical submesh and sculpt silhouette adjustments per character."""
-    pos = [list(p) for p in part.pos]
-    uv = list(part.uv)
-    jnt = list(part.jnt)
-    wgt = list(part.wgt)
-    tris = list(part.tris)
-
-    if part.name == "M_arm":
-        # Mireille has large puff sleeves for |X| in [0.13, 0.28]; smoothly tailor sleeves per character!
-        for i, p in enumerate(pos):
-            ax = abs(p[0])
-            if 0.12 <= ax <= 0.31:
-                dy = p[1] - 1.332
-                dz = p[2] + 0.012
-                r = math.hypot(dy, dz)
-                if r > 1e-4:
-                    if char_id == "lisette":
-                        # Keep cute Victorian maid puff sleeve!
-                        target_r = min(r, 0.096)
-                    elif char_id in ("isolde", "seraphine"):
-                        # Sleek armored vambrace under sculpted 3D pauldron
-                        target_r = min(r, 0.046)
-                    elif char_id == "akane":
-                        # Graceful medium kimono upper sleeve
-                        target_r = min(r, 0.056)
-                    else:
-                        # Fitted gothic long sleeve (Nyx / Vesper)
-                        target_r = min(r, 0.043)
-                    sc = target_r / r
-                    p[1] = 1.332 + dy * sc
-                    p[2] = -0.012 + dz * sc
-            elif 0.38 <= ax <= 0.56:
-                # Forearm sleeve flare for Akane's kimono cuffs & Vesper's gothic cuffs!
-                dy = p[1] - 1.330
-                dz = p[2] + 0.012
-                t_fore = (ax - 0.38) / 0.18
-                if char_id == "akane":
-                    flare = 1.0 + 0.42 * t_fore
-                    p[1] = 1.330 + dy * flare - 0.018 * t_fore
-                    p[2] = -0.012 + dz * flare
-                elif char_id == "vesper" and ax > 0.50:
-                    flare = 1.0 + 0.28 * ((ax - 0.50) / 0.06)
-                    p[1] = 1.330 + dy * flare
-                    p[2] = -0.012 + dz * flare
-
-    if part.name == "M_body":
-        # Strip Mireille's tiny detached 3D shoulder-strap polygons (small dark strips at y > 1.24, |x| in [0.05, 0.12])
-        # Identified cleanly by UV: Mireille's body torso maps smoothly with V < 0.98, whereas straps have narrow UV/detached component!
-        # Find connected components of M_body and keep the main anatomical torso component!
-        adj = [[] for _ in range(len(pos))]
-        for ia, ib, ic in tris:
-            adj[ia].append(ib); adj[ia].append(ic)
-            adj[ib].append(ia); adj[ib].append(ic)
-            adj[ic].append(ia); adj[ic].append(ib)
-        vis = [False] * len(pos)
-        best_comp = set()
-        for v_i in range(len(pos)):
-            if not vis[v_i]:
-                comp = set()
-                stk = [v_i]
-                vis[v_i] = True
-                while stk:
-                    cur = stk.pop()
-                    comp.add(cur)
-                    for nb in adj[cur]:
-                        if not vis[nb]:
-                            vis[nb] = True
-                            stk.append(nb)
-                if len(comp) > len(best_comp):
-                    best_comp = comp
-        tris = [t for t in tris if t[0] in best_comp and t[1] in best_comp and t[2] in best_comp]
-
-    return pos, uv, jnt, wgt, tris
-
-
 def _bake_tri_rgb(tris, uv, tex_path):
-    """Area-averaged RGB color baking per triangle from the 512x512 texture for crisp LOD1 SW rendering."""
+    """Area-averaged RGB color baking per triangle from the 512x512 texture for crisp Software rendering."""
     im = Image.open(tex_path).convert("RGB")
     arr = np.asarray(im, dtype=np.float32)
     h, w, _ = arr.shape
@@ -916,7 +787,6 @@ def _bake_tri_rgb(tris, uv, tex_path):
         u0, v0 = uv[ia]
         u1, v1 = uv[ib]
         u2, v2 = uv[ic]
-        # 4-sample centroid + midpoints average
         samples = (
             ((u0 + u1 + u2) / 3.0, (v0 + v1 + v2) / 3.0),
             (0.6 * u0 + 0.2 * u1 + 0.2 * u2, 0.6 * v0 + 0.2 * v1 + 0.2 * v2),
@@ -928,23 +798,11 @@ def _bake_tri_rgb(tris, uv, tex_path):
             px = int((su % 1.0) * (w - 1))
             py = int(max(0.0, min(1.0, sv)) * (h - 1))
             c = arr[py, px]
-            r += c[0]; g += c[1]; b += c[2]
+            r += c[0]
+            g += c[1]
+            b += c[2]
         out.append((int(r * 0.25), int(g * 0.25), int(b * 0.25)))
     return out
-
-
-def _recompute_normals(pos, tris):
-    p = np.array(pos, dtype=np.float32)
-    n = np.zeros_like(p)
-    if tris:
-        t = np.array(tris, dtype=np.int32)
-        fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
-        np.add.at(n, t[:, 0], fn)
-        np.add.at(n, t[:, 1], fn)
-        np.add.at(n, t[:, 2], fn)
-    lens = np.linalg.norm(n, axis=1, keepdims=True)
-    n = np.where(lens > 1e-6, n / np.maximum(lens, 1e-6), np.array([0.0, 1.0, 0.0], dtype=np.float32))
-    return [tuple(map(float, row)) for row in n]
 
 
 def _write_qbm(path, bones, parts_data):
@@ -960,12 +818,18 @@ def _write_qbm(path, bones, parts_data):
         rgb = pd["tri_rgb"]
         nv = len(pos)
         nt = len(tris)
-        meta["parts"].append({
+        pmeta = {
             "name": pd["name"],
             "texture": pd["texture"],
             "n_verts": nv,
             "n_tris": nt,
-        })
+        }
+        if pd.get("morphs"):
+            pmeta["morphs"] = pd["morphs"]
+        if pd.get("iris_verts"):
+            pmeta["iris_verts"] = pd["iris_verts"]
+        meta["parts"].append(pmeta)
+
         chunks.append(struct.pack(f"<{nv * 3}f", *[c for p in pos for c in p]))
         chunks.append(struct.pack(f"<{nv * 3}f", *[c for n in norm for c in n]))
         chunks.append(struct.pack(f"<{nv * 2}f", *[c for u in uv for c in u]))
@@ -988,25 +852,28 @@ def _write_qbm(path, bones, parts_data):
         f.write(blob)
 
 
-# Per-character silhouette proportions: (height_scale, width_scale, head_scale)
+# True Japanese Anime 3D Proportions: (height_scale, width_scale, head_scale)
+# Petite cute anime fighters (~1:5.7-5.9 heads tall); heroic anime fighters (~1:6.2-6.4 heads tall)!
 CHAR_PROPORTIONS = {
-    "lisette":   (0.92, 0.94, 1.07),
-    "isolde":    (1.05, 1.01, 0.98),
-    "akane":     (0.94, 0.98, 1.03),
-    "seraphine": (1.04, 1.02, 0.99),
-    "nyx":       (0.96, 0.94, 1.03),
-    "vesper":    (1.04, 0.99, 0.98),
+    "mireille":  (0.98, 0.96, 1.07),
+    "lisette":   (0.91, 0.93, 1.15),
+    "isolde":    (1.03, 0.99, 1.05),
+    "akane":     (0.93, 0.96, 1.13),
+    "seraphine": (1.02, 1.00, 1.06),
+    "nyx":       (0.93, 0.93, 1.14),
+    "vesper":    (1.02, 0.98, 1.05),
 }
 
 
-def build_character_qbm(char_id, base_lod0, base_lod1):
-    # 1. Generate all 9 PBR-baked textures first so we can area-bake tri_rgb accurately!
+def build_character_qbm(char_id):
+    # 1. Generate all 9 supersampled anime textures first so tri_rgb area-baking matches!
     generate_character_textures(char_id, TEXTURES_DIR)
 
     h_sc, w_sc, hd_sc = CHAR_PROPORTIONS[char_id]
+    head_pivot = (0.0, 1.448, -0.002)
 
-    for lod, base_model in ((0, base_lod0), (1, base_lod1)):
-        bones = copy.deepcopy(base_model.bones)
+    for lod in (0, 1):
+        bones = copy.deepcopy(BASE_BONES_35)
         bi = {b["name"]: i for i, b in enumerate(bones)}
 
         # Add Wing_L (35) and Wing_R (36) bones on Seraphine matching engine/character_motion.py!
@@ -1017,73 +884,80 @@ def build_character_qbm(char_id, base_lod0, base_lod1):
             bi["Wing_L"] = len(bones) - 2
             bi["Wing_R"] = len(bones) - 1
 
-        # Build bespoke sculpted geometry submeshes in base coordinate space first
+        # Build ALL 9 sculpted anime submeshes cleanly from scratch!
+        head_mb = build_anime_head(char_id, bi, lod)
         hair_mb = build_hair(char_id, bi, lod)
+        body_mb = build_anime_body(char_id, bi, lod)
         skirt_mb, lace_mb = build_skirt_and_lace(char_id, bi, lod)
+        arm_mb = build_anime_arms(char_id, bi, lod)
+        legs_mb, boots_mb = build_anime_legs_and_boots(char_id, bi, lod)
         acc_mb = build_accessories(char_id, bi, lod)
 
-        parts_out = []
-        base_parts = {p.name: p for p in base_model.parts}
-        part_order = ["M_head", "M_hair", "M_body", "M_skirt", "M_lace", "M_arm", "M_legs", "M_boots", "M_accessories"]
-        tex_suffix = {
-            "M_head": "head", "M_hair": "hair", "M_body": "body", "M_skirt": "skirt",
-            "M_lace": "lace", "M_arm": "arm", "M_legs": "legs", "M_boots": "boots", "M_accessories": "accessories",
-        }
-
-        head_pivot = (0.0, 1.452, -0.002)
+        builders = [
+            ("M_head",        "head",        head_mb, True),
+            ("M_hair",        "hair",        hair_mb, True),
+            ("M_body",        "body",        body_mb, False),
+            ("M_skirt",       "skirt",       skirt_mb, False),
+            ("M_lace",        "lace",        lace_mb, False),
+            ("M_arm",         "arm",         arm_mb, False),
+            ("M_legs",        "legs",        legs_mb, False),
+            ("M_boots",       "boots",       boots_mb, False),
+            ("M_accessories", "accessories", acc_mb, False),
+        ]
 
         def scale_pt(p, is_head_group=False):
             x, y, z = p
             if is_head_group:
-                # Apply delicate anime head-proportion scaling around Head pivot
-                x = head_pivot[0] + (x - head_pivot[0]) * hd_sc
-                y = head_pivot[1] + (y - head_pivot[1]) * hd_sc
-                z = head_pivot[2] + (z - head_pivot[2]) * hd_sc
+                # Apply smooth anime head-proportion scaling around Head pivot, keeping neck base anchored!
+                if y >= 1.392:
+                    t_h = min(1.0, (y - 1.392) / 0.056)
+                    s_eff = 1.0 + (hd_sc - 1.0) * t_h
+                    x = head_pivot[0] + (x - head_pivot[0]) * s_eff
+                    y = head_pivot[1] + (y - head_pivot[1]) * s_eff
+                    z = head_pivot[2] + (z - head_pivot[2]) * s_eff
             return (x * w_sc, y * h_sc, z * w_sc)
 
-        for pname in part_order:
-            tex_file = f"{char_id}_{tex_suffix[pname]}.png"
+        parts_out = []
+        for pname, suf, mb, is_hd in builders:
+            tex_file = f"{char_id}_{suf}.png"
             tex_path = os.path.join(TEXTURES_DIR, tex_file)
-            is_head_g = pname in ("M_head", "M_hair")
+            # Compute smooth sculpted normals BEFORE non-uniform scale (preserves anime normal transfer!)
+            raw_norm = mb.compute_normals()
 
-            if pname == "M_hair":
-                pos = [scale_pt(p, True) for p in hair_mb.pos]
-                uv, jnt, wgt, tris = hair_mb.uv, hair_mb.jnt, hair_mb.wgt, hair_mb.tris
-                norm = _recompute_normals(pos, tris)
-            elif pname == "M_skirt":
-                pos = [scale_pt(p, False) for p in skirt_mb.pos]
-                uv, jnt, wgt, tris = skirt_mb.uv, skirt_mb.jnt, skirt_mb.wgt, skirt_mb.tris
-                norm = _recompute_normals(pos, tris)
-            elif pname == "M_lace":
-                pos = [scale_pt(p, False) for p in lace_mb.pos]
-                uv, jnt, wgt, tris = lace_mb.uv, lace_mb.jnt, lace_mb.wgt, lace_mb.tris
-                norm = _recompute_normals(pos, tris)
-            elif pname == "M_accessories":
-                # Scale head-mounted accessories with head_scale so crowns/horns/beret/halo align cleanly!
-                pos = []
-                for idx, p in enumerate(acc_mb.pos):
-                    j0 = acc_mb.jnt[idx][0]
-                    pos.append(scale_pt(p, is_head_group=(j0 == bi["Head"])))
-                uv, jnt, wgt, tris = acc_mb.uv, acc_mb.jnt, acc_mb.wgt, acc_mb.tris
-                norm = _recompute_normals(pos, tris)
+            if pname == "M_accessories":
+                pos = [
+                    scale_pt(p, is_head_group=(mb.jnt[idx][0] == bi["Head"]))
+                    for idx, p in enumerate(mb.pos)
+                ]
             else:
-                bp = base_parts[pname]
-                raw_pos, uv, jnt, wgt, tris = _reshape_base_part(bp, char_id)
-                pos = [scale_pt(p, is_head_g) for p in raw_pos]
-                norm = _recompute_normals(pos, tris) if pname == "M_arm" else list(bp.norm)
+                pos = [scale_pt(p, is_head_group=is_hd) for p in mb.pos]
 
-            tri_rgb = _bake_tri_rgb(tris, uv, tex_path)
-            parts_out.append({
+            # Renormalize normals cleanly after scaling
+            norm = []
+            for nx, ny, nz in raw_norm:
+                # Inverse-transpose scale for non-uniform w_sc / h_sc
+                sx, sy, sz = nx / w_sc, ny / h_sc, nz / w_sc
+                ln = max(1e-6, math.sqrt(sx * sx + sy * sy + sz * sz))
+                norm.append((sx / ln, sy / ln, sz / ln))
+
+            tri_rgb = _bake_tri_rgb(mb.tris, mb.uv, tex_path)
+            part_dict = {
                 "name": pname,
                 "texture": tex_file,
                 "pos": pos,
                 "norm": norm,
-                "uv": uv,
-                "jnt": jnt,
-                "wgt": wgt,
-                "tris": tris,
+                "uv": mb.uv,
+                "jnt": mb.jnt,
+                "wgt": mb.wgt,
+                "tris": mb.tris,
                 "tri_rgb": tri_rgb,
-            })
+            }
+            if pname == "M_head":
+                part_dict["morphs"] = mb.export_morphs_quantized(
+                    scale_xyz=(w_sc * hd_sc, h_sc * hd_sc, w_sc * hd_sc)
+                )
+                part_dict["iris_verts"] = list(mb.iris_verts)
+            parts_out.append(part_dict)
 
         # Scale bone bind heads consistently with vertices
         for b in bones:
@@ -1098,14 +972,13 @@ def build_character_qbm(char_id, base_lod0, base_lod1):
         _write_qbm(out_path, bones, parts_out)
         total_v = sum(len(p["pos"]) for p in parts_out)
         total_t = sum(len(p["tris"]) for p in parts_out)
-        print(f"Built {os.path.basename(out_path):22s} | bones={len(bones):2d} | verts={total_v:4d} | tris={total_t:4d} | {os.path.getsize(out_path):6d} bytes")
+        n_m = len(parts_out[0].get("morphs", {}))
+        print(f"Built {os.path.basename(out_path):22s} | bones={len(bones):2d} | verts={total_v:4d} | tris={total_t:4d} | morphs={n_m} | {os.path.getsize(out_path):6d} bytes")
 
 
 def main():
-    base_lod0 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod0.qbm"))
-    base_lod1 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod1.qbm"))
-    for cid in ("lisette", "isolde", "akane", "seraphine", "nyx", "vesper"):
-        build_character_qbm(cid, base_lod0, base_lod1)
+    for cid in ("mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper"):
+        build_character_qbm(cid)
 
 
 if __name__ == "__main__":

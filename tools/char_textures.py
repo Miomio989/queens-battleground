@@ -1,13 +1,16 @@
-"""Supersampled PBR-baked texture synthesis for all 6 new Queen's Battleground fighters.
+"""Supersampled 3D Anime Character Texture Synthesis for all 7 Queen's Battleground Fighters.
 
-Generates 9 hand-crafted textures per character (512x512 RGB, 512x128 RGBA lace) at 2x
-supersampling (1024x1024 -> LANCZOS downsample) matching concept/new-chars.zip:
-  1. lisette   - Mint-haired gothic Victorian maid with white lace apron & double frills
-  2. isolde    - Frostbound sovereign queen in silver plate armor & royal-blue velvet gown
-  3. akane     - Horned crimson oni noble in crimson-and-gold flame-embroidered robe
-  4. seraphine - Winged radiant arch-seraph in pearl-white & gold enameled armor
-  5. nyx       - Silver-haired gothic reaper in black dress & black/white striped stockings
-  6. vesper    - Aristocratic vampire countess in burgundy-black velvet & crimson corset
+Art direction: Project Diva F, Phantasy Star Online 2, Idolmaster (Xbox 360),
+Koikatsu, Persona 3 / Persona 4 (clean luminous anime skin, large jewel eyes with
+triple catchlights, zero-moire silky angel-ring hair, vibrant stylized East-Asian
+costumes with crisp baked anime AO):
+  0. mireille  - Midnight-violet high ponytail, obsidian & carmine gothic sweetheart corset
+  1. lisette   - Pastel mint twin drills, black & white Victorian maid dress & lace apron
+  2. isolde    - Glacial azure flowing hair, silver knight cuirass & royal-blue frost gown
+  3. akane     - Warm platinum-cream hair, crimson & gold flame kimono robe & structured obi
+  4. seraphine - Sunlit golden paladin bob, pearl-white & gold armor & silky feathered wings
+  5. nyx       - Silky silver-white doll hair, gothic lolita dress & striped stockings
+  6. vesper    - Glossy obsidian bob, high crimson vampire collar, sweetheart corset & bustle gown
 """
 import math
 import os
@@ -21,199 +24,249 @@ def _grid(sz=1024):
     return u, v
 
 
-def _save_rgb(arr_f32, path, target=(512, 512)):
-    arr = np.clip(arr_f32 * 255.0, 0, 255).astype(np.uint8)
-    im = Image.fromarray(arr, mode="RGB").resize(target, Image.Resampling.LANCZOS)
+def _save_rgb(arr, path, out_size=512):
+    arr8 = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
+    im = Image.fromarray(arr8, mode="RGB")
+    if im.size != (out_size, out_size):
+        im = im.resize((out_size, out_size), Image.Resampling.LANCZOS)
     im.save(path, optimize=True)
     return im
 
 
-def _save_rgba(arr_f32, path, target=(512, 128)):
-    arr = np.clip(arr_f32 * 255.0, 0, 255).astype(np.uint8)
-    im = Image.fromarray(arr, mode="RGBA").resize(target, Image.Resampling.LANCZOS)
+def _save_rgba(arr, path, out_w=512, out_h=128):
+    arr8 = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
+    im = Image.fromarray(arr8, mode="RGBA")
+    if im.size != (out_w, out_h):
+        im = im.resize((out_w, out_h), Image.Resampling.LANCZOS)
     im.save(path, optimize=True)
     return im
 
 
-def _fabric_weave(u, v, freq_u=140.0, freq_v=140.0, amp=0.035):
-    return amp * (np.sin(u * math.tau * freq_u) * np.cos(v * math.tau * freq_v))
+def _mix(a, b, w):
+    return a * (1.0 - w[..., None]) + b * w[..., None]
 
 
-def _brushed_metal(u, v, base_rgb, hi_rgb, streak_freq=220.0):
-    aniso = 0.5 + 0.5 * np.sin(u * math.tau * 3.0 + np.sin(v * math.tau * 2.0) * 0.6)
-    micro = 0.04 * np.sin(v * math.tau * streak_freq) + 0.025 * np.sin((u * 7.0 + v * 19.0) * math.tau)
-    t = np.clip(aniso * 0.65 + micro + 0.15, 0.0, 1.0)[..., None]
-    b = np.array(base_rgb, dtype=np.float32)[None, None, :]
-    h = np.array(hi_rgb, dtype=np.float32)[None, None, :]
-    return b * (1.0 - t) + h * t
+def paint_anime_head_texture(
+    path,
+    skin_rgb,
+    skin_shadow_rgb,
+    blush_rgb,
+    iris_rgb,
+    iris_hi_rgb,
+    iris_deep_rgb,
+    brow_rgb,
+    lash_rgb,
+    lip_rgb,
+    eye_style="bright",
+):
+    """Paint 1024x1024 -> 512x512 Project Diva F / Koikatsu / PSO2 Anime Face & Eye Atlas.
 
-
-def paint_head_texture(path, skin_rgb, iris_rgb, iris_hi_rgb, brow_rgb, lip_rgb, blush_rgb=(0.90, 0.56, 0.56), lash_dark=0.08):
-    """Paint high-detail anime-realistic face matching Mireille's M_head cylindrical UV map."""
+    UV Layout matching tools/anime_sculpt.py::build_anime_head:
+      - v in [0.00, 0.78]: Clean luminous anime head/face/neck skin with warm subsurface ramp,
+        adorable rosy cheek blush + subtle highlight dots, dainty anime nose underside tint,
+        delicate futae (double-eyelid) crease, and soft glossy anime lip contour.
+      - v in [0.79, 1.00], u in [0.00, 0.45]: Dedicated ULTRA-CRISP Jewel Anime Eye Canvas
+        (bright sclera, lavender upper shadow, dark limbal ring, layered jewel iris gradient
+        with radial filaments, luminous lower crescent glow, dark pupil, triple catchlights!).
+      - v in [0.79, 1.00], u in [0.46, 0.59]: 3D Sculpted Eyelash Ribbon Texture.
+      - v in [0.79, 1.00], u in [0.60, 0.73]: 3D Sculpted Anime Eyebrow Ribbon Texture.
+      - v in [0.79, 1.00], u in [0.74, 1.00]: 3D Recessed Mouth Interior (pearlescent upper
+        teeth + rose-coral palate + soft tongue gradient).
+    """
     sz = 1024
     u, v = _grid(sz)
     skin = np.array(skin_rgb, dtype=np.float32)
+    shd = np.array(skin_shadow_rgb, dtype=np.float32)
+    blush = np.array(blush_rgb, dtype=np.float32)
+
     img = np.ones((sz, sz, 3), dtype=np.float32) * skin[None, None, :]
 
-    # Subtle spherical face lighting & cheekbone/jaw ambient occlusion (center face U=0.5, V=0.48)
-    du = (u - 0.50) / 0.28
-    dv = (v - 0.48) / 0.30
-    r2 = du * du + dv * dv
-    face_glow = np.exp(-r2 * 1.15)
-    img *= (0.77 + 0.25 * face_glow)[..., None]
+    # 1. Warm translucent anime skin illumination (bright clean center face, warm peach outer falloff!)
+    face_dist2 = ((u - 0.50) / 0.34) ** 2 + ((v - 0.37) / 0.28) ** 2
+    warm_falloff = (1.0 - np.exp(-face_dist2 * 0.80)) * 0.22
+    img = _mix(img, shd[None, None, :], np.clip(warm_falloff, 0.0, 0.26))
 
-    # Neck shadow band near bottom V > 0.78
-    neck_sh = np.clip((v - 0.72) / 0.14, 0.0, 1.0)
-    neck_sh = np.sin(neck_sh * math.pi) * 0.14
-    img *= (1.0 - neck_sh)[..., None]
+    # 2. Gentle warm scalp/hairline shadow at very top of forehead (v < 0.14)
+    hair_sh = np.clip((0.15 - v) / 0.15, 0.0, 1.0) * 0.18
+    img = _mix(img, shd[None, None, :], hair_sh)
 
-    # Soft cheek blush
-    for cx in (0.355, 0.645):
-        bd = ((u - cx) / 0.068) ** 2 + ((v - 0.535) / 0.046) ** 2
-        bw = np.exp(-bd * 1.6) * 0.28
-        img = img * (1.0 - bw[..., None]) + np.array(blush_rgb, dtype=np.float32) * bw[..., None]
+    # 3. Clean warm peach-coral neck shadow right below jaw (v in 0.58..0.75)
+    # Classic anime V-shaped under-chin shadow — warm peach-rose, NEVER muddy grey!
+    neck_band = np.exp(-(((v - 0.655) / 0.055) ** 2)) * np.exp(-(((u - 0.50) / 0.22) ** 2)) * 0.42
+    img = _mix(img, shd[None, None, :], neck_band)
 
-    # Sculpted nose bridge highlight & subtle shadow flanks
-    nd_u = (u - 0.50) / 0.015
-    nd_v = (v - 0.515) / 0.068
-    nose_hi = np.exp(-(nd_u ** 2 * 2.2 + nd_v ** 2 * 1.2)) * 0.10
-    nose_sh = (np.exp(-(((u - 0.480) / 0.014) ** 2 + nd_v ** 2)) +
-               np.exp(-(((u - 0.520) / 0.014) ** 2 + nd_v ** 2))) * 0.10
-    img = np.clip(img + nose_hi[..., None] - nose_sh[..., None], 0.0, 1.0)
+    # 4. Adorable anime cheek blush clouds (below outer/lower eye corners: u ~ 0.365 & 0.635, v ~ 0.46)
+    for cx in (0.372, 0.628):
+        bd = ((u - cx) / 0.068) ** 2 + ((v - 0.462) / 0.036) ** 2
+        bw = np.exp(-bd * 1.35) * 0.56
+        img = _mix(img, blush[None, None, :], bw)
+        # Soft luminous anime cheek specular highlight right on upper cheekbone!
+        hi_d = ((u - (cx + (0.012 if cx > 0.5 else -0.012))) / 0.022) ** 2 + ((v - 0.448) / 0.014) ** 2
+        hi_w = np.exp(-hi_d * 2.2) * 0.18
+        img = np.clip(img + hi_w[..., None] * np.array([1.0, 0.97, 0.95], dtype=np.float32), 0.0, 1.0)
 
-    # Subtle nostrils
-    for nx in (0.491, 0.509):
-        nd = ((u - nx) / 0.0055) ** 2 + ((v - 0.574) / 0.0045) ** 2
-        nw = np.exp(-nd * 2.5) * 0.26
-        img *= (1.0 - nw[..., None])
+    # 5. Subtle warm eyelid crease & delicate anime nose underside tint (NO realistic grey nose!)
+    # Nose tip sits near y=1.506 -> v ~ 0.423; mouth sits near y=1.477 -> v ~ 0.488
+    nose_under = np.exp(-(((u - 0.50) / 0.013) ** 2 + ((v - 0.438) / 0.009) ** 2)) * 0.42
+    img = _mix(img, shd[None, None, :], nose_under)
+    # Tiny soft anime nose-tip glossy highlight dot
+    nose_hi = np.exp(-(((u - 0.50) / 0.008) ** 2 + ((v - 0.422) / 0.010) ** 2)) * 0.16
+    img = np.clip(img + nose_hi[..., None], 0.0, 1.0)
 
-    # Crisp anime-realistic eyes via PIL supersampled drawing onto base
+    # 6. Soft rosy lip tint halo on face skin surrounding the 3D articulated mouth!
+    lip_c = np.array(lip_rgb, dtype=np.float32)
+    lip_soft = np.exp(-(((u - 0.50) / 0.036) ** 2 + ((v - 0.492) / 0.014) ** 2)) * 0.42
+    img = _mix(img, lip_c[None, None, :], lip_soft)
+    # Delicate glossy lower-lip highlight
+    lip_gloss = np.exp(-(((u - 0.50) / 0.018) ** 2 + ((v - 0.502) / 0.006) ** 2)) * 0.22
+    img = np.clip(img + lip_gloss[..., None], 0.0, 1.0)
+
+    # 7. Subtle warm eye-socket / upper-lid glow behind the 3D eye cornea & lid
+    for cx in (0.405, 0.595):
+        ed = ((u - cx) / 0.072) ** 2 + ((v - 0.345) / 0.048) ** 2
+        ew = np.exp(-ed * 1.5) * 0.16
+        img = _mix(img, shd[None, None, :], ew)
+
+    # =========================================================================
+    # BOTTOM ATLAS STRIP (v in [0.785, 1.00]): Crisp Dedicated Eye, Lash, Brow, Mouth
+    # =========================================================================
+    # Convert to PIL RGBA for ultra-crisp vector anime iris/catchlight/eyelash painting!
     im = Image.fromarray(np.clip(img * 255.0, 0, 255).astype(np.uint8), mode="RGB")
     dr = ImageDraw.Draw(im, "RGBA")
 
-    def to_px(uu, vv):
-        return (int(uu * sz), int(vv * sz))
+    def px(uu, vv):
+        return (int(round(uu * sz)), int(round(vv * sz)))
 
-    ir = tuple(int(c * 255) for c in iris_rgb)
-    ir_hi = tuple(int(c * 255) for c in iris_hi_rgb)
-    ir_dk = tuple(max(0, int(c * 135)) for c in iris_rgb)
-    br = tuple(int(c * 255) for c in brow_rgb)
-    lp = tuple(int(c * 255) for c in lip_rgb)
-    lp_dk = tuple(max(0, int(c * 160)) for c in lip_rgb)
-    lp_hi = tuple(min(255, int(c * 255 + 65)) for c in lip_rgb)
-    ld = int(lash_dark * 255)
-
+    # Delicate anime double-eyelid crease (futae) arc above each eye on skin region
+    shd_col = tuple(int(c * 210) for c in skin_shadow_rgb)
     for sgn in (-1, 1):
-        cx = 0.50 + sgn * 0.108
-        cy = 0.442
-        # Soft eyelid crease shadow
-        pts_crease = []
+        cx_u = 0.50 + sgn * 0.095
+        cy_v = 0.286
+        pts = []
         for i in range(11):
             t = i / 10.0
-            ex = cx + sgn * (-0.056 + t * 0.118)
-            ey = cy - 0.036 - math.sin(t * math.pi) * 0.015
-            pts_crease.append(to_px(ex, ey))
-        dr.line(pts_crease, fill=(85, 62, 68, 120), width=4)
+            pts.append(px(cx_u + sgn * (-0.046 + t * 0.098), cy_v - 0.012 * math.sin(t * math.pi)))
+        dr.line(pts, fill=(*shd_col, 155), width=3)
 
-        # Sclera almond
-        sclera = [
-            to_px(cx - sgn * 0.054, cy + 0.006),
-            to_px(cx - sgn * 0.025, cy - 0.022),
-            to_px(cx + sgn * 0.022, cy - 0.023),
-            to_px(cx + sgn * 0.060, cy - 0.004),
-            to_px(cx + sgn * 0.032, cy + 0.022),
-            to_px(cx - sgn * 0.024, cy + 0.022),
-        ]
-        dr.polygon(sclera, fill=(246, 245, 250, 255))
-        # Upper sclera soft shadow
-        sclera_sh = [
-            to_px(cx - sgn * 0.052, cy + 0.002),
-            to_px(cx - sgn * 0.024, cy - 0.022),
-            to_px(cx + sgn * 0.022, cy - 0.023),
-            to_px(cx + sgn * 0.058, cy - 0.004),
-            to_px(cx + sgn * 0.025, cy - 0.006),
-            to_px(cx - sgn * 0.022, cy - 0.005),
-        ]
-        dr.polygon(sclera_sh, fill=(175, 172, 194, 110))
+    # Tiny delicate anime cheek blush accent strokes (Project Diva / Koikatsu charm!)
+    bl_str = tuple(int(c * 245) for c in blush_rgb)
+    for sgn in (-1, 1):
+        bx = 0.50 + sgn * 0.128
+        for k in (-1, 0, 1):
+            x0, y0 = px(bx + k * 0.011, 0.456)
+            x1, y1 = px(bx + k * 0.011 - 0.005, 0.470)
+            dr.line([(x0, y0), (x1, y1)], fill=(*bl_str, 75), width=2)
 
-        # Multi-layered jewel iris (outer dark limbal ring -> main iris -> bright lower crescent -> pupil -> specular catchlights)
-        icx = cx + sgn * 0.003
-        icy = cy + 0.002
-        rx, ry = int(0.029 * sz), int(0.026 * sz)
-        ix, iy = to_px(icx, icy)
-        dr.ellipse((ix - rx, iy - ry, ix + rx, iy + ry), fill=(*ir_dk, 255))
-        dr.ellipse((ix - rx + 4, iy - ry + 4, ix + rx - 4, iy + ry - 4), fill=(*ir, 255))
-        dr.ellipse((ix - int(rx * 0.72), iy - int(ry * 0.10), ix + int(rx * 0.72), iy + int(ry * 0.80)), fill=(*ir_hi, 215))
-        # Dark upper iris depth
-        dr.chord((ix - rx + 3, iy - ry + 3, ix + rx - 3, iy + ry - 3), start=195, end=345, fill=(*ir_dk, 165))
-        # Pupil
-        prx, pry = int(rx * 0.44), int(ry * 0.46)
-        dr.ellipse((ix - prx, iy - pry, ix + prx, iy + pry), fill=(16, 12, 22, 255))
-        # Specular twin catchlights
-        dr.ellipse((ix - int(rx * 0.48), iy - int(ry * 0.48), ix - int(rx * 0.10), iy - int(ry * 0.08)), fill=(255, 255, 255, 248))
-        dr.ellipse((ix + int(rx * 0.16), iy + int(ry * 0.22), ix + int(rx * 0.36), iy + int(ry * 0.42)), fill=(245, 250, 255, 220))
+    # --- A. ULTRA-HIGH-RES JEWEL ANIME EYE CANVAS (u: 0.00..0.455, v: 0.785..1.00) ---
+    ey_x0, ey_y0 = int(0.00 * sz), int(0.785 * sz)
+    ey_x1, ey_y1 = int(0.455 * sz), sz
+    # Clean luminous porcelain-white sclera background
+    dr.rectangle((ey_x0, ey_y0, ey_x1, ey_y1), fill=(228, 227, 236, 255))
 
-        # Thick dark sculpted upper lash line with subtle wing
-        lash_top = [
-            to_px(cx - sgn * 0.056, cy + 0.008),
-            to_px(cx - sgn * 0.028, cy - 0.024),
-            to_px(cx + sgn * 0.025, cy - 0.026),
-            to_px(cx + sgn * 0.068, cy - 0.012),
-            to_px(cx + sgn * 0.064, cy - 0.002),
-            to_px(cx + sgn * 0.024, cy - 0.015),
-            to_px(cx - sgn * 0.025, cy - 0.015),
-            to_px(cx - sgn * 0.052, cy + 0.010),
-        ]
-        dr.polygon(lash_top, fill=(ld, ld, ld + 8, 255))
-        # Delicate lower lid line
-        dr.line([
-            to_px(cx - sgn * 0.046, cy + 0.012),
-            to_px(cx, cy + 0.024),
-            to_px(cx + sgn * 0.050, cy + 0.006),
-        ], fill=(ld + 32, ld + 26, ld + 34, 210), width=4)
+    # Smooth anime upper-sclera cool-lavender lash cast shadow gradient
+    scl_h = int(0.068 * sz)
+    for dy in range(scl_h):
+        t = dy / float(max(1, scl_h))
+        alpha = int(135 * ((1.0 - t) ** 1.55))
+        dr.line([(ey_x0, ey_y0 + dy), (ey_x1, ey_y0 + dy)], fill=(142, 146, 188, alpha), width=1)
 
-        # Hair-matched sculpted eyebrow
-        brow_pts = [
-            to_px(cx - sgn * 0.054, cy - 0.044),
-            to_px(cx - sgn * 0.010, cy - 0.053),
-            to_px(cx + sgn * 0.042, cy - 0.051),
-            to_px(cx + sgn * 0.068, cy - 0.042),
-        ]
-        dr.line(brow_pts, fill=(*br, 235), width=8)
+    # Large luminous elliptical anime iris centered in the eye canvas
+    icx = int(0.228 * sz)
+    icy = int(0.892 * sz)
+    rx = int((0.138 if eye_style != "sharp" else 0.128) * sz)
+    ry = int((0.098 if eye_style == "bright" else 0.094) * sz)
 
-    # Sculpted gothic lips (Cupid's bow upper lip, gloss lower lip)
-    ly = 0.642
-    upper_lip = [
-        to_px(0.436, ly),
-        to_px(0.476, ly - 0.015),
-        to_px(0.500, ly - 0.009),
-        to_px(0.524, ly - 0.015),
-        to_px(0.564, ly),
-        to_px(0.500, ly + 0.004),
-    ]
-    lower_lip = [
-        to_px(0.440, ly),
-        to_px(0.500, ly + 0.003),
-        to_px(0.560, ly),
-        to_px(0.532, ly + 0.018),
-        to_px(0.500, ly + 0.021),
-        to_px(0.468, ly + 0.018),
-    ]
-    dr.polygon(lower_lip, fill=(*lp, 245))
-    dr.polygon(upper_lip, fill=(*lp_dk, 245))
-    # Lip gloss highlight
-    dr.ellipse((int(0.482 * sz), int((ly + 0.006) * sz), int(0.518 * sz), int((ly + 0.015) * sz)), fill=(*lp_hi, 160))
-    # Subtle mouth seam
-    dr.line([to_px(0.438, ly), to_px(0.500, ly + 0.003), to_px(0.562, ly)], fill=(65, 25, 32, 190), width=3)
+    ir_mid = tuple(int(c * 255) for c in iris_rgb)
+    ir_hi = tuple(int(c * 255) for c in iris_hi_rgb)
+    ir_dp = tuple(int(c * 255) for c in iris_deep_rgb)
+    ir_rim = tuple(max(8, int(c * 88)) for c in iris_deep_rgb)
 
-    im = im.filter(ImageFilter.GaussianBlur(radius=0.6))
+    # 1. Crisp dark outer limbal ring
+    dr.ellipse((icx - rx, icy - ry, icx + rx, icy + ry), fill=(*ir_rim, 255))
+    # 2. Rich main jewel iris body
+    dr.ellipse((icx - rx + 9, icy - ry + 7, icx + rx - 9, icy + ry - 7), fill=(*ir_mid, 255))
+    # 3. Deep saturated upper-half iris shade (iconic anime depth!)
+    dr.chord((icx - rx + 8, icy - ry + 6, icx + rx - 8, icy + ry - 6), start=185, end=355, fill=(*ir_dp, 215))
+    # 4. Luminous lower crescent jewel reflection glow! (Project Diva / Koikatsu signature!)
+    cr_rx = int(rx * 0.78)
+    cr_ry = int(ry * 0.56)
+    dr.ellipse((icx - cr_rx, icy + int(ry * 0.02), icx + cr_rx, icy + int(ry * 0.88)), fill=(*ir_hi, 235))
+    # Extra inner jewel bright core arc at bottom of iris
+    dr.ellipse((icx - int(rx * 0.52), icy + int(ry * 0.28), icx + int(rx * 0.52), icy + int(ry * 0.78)), fill=(255, 255, 255, 130))
+
+    # 5. Delicate radial anime crystalline iris filaments around pupil
+    for k in range(28):
+        ang = (k / 28.0) * math.tau
+        r_in = 0.36
+        r_out = 0.84 if (k % 2 == 0) else 0.72
+        x_a = icx + int(math.cos(ang) * rx * r_in)
+        y_a = icy + int(math.sin(ang) * ry * r_in)
+        x_b = icx + int(math.cos(ang) * rx * r_out)
+        y_b = icy + int(math.sin(ang) * ry * r_out)
+        col = (*ir_hi, 110) if math.sin(ang) > 0.0 else (*ir_rim, 95)
+        dr.line([(x_a, y_a), (x_b, y_b)], fill=col, width=3)
+
+    # 6. Crisp dark elliptical anime pupil (deep lustrous dark jewel tone)
+    prx = int(rx * 0.38)
+    pry = int(ry * 0.42)
+    dr.ellipse((icx - prx - 4, icy - pry - 4, icx + prx + 4, icy + pry + 4), fill=(*ir_dp, 210))
+    dr.ellipse((icx - prx, icy - pry, icx + prx, icy + pry), fill=(18, 12, 26, 255))
+
+    # 7. Crisp upper-iris shadow cast by upper eyelash
+    dr.chord((icx - rx + 6, icy - ry + 4, icx + rx - 6, icy + int(ry * 0.28)), start=185, end=355, fill=(18, 14, 34, 125))
+
+    # 8. TRIPLE CRISP ANIME SPECULAR CATCHLIGHTS!
+    # Primary large glossy oval highlight (upper-left)
+    hl1_x = icx - int(rx * 0.42)
+    hl1_y = icy - int(ry * 0.34)
+    dr.ellipse((hl1_x - 24, hl1_y - 18, hl1_x + 24, hl1_y + 18), fill=(255, 255, 255, 252))
+    # Secondary bright sparkling catchlight (lower-right)
+    hl2_x = icx + int(rx * 0.42)
+    hl2_y = icy + int(ry * 0.34)
+    dr.ellipse((hl2_x - 12, hl2_y - 10, hl2_x + 12, hl2_y + 10), fill=(250, 253, 255, 240))
+    # Tertiary micro-sparkle (upper-right)
+    hl3_x = icx + int(rx * 0.36)
+    hl3_y = icy - int(ry * 0.36)
+    dr.ellipse((hl3_x - 8, hl3_y - 7, hl3_x + 8, hl3_y + 7), fill=(255, 255, 255, 200))
+
+    # --- B. 3D SCULPTED EYELASH STRIP (u: 0.46..0.59, v: 0.785..1.00) ---
+    lx0, lx1 = int(0.460 * sz), int(0.592 * sz)
+    lash_c = tuple(int(c * 255) for c in lash_rgb)
+    lash_tip = tuple(min(255, int(c * 255 + 24)) for c in lash_rgb)
+    dr.rectangle((lx0, ey_y0, lx1, ey_y1), fill=(*lash_c, 255))
+    dr.rectangle((lx0, ey_y0, lx1, int(0.845 * sz)), fill=(*lash_tip, 255))
+
+    # --- C. 3D SCULPTED EYEBROW STRIP (u: 0.595..0.732, v: 0.785..1.00) ---
+    bx0, bx1 = int(0.595 * sz), int(0.732 * sz)
+    brow_c = tuple(int(c * 255) for c in brow_rgb)
+    brow_hi = tuple(min(255, int(c * 255 + 28)) for c in brow_rgb)
+    dr.rectangle((bx0, ey_y0, bx1, ey_y1), fill=(*brow_c, 255))
+    dr.rectangle((bx0, ey_y0, bx1, int(0.845 * sz)), fill=(*brow_hi, 255))
+
+    # --- D. 3D MOUTH CAVITY, PEARLESCENT TEETH & GLOSSY LIP STRIP (u: 0.735..1.00, v: 0.785..1.00) ---
+    mx0, mx1 = int(0.735 * sz), sz
+    # Upper band: delicate warm rose lip line + pearlescent white upper teeth!
+    dr.rectangle((mx0, ey_y0, mx1, int(0.836 * sz)), fill=(*tuple(int(c * 230) for c in lip_rgb), 255))
+    dr.rectangle((mx0, int(0.836 * sz), mx1, int(0.876 * sz)), fill=(250, 246, 248, 255))
+    # Middle band: rich coral-crimson anime interior palate!
+    dr.rectangle((mx0, int(0.875 * sz), mx1, int(0.940 * sz)), fill=(162, 54, 72, 255))
+    # Lower band: soft rosy anime tongue & lower lip gloss!
+    dr.rectangle((mx0, int(0.940 * sz), mx1, sz), fill=(224, 118, 134, 255))
+    dr.ellipse((int(0.79 * sz), int(0.925 * sz), int(0.945 * sz), int(0.985 * sz)), fill=(238, 140, 152, 220))
+
+    # Gentle supersample anti-alias filter -> crisp 512x512 output!
+    im = im.filter(ImageFilter.GaussianBlur(radius=0.45))
     im = im.resize((512, 512), Image.Resampling.LANCZOS)
     im.save(path, optimize=True)
     return im
 
 
-def paint_hair_texture(path, root_rgb, mid_rgb, tip_rgb, sheen_rgb, strand_freq=78.0):
-    """Paint anisotropic multi-strand hair texture with specular angel-ring highlight."""
+def paint_anime_hair_texture(path, root_rgb, mid_rgb, tip_rgb, sheen_rgb, strand_freq=14.0):
+    """Paint silky zero-moire Japanese anime hair texture with iconic angel-ring specular halo!
+
+    Uses clean low-to-mid frequency painted hair clusters (NEVER Nyquist-aliasing 78+ Hz noise!)
+    plus a smooth arched anime angel-ring highlight band just like Project Diva F / PSO2 / Koikatsu!
+    """
     sz = 1024
     u, v = _grid(sz)
     root = np.array(root_rgb, dtype=np.float32)[None, None, :]
@@ -221,29 +274,32 @@ def paint_hair_texture(path, root_rgb, mid_rgb, tip_rgb, sheen_rgb, strand_freq=
     tip = np.array(tip_rgb, dtype=np.float32)[None, None, :]
     shn = np.array(sheen_rgb, dtype=np.float32)[None, None, :]
 
-    # Vertical gradient root -> mid -> tip
-    t1 = np.clip(v / 0.45, 0.0, 1.0)[..., None]
-    t2 = np.clip((v - 0.45) / 0.55, 0.0, 1.0)[..., None]
+    # Smooth vertical anime gradient (richer shadow near scalp root -> vibrant mid -> silky bright tips)
+    t1 = np.clip(v / 0.42, 0.0, 1.0)[..., None]
+    t2 = np.clip((v - 0.42) / 0.58, 0.0, 1.0)[..., None]
     base = root * (1.0 - t1) + mid * t1
     base = base * (1.0 - t2) + tip * t2
 
-    # Fine multi-frequency anisotropic strands
-    s1 = np.sin(u * math.tau * strand_freq + np.sin(v * math.tau * 2.0) * 1.4)
-    s2 = np.sin(u * math.tau * (strand_freq * 2.3) + 1.1)
-    s3 = np.sin(u * math.tau * (strand_freq * 0.45) - 0.6)
-    strands = 0.86 + 0.10 * s1 + 0.06 * s2 + 0.08 * s3
-    img = base * strands[..., None]
+    # Clean painterly anime hair lock shading (low frequency — ZERO zebra moire at 512px or 128px!)
+    c1 = np.sin(u * math.tau * strand_freq + 0.4 * np.sin(v * math.pi * 2.0))
+    c2 = np.sin(u * math.tau * (strand_freq * 0.5) - 0.8)
+    c3 = np.cos(u * math.tau * (strand_freq * 2.0) + 0.5) * 0.35
+    locks = 0.91 + 0.075 * c1 + 0.055 * c2 + 0.025 * c3
+    img = base * locks[..., None]
 
-    # Dual silky specular angel-ring bands across the hair locks
-    ring1 = np.exp(-((v - 0.28 + 0.025 * np.sin(u * math.tau * 6.0)) / 0.075) ** 2)
-    ring2 = np.exp(-((v - 0.68 + 0.020 * np.cos(u * math.tau * 8.0)) / 0.095) ** 2) * 0.55
-    gloss = (ring1 + ring2) * np.clip(0.55 + 0.45 * s1, 0.0, 1.0) * 0.42
+    # Iconic Japanese Anime "Angel-Ring" Specular Halo (wavy luminous glossy ribbon across crown/mid locks!)
+    wave1 = 0.022 * np.sin(u * math.tau * 5.0) + 0.012 * np.cos(u * math.tau * 10.0)
+    ring1 = np.exp(-(((v - 0.27 + wave1) / 0.058) ** 2))
+    ring2 = np.exp(-(((v - 0.64 - wave1 * 0.8) / 0.078) ** 2)) * 0.40
+    # Crisp scalloped anime highlight modulation
+    scallop = np.clip(0.58 + 0.42 * np.sin(u * math.tau * (strand_freq * 0.75)), 0.0, 1.0)
+    gloss = (ring1 * 0.52 + ring2 * 0.32) * scallop
     img = img * (1.0 - gloss[..., None]) + shn * gloss[..., None]
     return _save_rgb(img, path)
 
 
 def paint_lace_texture(path, main_rgb, edge_rgb, style="victorian"):
-    """Paint 512x128 RGBA alpha-cutout lace/scallop hem texture."""
+    """Paint 512x128 RGBA crisp scalloped anime lace/frill hem texture."""
     w, h = 1024, 256
     u = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :]
     v = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
@@ -251,464 +307,575 @@ def paint_lace_texture(path, main_rgb, edge_rgb, style="victorian"):
     mc = np.array(main_rgb, dtype=np.float32)
     ec = np.array(edge_rgb, dtype=np.float32)
 
-    if style == "victorian":
-        # Crisp white ruffled maid lace with scalloped bottom & eyelet cutouts
+    if style == "cathedral":
+        # Mireille's delicate gothic cathedral arch black/indigo lace!
+        arches = 8.0
+        wave = 0.70 + 0.24 * np.abs(np.sin(u * math.pi * arches))
+        inside = v <= wave
+        eu = ((u * arches) % 1.0) - 0.5
+        ev = (v - 0.54) * 2.0
+        cutout = (eu * eu + ev * ev) < 0.075
+        border = (np.abs(v - wave) < 0.085) | (v < 0.14)
+        alpha = np.where(inside & (~cutout), 0.92, 0.0)
+        col = np.where(border[..., None], ec[None, None, :], mc[None, None, :])
+    elif style == "victorian":
         scallops = 10.0
         wave = 0.72 + 0.22 * np.abs(np.sin(u * math.pi * scallops))
         inside = v <= wave
-        eyelet_u = ((u * scallops) % 1.0) - 0.5
-        eyelet_v = (v - 0.56) * 2.1
-        hole = (eyelet_u * eyelet_u * 5.2 + eyelet_v * eyelet_v) < 0.075
-        pleat = 0.86 + 0.14 * np.sin(u * math.tau * 30.0)
-        border = np.abs(v - wave) < 0.07
-        col = np.where(border[..., None], ec[None, None, :], mc[None, None, :] * pleat[..., None])
-        alpha = np.where(inside & (~hole), 0.96, 0.0)
-        alpha = np.where(v < 0.18, 1.0, alpha)
-    elif style == "gothic_trim":
-        # Crisp scalloped gothic white hem (Nyx)
-        scallops = 12.0
-        wave = 0.65 + 0.26 * np.abs(np.sin(u * math.pi * scallops))
-        inside = v <= wave
-        border = np.abs(v - wave) < 0.08
+        eu = ((u * scallops) % 1.0) - 0.5
+        ev = (v - 0.56) * 2.1
+        eyelet = (eu * eu + ev * ev) < 0.045
+        border = (np.abs(v - wave) < 0.075) | (v < 0.13)
+        alpha = np.where(inside & (~eyelet), 0.96, 0.0)
         col = np.where(border[..., None], ec[None, None, :], mc[None, None, :])
-        alpha = np.where(inside, 0.95, 0.0)
+    elif style == "frost":
+        pts = 12.0
+        tri = 0.68 + 0.26 * (1.0 - np.abs(((u * pts) % 1.0) * 2.0 - 1.0))
+        inside = v <= tri
+        border = (np.abs(v - tri) < 0.09) | (v < 0.14)
+        alpha = np.where(inside, 0.94, 0.0)
+        col = np.where(border[..., None], ec[None, None, :], mc[None, None, :])
+    elif style == "gold_trim":
+        scallops = 14.0
+        wave = 0.76 + 0.18 * np.abs(np.sin(u * math.pi * scallops))
+        inside = v <= wave
+        border = (np.abs(v - wave) < 0.11) | (v < 0.15)
+        alpha = np.where(inside, 0.97, 0.0)
+        col = np.where(border[..., None], ec[None, None, :], mc[None, None, :])
     else:
-        # Filigree vampire/baroque scalloped dark-crimson lace (Vesper / Isolde / Seraphine)
-        scallops = 8.0
-        wave = 0.62 + 0.30 * np.abs(np.sin(u * math.pi * scallops))
+        scallops = 9.0
+        wave = 0.68 + 0.26 * np.abs(np.sin(u * math.pi * scallops))
         inside = v <= wave
         eu = ((u * scallops) % 1.0) - 0.5
-        ev = (v - 0.48) * 1.8
-        hole = (eu * eu * 4.0 + ev * ev) < 0.085
-        border = np.abs(v - wave) < 0.09
+        ev = (v - 0.55) * 1.9
+        cutout = (eu * eu + ev * ev) < 0.065
+        border = (np.abs(v - wave) < 0.085) | (v < 0.14)
+        alpha = np.where(inside & (~cutout), 0.93, 0.0)
         col = np.where(border[..., None], ec[None, None, :], mc[None, None, :])
-        alpha = np.where(inside & (~hole), 0.92, 0.0)
-        alpha = np.where(v < 0.15, 0.95, alpha)
 
     arr[..., :3] = col
     arr[..., 3] = alpha
-    return _save_rgba(arr, path, target=(512, 128))
+    return _save_rgba(arr, path)
 
 
-def generate_character_textures(char_id, tex_dir):
-    """Generate all 9 PBR-baked textures for one of the 6 new fighters."""
-    os.makedirs(tex_dir, exist_ok=True)
-    p = lambda suffix: os.path.join(tex_dir, f"{char_id}_{suffix}.png")
+def _soft_skin_decollete(u, v, skin_rgb, shadow_rgb):
+    """Paint warm anime upper-chest skin with subtle collarbone & sternum contour (zero blown-out flat white!)."""
+    sk = np.array(skin_rgb, dtype=np.float32)[None, None, :]
+    sh = np.array(shadow_rgb, dtype=np.float32)[None, None, :]
+    out = np.ones((u.shape[1], u.shape[1], 3), dtype=np.float32) * sk
+    # Subtle soft neck-base and collarbone peach-shadow
+    clav = (
+        np.exp(-(((v - 0.09) / 0.032) ** 2)) * np.exp(-(((np.abs(u - 0.50) - 0.10) / 0.075) ** 2)) * 0.22
+        + np.exp(-(((u - 0.50) / 0.032) ** 2 + ((v - 0.28) / 0.09) ** 2)) * 0.24
+    )
+    out = _mix(out, sh, np.clip(clav, 0.0, 0.35))
+    return out
+
+
+def generate_character_textures(char_id, out_dir):
+    """Generate all 9 supersampled 3D anime textures for any of the 7 Queen's Battleground fighters."""
+    os.makedirs(out_dir, exist_ok=True)
     sz = 1024
     u, v = _grid(sz)
-    weave = _fabric_weave(u, v)
+    p = lambda suffix: os.path.join(out_dir, f"{char_id}_{suffix}.png")
 
-    # ------------------------------------------------------------------
-    # 1. LISETTE — Mint-haired Victorian Gothic Maid (Ref 1.png)
-    # ------------------------------------------------------------------
-    if char_id == "lisette":
-        skin = (0.84, 0.73, 0.70)
-        paint_head_texture(p("head"), skin, (0.20, 0.62, 0.48), (0.58, 0.92, 0.78),
-                           (0.24, 0.54, 0.44), (0.82, 0.38, 0.44), blush_rgb=(0.96, 0.62, 0.64))
-        paint_hair_texture(p("hair"), (0.24, 0.56, 0.44), (0.44, 0.80, 0.64),
-                           (0.32, 0.68, 0.54), (0.82, 0.99, 0.90), strand_freq=84.0)
-        # Body: Black maid bodice with crisp white apron bib, ruffled bib edges, & black bow tie!
-        body = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.08, 0.085, 0.105], dtype=np.float32)
-        body += weave[..., None]
-        # Skin neck/collarbone above V < 0.22
-        collar_mask = v < (0.22 - 0.04 * np.exp(-((u - 0.50) / 0.12) ** 2))
-        body = np.where(collar_mask[..., None], np.array(skin, dtype=np.float32), body)
-        # Crisp white square-cut Victorian maid bib at front center (|u - 0.5| < 0.13, v > 0.20)
-        bib = (np.abs(u - 0.50) < 0.125) & (v >= 0.20) & (v <= 0.95)
-        bib_inner = (np.abs(u - 0.50) < 0.082) & (v >= 0.40) & (v <= 0.82)
-        bib_white = np.array([0.82, 0.83, 0.86], dtype=np.float32) * (0.94 + 0.06 * np.sin(u * math.tau * 45.0))[..., None]
-        body = np.where(bib[..., None], bib_white, body)
-        # Dark central pinafore panel framed by white bib straps (matching 1.png!)
-        body = np.where(bib_inner[..., None], np.array([0.09, 0.095, 0.12], dtype=np.float32) + weave[..., None], body)
-        # White waistband at bottom V > 0.85
-        waist = v > 0.85
-        body = np.where(waist[..., None], bib_white * 0.95, body)
-        # Crisp white collar trim + fine pleated seam along Victorian apron bib
-        bib_ruffle = (np.abs(np.abs(u - 0.50) - 0.125) < 0.012) & (v >= 0.20) & (v <= 0.88)
-        body = np.where(bib_ruffle[..., None], np.array([0.72, 0.74, 0.78], dtype=np.float32), body)
+    # Warm translucent anime skin palettes (NEVER cool grey!)
+    WARM_SKIN = (0.850, 0.715, 0.648)
+    WARM_SHD  = (0.740, 0.548, 0.508)
+    PORC_SKIN = (0.858, 0.758, 0.730)
+    PORC_SHD  = (0.732, 0.588, 0.582)
+
+    # =========================================================================
+    # 0. MIREILLE — Midnight-violet gothic confessor (obsidian & carmine sweetheart corset)
+    # =========================================================================
+    if char_id == "mireille":
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=WARM_SKIN, skin_shadow_rgb=WARM_SHD, blush_rgb=(0.96, 0.64, 0.67),
+            iris_rgb=(0.44, 0.42, 0.88), iris_hi_rgb=(0.74, 0.80, 1.00), iris_deep_rgb=(0.20, 0.18, 0.52),
+            brow_rgb=(0.20, 0.16, 0.34), lash_rgb=(0.09, 0.07, 0.14), lip_rgb=(0.86, 0.48, 0.54),
+            eye_style="balanced",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.11, 0.09, 0.24), mid_rgb=(0.22, 0.17, 0.42),
+            tip_rgb=(0.30, 0.22, 0.52), sheen_rgb=(0.72, 0.68, 0.96), strand_freq=14.0,
+        )
+        # Body: Warm décolletage with glowing crimson stigmata cross + black & carmine sweetheart lace-up corset!
+        body = _soft_skin_decollete(u, v, WARM_SKIN, WARM_SHD)
+        front = np.abs(u - 0.50) < 0.30
+        sweet = 0.235 - 0.048 * np.cos(np.clip((u - 0.50) / 0.18, -1.0, 1.0) * math.pi)
+        corset_m = (v > sweet) | (~front & (v > 0.20))
+        obsidian = np.array([0.13, 0.11, 0.16], dtype=np.float32)
+        carmine = np.array([0.74, 0.12, 0.19], dtype=np.float32)
+        gold = np.array([0.78, 0.66, 0.42], dtype=np.float32)
+        # Subtle vertical corset boning seams
+        boning = 0.90 + 0.10 * np.cos(u * math.tau * 18.0)
+        body = np.where(corset_m[..., None], obsidian * boning[..., None], body)
+        # Crimson gothic piping along bust seams & sweetheart neckline
+        piping = (
+            (np.abs(v - sweet) < 0.015) & front
+            | (corset_m & (np.abs(np.abs(u - 0.50) - 0.072) < 0.010))
+            | (corset_m & (np.abs(np.abs(u - 0.50) - 0.155) < 0.009))
+        )
+        body = np.where(piping[..., None], carmine, body)
+        # Delicate black shoulder straps
+        straps = (~corset_m) & (np.abs(np.abs(u - 0.50) - 0.122) < 0.015) & (v > 0.05)
+        body = np.where(straps[..., None], obsidian, body)
+        # Silver corset eyelets down center front
+        eyelet_v = ((v * 26.0) % 1.0) - 0.5
+        eyelets = corset_m & (v > 0.28) & (v < 0.84) & (np.abs(np.abs(u - 0.50) - 0.022) < 0.008) & (np.abs(eyelet_v) < 0.18)
+        body = np.where(eyelets[..., None], np.array([0.82, 0.80, 0.90], dtype=np.float32), body)
+        # Glowing carmine stigmata cross on upper sternum
+        st_v = (np.abs(u - 0.50) < 0.007) & (v > 0.11) & (v < 0.20)
+        st_h = (np.abs(v - 0.145) < 0.007) & (np.abs(u - 0.50) < 0.028)
+        st_g = np.exp(-(((u - 0.50) / 0.032) ** 2 + ((v - 0.145) / 0.038) ** 2)) * 0.35 * (~corset_m)
+        body = np.where((st_v | st_h)[..., None] & (~corset_m[..., None]), carmine * 1.15, body)
+        body = np.clip(body + st_g[..., None] * carmine, 0.0, 1.0)
         _save_rgb(body, p("body"))
 
-        # Skirt: Deep jet-black box-pleated Victorian maid skirt with crisp twin white lace bands!
-        pleat = 0.68 + 0.32 * (0.5 + 0.5 * np.sin(u * math.tau * 16.0))
-        skirt = np.array([0.08, 0.085, 0.11], dtype=np.float32)[None, None, :] * pleat[..., None] + weave[..., None] * 0.6
-        # Double crisp white ruffled trim stripes near mid-lower and hem (matching 1.png!)
-        band1 = (v > 0.58) & (v < 0.66)
-        band2 = (v > 0.84) & (v < 0.94)
-        white_frill = np.array([0.82, 0.83, 0.87], dtype=np.float32) * (0.86 + 0.14 * np.sin(u * math.tau * 36.0))[..., None]
-        skirt = np.where((band1 | band2)[..., None], white_frill, skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.95, 0.95, 0.98), (0.82, 0.85, 0.90), style="victorian")
+        # Skirt: Alternating 16-pleat crimson & obsidian gothic box pleats with ornate hem trim!
+        pleats = np.sin(u * math.tau * 8.0)
+        sk_col = np.where((pleats > 0.0)[..., None], carmine * (0.86 + 0.16 * pleats[..., None]), obsidian * (0.88 + 0.14 * np.abs(pleats[..., None])))
+        hem = (v > 0.84) & (v < 0.94)
+        scroll = np.abs(v - (0.89 + 0.025 * np.sin(u * math.tau * 16.0))) < 0.014
+        sk_col = np.where((hem & scroll)[..., None], carmine * 1.08, np.where(hem[..., None], obsidian * 0.78, sk_col))
+        sk_col *= (0.76 + 0.24 * v)[..., None]
+        _save_rgb(sk_col, p("skirt"))
+        paint_lace_texture(p("lace"), (0.12, 0.10, 0.16), (0.36, 0.14, 0.22), style="cathedral")
 
-        # Arm: Puffed black maid sleeve (V < 0.36) + white lace cuff + bare porcelain forearm/hand (V >= 0.39) + wrist lace!
-        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        puff = v < 0.35
-        puff_col = np.array([0.085, 0.09, 0.115], dtype=np.float32) * (0.84 + 0.16 * np.cos(u * math.tau * 12.0))[..., None]
-        arm = np.where(puff[..., None], puff_col, arm)
-        cuff1 = (v >= 0.34) & (v < 0.395)
-        cuff2 = (v >= 0.67) & (v < 0.725)
-        arm = np.where((cuff1 | cuff2)[..., None], np.array([0.82, 0.83, 0.87], dtype=np.float32), arm)
+        # Arm: Crimson & obsidian striped puff shoulder (v<0.26), obsidian sleeve, red cuff (v~0.76), fingerless glove & warm skin fingers!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * obsidian
+        puff_stripe = (v < 0.27) & (np.sin(u * math.tau * 4.0) > 0.0)
+        arm = np.where(puff_stripe[..., None], carmine, arm)
+        cuff = (v > 0.72) & (v < 0.79)
+        arm = np.where(cuff[..., None], carmine, arm)
+        fingers = v > 0.87
+        arm = np.where(fingers[..., None], np.array(WARM_SKIN, dtype=np.float32), arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Opaque charcoal-black tights (matching 1.png!)
-        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.095, 0.095, 0.115], dtype=np.float32)
-        legs *= (0.85 + 0.18 * np.sin(u * math.pi))[..., None]
+        # Legs: Warm anime ivory thigh -> violet stocking cuff near knee!
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array(WARM_SKIN, dtype=np.float32)
+        thigh_ao = np.clip((0.18 - v) / 0.18, 0.0, 1.0) * 0.28
+        legs = _mix(legs, np.array(WARM_SHD, dtype=np.float32)[None, None, :], thigh_ao)
+        violet_top = v > 0.78
+        legs = np.where(violet_top[..., None], np.array([0.36, 0.22, 0.56], dtype=np.float32), legs)
         _save_rgb(legs, p("legs"))
 
-        # Boots: Black opaque stocking calves (V < 0.78) + glossy black Mary-Jane shoes (V >= 0.78)
-        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.09, 0.09, 0.11], dtype=np.float32)
-        shoe = v >= 0.78
-        boots = np.where(shoe[..., None], np.array([0.055, 0.055, 0.072], dtype=np.float32) +
-                         0.06 * np.exp(-((u - 0.5) / 0.25) ** 2)[..., None], boots)
-        strap = (v > 0.78) & (v < 0.815)
-        boots = np.where(strap[..., None], np.array([0.22, 0.22, 0.26], dtype=np.float32), boots)
+        # Boots: Deep charcoal-violet gothic leather platform boots + purple cuff & sole + silver buckle!
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.19, 0.17, 0.25], dtype=np.float32)
+        boots = np.where((v < 0.10)[..., None], np.array([0.38, 0.24, 0.58], dtype=np.float32), boots)
+        boots = np.where(((v > 0.68) & (v < 0.74))[..., None], np.array([0.74, 0.76, 0.86], dtype=np.float32), boots)
+        boots = np.where((v > 0.90)[..., None], np.array([0.32, 0.18, 0.48], dtype=np.float32), boots)
+        boots *= (0.86 + 0.14 * np.cos((u - 0.5) * math.tau))[..., None]
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Crisp white pleated maid apron with rich baked fold AO + gold hair clip zone
-        acc = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.82, 0.83, 0.87], dtype=np.float32)
-        apron_fold = (0.78 + 0.16 * np.sin(u * math.tau * 16.0) + 0.06 * np.sin(v * math.pi))
-        acc = acc * apron_fold[..., None]
-        # Gold trim strip at V < 0.14 (used by hair clips)
-        gold = _brushed_metal(u, v, (0.76, 0.60, 0.24), (0.98, 0.88, 0.52))
-        acc = np.where((v < 0.15)[..., None], gold, acc)
-        # Black bow zone at V in [0.15, 0.28]
-        acc = np.where(((v >= 0.15) & (v < 0.28))[..., None], np.array([0.07, 0.075, 0.095], dtype=np.float32), acc)
-        # Scalloped apron embroidery near bottom V > 0.86
-        emb = (v > 0.86) & (v < 0.93)
-        acc = np.where(emb[..., None], acc * 0.86, acc)
+        # Accessories: Gothic beveled steel knee-guards, ruby choker & carmine ribbons!
+        acc = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.52, 0.54, 0.66], dtype=np.float32)
+        acc = np.where((v > 0.55)[..., None], carmine, acc)
+        acc = np.where(((v > 0.42) & (v <= 0.55))[..., None], obsidian, acc)
+        acc *= (0.86 + 0.18 * np.sin(u * math.tau * 3.0))[..., None]
         _save_rgb(acc, p("accessories"))
 
-    # ------------------------------------------------------------------
-    # 2. ISOLDE — Ice-Armored Frost Sovereign Queen (Ref 2.png)
-    # ------------------------------------------------------------------
+    # =========================================================================
+    # 1. LISETTE — Mint-haired Victorian Gothic Maid (concept 1.png)
+    # =========================================================================
+    elif char_id == "lisette":
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=WARM_SKIN, skin_shadow_rgb=WARM_SHD, blush_rgb=(0.98, 0.64, 0.68),
+            iris_rgb=(0.20, 0.74, 0.58), iris_hi_rgb=(0.68, 1.00, 0.88), iris_deep_rgb=(0.08, 0.36, 0.28),
+            brow_rgb=(0.26, 0.56, 0.44), lash_rgb=(0.09, 0.10, 0.14), lip_rgb=(0.92, 0.54, 0.58),
+            eye_style="bright",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.24, 0.58, 0.46), mid_rgb=(0.45, 0.82, 0.68),
+            tip_rgb=(0.58, 0.90, 0.78), sheen_rgb=(0.88, 1.00, 0.95), strand_freq=14.0,
+        )
+        # Body: Warm anime ivory chest + black maid bodice + crisp ruffled white front pinafore straps!
+        body = _soft_skin_decollete(u, v, WARM_SKIN, WARM_SHD)
+        front = np.abs(u - 0.50) < 0.30
+        bodice_m = (v > 0.20) | (~front & (v > 0.17))
+        charcoal = np.array([0.11, 0.12, 0.16], dtype=np.float32)
+        ivory = np.array([0.84, 0.84, 0.88], dtype=np.float32)
+        body = np.where(bodice_m[..., None], charcoal, body)
+        # Crisp white rectangular pinafore bib & twin ruffled shoulder straps matching 1.png!
+        bib_outer = front & (v > 0.21) & (v < 0.78) & (np.abs(u - 0.50) < 0.145)
+        bib_inner = front & (v > 0.36) & (v < 0.72) & (np.abs(u - 0.50) < 0.085)
+        bib_white = bib_outer & (~bib_inner)
+        straps = (v > 0.08) & (v <= 0.22) & (np.abs(np.abs(u - 0.50) - 0.115) < 0.022)
+        waist_band = (v > 0.74) & (v < 0.83)
+        body = np.where((bib_white | straps | waist_band)[..., None], ivory, body)
+        # Soft cloth fold shading on white bib
+        fold = 0.93 + 0.07 * np.cos(u * math.tau * 22.0)
+        body = np.where(bib_white[..., None], body * fold[..., None], body)
+        _save_rgb(body, p("body"))
+
+        # Skirt: Black gothic pleated maid skirt with twin crisp white ribbon bands + white front apron panel!
+        pleat = 0.84 + 0.16 * np.cos(u * math.tau * 18.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * charcoal * pleat[..., None]
+        w_band1 = (v > 0.76) & (v < 0.83)
+        w_band2 = (v > 0.88) & (v < 0.96)
+        sk = np.where((w_band1 | w_band2)[..., None], ivory * (0.92 + 0.08 * pleat[..., None]), sk)
+        sk *= (0.80 + 0.20 * v)[..., None]
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.96, 0.96, 0.98), (0.80, 0.84, 0.90), style="victorian")
+
+        # Arm: Black puff shoulder sleeve (v < 0.27), white ruffle trim, bare warm anime arm, crisp white cuff!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array(WARM_SKIN, dtype=np.float32)
+        arm = np.where((v < 0.25)[..., None], charcoal, arm)
+        arm = np.where(((v >= 0.25) & (v < 0.29))[..., None], ivory, arm)
+        arm = np.where(((v > 0.72) & (v < 0.79))[..., None], ivory, arm)
+        _save_rgb(arm, p("arm"))
+
+        # Legs & Boots: Sleek dark-navy-black sheer anime stockings & glossy black Mary Janes!
+        st_sh = 0.86 + 0.14 * np.cos((u - 0.5) * math.tau)
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.13, 0.13, 0.18], dtype=np.float32) * st_sh[..., None]
+        _save_rgb(legs, p("legs"))
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.12, 0.12, 0.17], dtype=np.float32) * st_sh[..., None]
+        boots = np.where((v > 0.74)[..., None], np.array([0.08, 0.08, 0.11], dtype=np.float32), boots)
+        boots = np.where(((v > 0.73) & (v < 0.77))[..., None], np.array([0.66, 0.68, 0.76], dtype=np.float32), boots)
+        _save_rgb(boots, p("boots"))
+
+        # Accessories: Crisp white ruffled apron (v<0.55), black satin bow (0.55..0.80), gold hair clips (v>0.80)
+        acc = np.ones((sz, sz, 3), dtype=np.float32) * ivory
+        acc *= (0.92 + 0.08 * np.cos(u * math.tau * 14.0))[..., None]
+        acc = np.where(((v >= 0.55) & (v < 0.80))[..., None], charcoal, acc)
+        acc = np.where((v >= 0.80)[..., None], np.array([0.90, 0.74, 0.28], dtype=np.float32), acc)
+        _save_rgb(acc, p("accessories"))
+
+    # =========================================================================
+    # 2. ISOLDE — Frost Sovereign Knight Queen (concept 2.png)
+    # =========================================================================
     elif char_id == "isolde":
-        skin = (0.82, 0.77, 0.80)
-        paint_head_texture(p("head"), skin, (0.24, 0.58, 0.92), (0.68, 0.90, 1.00),
-                           (0.45, 0.66, 0.82), (0.74, 0.42, 0.50), blush_rgb=(0.86, 0.68, 0.74))
-        paint_hair_texture(p("hair"), (0.42, 0.66, 0.84), (0.64, 0.86, 0.97),
-                           (0.50, 0.78, 0.95), (0.92, 0.98, 1.00), strand_freq=72.0)
-
-        steel = _brushed_metal(u, v, (0.36, 0.42, 0.52), (0.74, 0.80, 0.89))
-        royal_blue = np.array([0.12, 0.36, 0.66], dtype=np.float32)[None, None, :] * (0.88 + 0.12 * np.sin(u * math.tau * 18.0))[..., None] + weave[..., None]
-
-        # Body: Gleaming sculpted silver breastplate over royal-blue velvet waist corset!
-        body = steel.copy()
-        # High porcelain throat above V < 0.16
-        body = np.where((v < 0.16)[..., None], np.array(skin, dtype=np.float32), body)
-        # Royal blue side/waist gussets framing armored sternum plate
-        blue_panel = (v > 0.48) & (np.abs(u - 0.50) > 0.14) & (np.abs(u - 0.50) < 0.38)
-        body = np.where(blue_panel[..., None], royal_blue, body)
-        # Engraved frost-silver breastplate seam lines & center filigree diamond
-        seam = (np.abs(v - 0.45) < 0.015) | (np.abs(u - 0.50) < 0.012)
-        body = np.where((seam & (v > 0.18))[..., None], np.array([0.36, 0.44, 0.56], dtype=np.float32), body)
-        gem = (((u - 0.50) / 0.032) ** 2 + ((v - 0.34) / 0.042) ** 2) < 1.0
-        body = np.where(gem[..., None], np.array([0.38, 0.82, 1.00], dtype=np.float32), body)
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=PORC_SKIN, skin_shadow_rgb=PORC_SHD, blush_rgb=(0.95, 0.68, 0.74),
+            iris_rgb=(0.24, 0.58, 0.96), iris_hi_rgb=(0.74, 0.94, 1.00), iris_deep_rgb=(0.10, 0.26, 0.62),
+            brow_rgb=(0.36, 0.56, 0.74), lash_rgb=(0.08, 0.10, 0.18), lip_rgb=(0.88, 0.54, 0.60),
+            eye_style="sharp",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.34, 0.62, 0.86), mid_rgb=(0.56, 0.82, 0.96),
+            tip_rgb=(0.74, 0.92, 1.00), sheen_rgb=(0.94, 0.99, 1.00), strand_freq=14.0,
+        )
+        # Body: Warm porcelain décolletage + sculpted articulated silver-plate anime cuirass + cobalt inset + sapphire gem!
+        body = _soft_skin_decollete(u, v, PORC_SKIN, PORC_SHD)
+        silver = np.array([0.78, 0.84, 0.92], dtype=np.float32)
+        steel_dk = np.array([0.42, 0.49, 0.64], dtype=np.float32)
+        cobalt = np.array([0.14, 0.36, 0.74], dtype=np.float32)
+        ice_gem = np.array([0.38, 0.88, 1.00], dtype=np.float32)
+        cuirass = v > 0.17
+        sheen = 0.86 + 0.18 * np.cos((u - 0.5) * math.tau * 2.0) * np.sin(v * math.pi)
+        body = np.where(cuirass[..., None], np.clip(silver * sheen[..., None], 0.0, 1.0), body)
+        # Cobalt side waist gussets & filigree center panel
+        side_blue = cuirass & (v > 0.45) & (np.abs(u - 0.50) > 0.13) & (np.abs(u - 0.50) < 0.30)
+        body = np.where(side_blue[..., None], cobalt, body)
+        # Armor plate trim ribs
+        ribs = cuirass & ((np.abs(v - 0.44) < 0.015) | (np.abs(v - 0.68) < 0.014) | (np.abs(u - 0.50) < 0.016))
+        body = np.where(ribs[..., None], steel_dk, body)
+        # Glowing sapphire breastplate jewel
+        gem = ((u - 0.50) / 0.036) ** 2 + ((v - 0.31) / 0.038) ** 2 < 1.0
+        body = np.where(gem[..., None], ice_gem, body)
         _save_rgb(body, p("body"))
 
-        # Skirt: Floor-length royal-blue velvet gown with luminous ice-silver filigree hem!
-        fold = 0.74 + 0.26 * (0.5 + 0.5 * np.sin(u * math.tau * 12.0))
-        skirt = np.array([0.11, 0.38, 0.70], dtype=np.float32)[None, None, :] * fold[..., None]
-        # Luminous cerulean center tabard gradient
-        grad = np.clip((v - 0.15) / 0.85, 0.0, 1.0)[..., None]
-        skirt = skirt * (1.0 - 0.22 * grad) + np.array([0.24, 0.62, 0.90], dtype=np.float32) * (0.28 * grad)
-        # Delicate frosted silver Gothic lancet filigree lines along hem (V in [0.84, 0.97])
-        fil_band = (v > 0.85) & (v < 0.96)
-        arch = np.abs(v - (0.95 - 0.08 * np.abs(np.sin(u * math.pi * 16.0)))) < 0.009
-        dia = (np.abs(v - 0.905) + np.abs(((u * 16.0) % 1.0) - 0.5) * 0.14) < 0.022
-        edge_trim = (np.abs(v - 0.845) < 0.009) | (np.abs(v - 0.965) < 0.011)
-        skirt = np.where(((fil_band & (arch | dia)) | edge_trim)[..., None], np.array([0.72, 0.84, 0.94], dtype=np.float32), skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.76, 0.90, 0.98), (0.42, 0.74, 0.96), style="baroque")
+        # Skirt: Royal-blue frost velvet split gown with ornate silver gothic hem embroidery!
+        fold = 0.82 + 0.20 * np.cos(u * math.tau * 12.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * cobalt * fold[..., None]
+        sk *= (0.78 + 0.24 * v)[..., None]
+        fil_band = (v > 0.82) & (v < 0.94)
+        fil_pat = np.abs(v - (0.88 + 0.026 * np.sin(u * math.tau * 12.0))) < 0.015
+        sk = np.where((fil_band & fil_pat)[..., None], silver * 1.05, sk)
+        sk = np.where(((np.abs(v - 0.82) < 0.014) | (np.abs(v - 0.94) < 0.014))[..., None], silver, sk)
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.80, 0.92, 1.00), (0.40, 0.72, 0.98), style="frost")
 
-        # Arm: Articulated silver steel vambraces & dark slate armored gauntlets
-        arm = steel.copy()
-        arm = np.where((v > 0.74)[..., None], _brushed_metal(u, v, (0.22, 0.26, 0.34), (0.52, 0.58, 0.68)), arm)
-        ring = (np.abs(v - 0.38) < 0.018) | (np.abs(v - 0.68) < 0.018)
-        arm = np.where(ring[..., None], np.array([0.32, 0.56, 0.82], dtype=np.float32), arm)
+        # Arm: Articulated silver knight pauldrons & steel gauntlets with cobalt bands!
+        arm_sh = 0.86 + 0.16 * np.cos(u * math.tau)
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * silver * arm_sh[..., None]
+        arm = np.where(((v > 0.22) & (v < 0.26) | (v > 0.48) & (v < 0.52))[..., None], cobalt, arm)
+        arm = np.where((v > 0.76)[..., None], steel_dk * 1.15, arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Dark steel-blue armored under-leggings
-        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.14, 0.24, 0.42], dtype=np.float32) + weave[..., None]
+        # Legs & Boots: Cobalt under-tights + gleaming silver articulated plate greaves & sabatons!
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * cobalt * (0.85 + 0.15 * np.cos((u - 0.5) * math.tau))[..., None]
         _save_rgb(legs, p("legs"))
-
-        # Boots: Gleaming silver-steel plated greaves & armored sabatons
-        boots = steel.copy()
-        plate_seams = (np.abs(v - 0.26) < 0.015) | (np.abs(v - 0.52) < 0.015) | (np.abs(v - 0.76) < 0.015)
-        boots = np.where(plate_seams[..., None], np.array([0.28, 0.34, 0.44], dtype=np.float32), boots)
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * silver * (0.85 + 0.17 * np.cos((u - 0.5) * math.tau))[..., None]
+        boots = np.where(((v > 0.10) & (v < 0.14) | (v > 0.62) & (v < 0.66))[..., None], steel_dk, boots)
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Mirror-bright Gothic silver crown, segmented steel hip-tassets & pauldrons!
-        acc = _brushed_metal(u, v, (0.42, 0.49, 0.60), (0.82, 0.88, 0.96))
-        seg = (np.sin(v * math.tau * 8.0) > 0.86)
-        acc = np.where(seg[..., None], np.array([0.28, 0.36, 0.48], dtype=np.float32), acc)
-        # Ice sapphire jewels near V < 0.16 (crown diadem)
-        acc = np.where(((v < 0.12) & (np.abs(u - 0.50) < 0.08))[..., None], np.array([0.36, 0.84, 1.00], dtype=np.float32), acc)
+        # Accessories: Articulated silver tasset plates (v<0.58) + multi-spire frost crown & crystal (v>=0.58)
+        acc = np.ones((sz, sz, 3), dtype=np.float32) * silver
+        t_lines = (v < 0.58) & (np.abs(((v * 14.0) % 1.0) - 0.5) < 0.09)
+        acc = np.where(t_lines[..., None], steel_dk, acc)
+        acc = np.where((v > 0.78)[..., None], ice_gem, acc)
         _save_rgb(acc, p("accessories"))
 
-    # ------------------------------------------------------------------
-    # 3. AKANE — Horned Crimson Oni Empress (Ref 3.png)
-    # ------------------------------------------------------------------
+    # =========================================================================
+    # 3. AKANE — Horned Ember Oni Noble (concept 3.png)
+    # =========================================================================
     elif char_id == "akane":
-        skin = (0.85, 0.74, 0.69)
-        paint_head_texture(p("head"), skin, (0.78, 0.16, 0.18), (0.98, 0.48, 0.28),
-                           (0.68, 0.58, 0.52), (0.80, 0.26, 0.30), blush_rgb=(0.94, 0.56, 0.54))
-        paint_hair_texture(p("hair"), (0.72, 0.64, 0.58), (0.90, 0.84, 0.78),
-                           (0.84, 0.76, 0.70), (1.00, 0.97, 0.93), strand_freq=76.0)
-
-        crimson = np.array([0.66, 0.09, 0.12], dtype=np.float32)[None, None, :]
-        gold = _brushed_metal(u, v, (0.66, 0.46, 0.13), (0.92, 0.76, 0.34))
-
-        # Body: Ornate crimson crossover kimono-bodice with golden V-lapel & dark gold-brocade obi sash!
-        body = crimson * (0.90 + 0.10 * np.sin(u * math.tau * 20.0))[..., None] + weave[..., None]
-        # Skin V-neckline
-        vneck = (v < 0.34) & (np.abs(u - 0.50) < np.clip(0.11 * (1.0 - v / 0.34), 0.0, 0.12))
-        body = np.where(vneck[..., None], np.array(skin, dtype=np.float32), body)
-        # Diagonal gold kimono lapel piping
-        lapel = (v < 0.58) & (np.abs(np.abs(u - 0.50) - np.clip(0.115 * (1.0 - v / 0.54), 0.0, 0.14)) < 0.024)
-        body = np.where(lapel[..., None], gold, body)
-        # Dark obsidian & gold obi sash at waist (V in [0.64, 0.88])
-        obi = (v >= 0.64) & (v <= 0.88)
-        obi_col = np.array([0.11, 0.08, 0.09], dtype=np.float32) * (0.9 + 0.1 * np.sin(u * math.tau * 32.0))[..., None]
-        body = np.where(obi[..., None], obi_col, body)
-        obi_trim = (np.abs(v - 0.64) < 0.022) | (np.abs(v - 0.88) < 0.022)
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=WARM_SKIN, skin_shadow_rgb=WARM_SHD, blush_rgb=(0.98, 0.62, 0.60),
+            iris_rgb=(0.88, 0.28, 0.18), iris_hi_rgb=(1.00, 0.78, 0.34), iris_deep_rgb=(0.44, 0.08, 0.06),
+            brow_rgb=(0.64, 0.55, 0.50), lash_rgb=(0.12, 0.08, 0.10), lip_rgb=(0.90, 0.50, 0.48),
+            eye_style="sharp",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.62, 0.54, 0.50), mid_rgb=(0.86, 0.80, 0.75),
+            tip_rgb=(0.95, 0.90, 0.86), sheen_rgb=(1.00, 0.97, 0.94), strand_freq=14.0,
+        )
+        # Body: Warm ivory V-neckline + crimson brocade kimono bodice + gold V-collar + black/gold obi!
+        body = _soft_skin_decollete(u, v, WARM_SKIN, WARM_SHD)
+        crimson = np.array([0.66, 0.11, 0.15], dtype=np.float32)
+        crim_dk = np.array([0.46, 0.06, 0.10], dtype=np.float32)
+        gold = np.array([0.92, 0.74, 0.28], dtype=np.float32)
+        obi_blk = np.array([0.11, 0.09, 0.12], dtype=np.float32)
+        front = np.abs(u - 0.50) < 0.24
+        # Traditional kimono V-neck opening cleanly revealing warm ivory décolletage!
+        v_open = front & (v < 0.34) & (np.abs(u - 0.50) < np.maximum(0.0, (0.34 - v) * 0.32))
+        v_gold = front & (v < 0.42) & (np.abs(np.abs(u - 0.50) - np.maximum(0.0, (0.34 - v) * 0.32)) < 0.028) & (~v_open)
+        body = np.where((~v_open)[..., None], crimson, body)
+        body = np.where(v_gold[..., None], gold, body)
+        # Crisp structured black-and-gold brocade Obi sash at waist (v in 0.64..0.82)
+        obi_m = (v > 0.64) & (v < 0.82)
+        obi_trim = (np.abs(v - 0.65) < 0.016) | (np.abs(v - 0.81) < 0.016) | (obi_m & (np.abs(u - 0.50) < 0.05) & (np.abs(v - 0.73) < 0.03))
+        body = np.where(obi_m[..., None], obi_blk, body)
         body = np.where(obi_trim[..., None], gold, body)
-        # Central golden oni waist medallion
-        med = (((u - 0.50) / 0.055) ** 2 + ((v - 0.76) / 0.068) ** 2) < 1.0
-        body = np.where(med[..., None], gold, body)
         _save_rgb(body, p("body"))
 
-        # Skirt: Pleated crimson Eastern-gothic robe with bold golden embroidered flame-wave hem (matching 3.png!)
-        pleat = 0.72 + 0.28 * (0.5 + 0.5 * np.sin(u * math.tau * 16.0))
-        skirt = np.array([0.64, 0.08, 0.11], dtype=np.float32)[None, None, :] * pleat[..., None] + weave[..., None]
-        # Vertical gold panel piping
-        vpipe = (np.abs((u * 4.0) % 1.0 - 0.5) < 0.025)
-        skirt = np.where(vpipe[..., None], gold * 0.92, skirt)
-        # Bold stylized golden flame tongues leaping up from hem (V > 0.62)
-        flame_h = 0.86 - 0.20 * np.abs(np.sin(u * math.pi * 6.0)) * (0.6 + 0.4 * np.sin(u * math.tau * 18.0 + v * 12.0))
-        in_flame = (v > flame_h) & (v < 0.94)
-        hem_gold = v >= 0.92
-        skirt = np.where((in_flame | hem_gold)[..., None], gold, skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.90, 0.72, 0.26), (0.64, 0.10, 0.12), style="baroque")
+        # Skirt: Crimson pleated kimono hakama-robe with dramatic golden stylized flame wave border!
+        pleat = 0.84 + 0.16 * np.cos(u * math.tau * 12.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * crimson * pleat[..., None]
+        # Gold vertical front trim bands
+        v_str = (np.abs(u - 0.38) < 0.014) | (np.abs(u - 0.62) < 0.014)
+        sk = np.where(v_str[..., None], gold, sk)
+        # Golden stylized Japanese flame pattern along lower hem!
+        flame_h = 0.78 - 0.09 * np.sin(u * math.tau * 8.0) - 0.05 * np.abs(np.sin(u * math.tau * 16.0))
+        sk = np.where((v > flame_h)[..., None], gold * (0.90 + 0.12 * pleat[..., None]), sk)
+        sk = np.where((v > 0.93)[..., None], crim_dk, sk)
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.92, 0.74, 0.28), (0.64, 0.12, 0.14), style="gold_trim")
 
-        # Arm: Crimson kimono sleeves (V < 0.72) with bold golden cuffs (V in [0.64, 0.72]) & porcelain hands!
-        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        sleeve = v < 0.72
-        arm = np.where(sleeve[..., None], crimson * (0.86 + 0.14 * np.sin(u * math.tau * 10.0))[..., None], arm)
-        cuff = (v >= 0.63) & (v < 0.725)
-        arm = np.where(cuff[..., None], gold, arm)
+        # Arm: Flowing crimson kimono sleeves with wide gold cuffs & warm anime hands!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * crimson
+        arm = np.where(((v > 0.66) & (v < 0.79))[..., None], gold, arm)
+        arm = np.where((v >= 0.79)[..., None], np.array(WARM_SKIN, dtype=np.float32), arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Pale warm porcelain legs
-        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
+        # Legs & Boots: Warm anime legs + white tabi socks + crimson sandal straps & dark lacquered wood!
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array(WARM_SKIN, dtype=np.float32)
         _save_rgb(legs, p("legs"))
-
-        # Boots: Pale calves (V < 0.78) + dark crimson-brown strapped oni sandals (V >= 0.78)
-        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        sole = v >= 0.89
-        straps = ((v >= 0.77) & (v < 0.81)) | ((v >= 0.84) & (v < 0.88) & (np.abs(u - 0.5) < 0.25))
-        boots = np.where(sole[..., None], np.array([0.22, 0.11, 0.08], dtype=np.float32), boots)
-        boots = np.where(straps[..., None], np.array([0.46, 0.12, 0.12], dtype=np.float32), boots)
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.96, 0.94, 0.92], dtype=np.float32)
+        boots = np.where(((v > 0.60) & (v < 0.74))[..., None], crimson, boots)
+        boots = np.where((v > 0.84)[..., None], np.array([0.28, 0.14, 0.12], dtype=np.float32), boots)
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Glossy crimson-lacquered curved Oni Horns (V < 0.50) + gold waist/shoulder ornaments (V >= 0.50)
-        horn_grad = np.clip(v / 0.50, 0.0, 1.0)[..., None]
-        horn = np.array([0.78, 0.10, 0.12], dtype=np.float32) * (1.0 - 0.45 * horn_grad) + \
-               np.array([0.36, 0.04, 0.06], dtype=np.float32) * (0.45 * horn_grad)
-        horn *= (0.90 + 0.10 * np.sin(v * math.tau * 22.0))[..., None]
-        obi_sash = np.array([0.12, 0.09, 0.10], dtype=np.float32)[None, None, :] * (0.85 + 0.15 * np.sin(u * math.tau * 18.0))[..., None]
-        obi_border = (v >= 0.50) & ((v < 0.56) | (v > 0.92) | ((((u - 0.50) / 0.08) ** 2 + ((v - 0.74) / 0.14) ** 2) < 1.0))
-        acc = np.where((v < 0.50)[..., None], horn, np.where(obi_border[..., None], gold, obi_sash))
+        # Accessories: Curved crimson oni horns with subtle gradient (v<0.55) + gold/black obi cord & shoulder trim!
+        horn_grad = np.clip(v / 0.52, 0.0, 1.0)[..., None]
+        acc = (np.array([0.52, 0.07, 0.09], dtype=np.float32) * (1.0 - horn_grad)
+               + np.array([0.92, 0.20, 0.18], dtype=np.float32) * horn_grad)
+        acc = np.where(((v >= 0.55) & (v < 0.78))[..., None], obi_blk, acc)
+        acc = np.where((v >= 0.78)[..., None], gold, acc)
         _save_rgb(acc, p("accessories"))
 
-    # ------------------------------------------------------------------
-    # 4. SERAPHINE — Winged Radiant Arch-Seraph Valkyrie (Ref 4.png)
-    # ------------------------------------------------------------------
+    # =========================================================================
+    # 4. SERAPHINE — Radiant Winged Paladin Archangel (concept 4.png)
+    # =========================================================================
     elif char_id == "seraphine":
-        skin = (0.85, 0.76, 0.71)
-        paint_head_texture(p("head"), skin, (0.84, 0.62, 0.18), (1.00, 0.90, 0.50),
-                           (0.66, 0.52, 0.24), (0.82, 0.44, 0.46), blush_rgb=(0.94, 0.68, 0.66))
-        paint_hair_texture(p("hair"), (0.64, 0.48, 0.18), (0.90, 0.76, 0.36),
-                           (0.84, 0.68, 0.28), (1.00, 0.96, 0.78), strand_freq=78.0)
-
-        pearl = _brushed_metal(u, v, (0.58, 0.59, 0.65), (0.86, 0.87, 0.92))
-        gold = _brushed_metal(u, v, (0.64, 0.46, 0.14), (0.92, 0.78, 0.36))
-
-        # Body: White-and-gold enameled seraphic plate cuirass with radiant sun filigree
-        body = pearl.copy()
-        body = np.where((v < 0.17)[..., None], np.array(skin, dtype=np.float32), body)
-        trim = (np.abs(v - 0.18) < 0.025) | (np.abs(v - 0.48) < 0.022) | (np.abs(v - 0.84) < 0.032) | (np.abs(u - 0.50) < 0.022)
-        body = np.where((trim & (v >= 0.17))[..., None], gold, body)
-        crest = (((u - 0.50) / 0.065) ** 2 + ((v - 0.33) / 0.065) ** 2) < 1.0
-        body = np.where(crest[..., None], gold, body)
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=WARM_SKIN, skin_shadow_rgb=WARM_SHD, blush_rgb=(0.98, 0.68, 0.66),
+            iris_rgb=(0.90, 0.68, 0.20), iris_hi_rgb=(1.00, 0.96, 0.64), iris_deep_rgb=(0.50, 0.30, 0.06),
+            brow_rgb=(0.66, 0.52, 0.24), lash_rgb=(0.14, 0.10, 0.08), lip_rgb=(0.92, 0.56, 0.54),
+            eye_style="bright",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.66, 0.48, 0.18), mid_rgb=(0.90, 0.74, 0.34),
+            tip_rgb=(0.98, 0.88, 0.52), sheen_rgb=(1.00, 0.98, 0.82), strand_freq=14.0,
+        )
+        # Body: Warm ivory collarbone + sculpted pearl-white & burnished-gold paladin cuirass!
+        body = _soft_skin_decollete(u, v, WARM_SKIN, WARM_SHD)
+        pearl = np.array([0.84, 0.83, 0.81], dtype=np.float32)
+        pearl_sh = np.array([0.78, 0.79, 0.84], dtype=np.float32)
+        gold = np.array([0.88, 0.68, 0.26], dtype=np.float32)
+        cuirass = v > 0.15
+        sh_f = 0.90 + 0.10 * np.cos((u - 0.5) * math.tau * 2.0)
+        body = np.where(cuirass[..., None], _mix(pearl_sh[None, None, :], pearl[None, None, :], np.clip(sh_f, 0.0, 1.0)), body)
+        # Ornate golden cross filigree, bust trim, & armored waist belt!
+        g_trim = cuirass & (
+            (np.abs(v - 0.18) < 0.018)
+            | (np.abs(v - 0.45) < 0.016)
+            | (np.abs(v - 0.74) < 0.028)
+            | (np.abs(u - 0.50) < 0.022)
+        )
+        sun_gem = ((u - 0.50) / 0.042) ** 2 + ((v - 0.32) / 0.036) ** 2 < 1.0
+        body = np.where((g_trim | sun_gem)[..., None], gold, body)
         _save_rgb(body, p("body"))
 
-        # Skirt: Long luminous white split paladin battle-coat with radiant gold flame borders (matching 4.png!)
-        fold = 0.82 + 0.18 * (0.5 + 0.5 * np.sin(u * math.tau * 10.0))
-        skirt = np.array([0.78, 0.77, 0.75], dtype=np.float32)[None, None, :] * fold[..., None] + weave[..., None] * 0.5
-        flame_wave = 0.82 - 0.14 * np.abs(np.sin(u * math.pi * 8.0))
-        g_border = (v > flame_wave) | (np.abs(u - 0.50) < 0.045) | (np.abs(u - 0.0) < 0.04) | (np.abs(u - 1.0) < 0.04)
-        skirt = np.where(g_border[..., None], gold, skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.94, 0.78, 0.32), (1.00, 0.94, 0.66), style="baroque")
+        # Skirt: Flowing pearl-white split paladin coat with golden flame-tipped celestial border!
+        fold = 0.88 + 0.12 * np.cos(u * math.tau * 10.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * pearl * fold[..., None]
+        g_wave = 0.80 - 0.08 * np.abs(np.sin(u * math.tau * 7.0))
+        sk = np.where((v > g_wave)[..., None], gold * (0.90 + 0.12 * fold[..., None]), sk)
+        sk = np.where(((np.abs(u - 0.06) < 0.025) | (np.abs(u - 0.94) < 0.025))[..., None], gold, sk)
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.94, 0.76, 0.32), (0.98, 0.96, 0.88), style="gold_trim")
 
-        # Arm: Pearl-white & gold enameled knight gauntlets
-        arm = pearl.copy()
-        band = (v < 0.24) | ((v > 0.44) & (v < 0.50)) | ((v > 0.68) & (v < 0.74))
-        arm = np.where(band[..., None], gold, arm)
+        # Arm: Pearl-white & gold archangel pauldrons & fluted vambraces!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * pearl * (0.88 + 0.12 * np.cos(u * math.tau))[..., None]
+        arm = np.where(((v < 0.24) | ((v > 0.44) & (v < 0.50)) | ((v > 0.72) & (v < 0.78)))[..., None], gold, arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Silver-pearl armored cuisses with gold trim
-        legs = _brushed_metal(u, v, (0.68, 0.70, 0.76), (0.94, 0.95, 0.98))
-        legs = np.where((np.abs(u - 0.50) < 0.03)[..., None], gold, legs)
+        # Legs & Boots: Pearl-white fluted paladin thigh armor & gold-trimmed greaves!
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * pearl * (0.88 + 0.12 * np.cos((u - 0.5) * math.tau))[..., None]
+        legs = np.where((np.abs(u - 0.50) < 0.045)[..., None], gold, legs)
         _save_rgb(legs, p("legs"))
-
-        # Boots: White-silver plate greaves with gold sabaton toes & knee trims
-        boots = _brushed_metal(u, v, (0.72, 0.74, 0.80), (0.96, 0.97, 1.00))
-        g_boot = (v < 0.14) | ((v > 0.45) & (v < 0.52)) | (v > 0.84)
-        boots = np.where(g_boot[..., None], gold, boots)
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * pearl * (0.88 + 0.12 * np.cos((u - 0.5) * math.tau))[..., None]
+        boots = np.where(((v < 0.14) | ((v > 0.58) & (v < 0.65)) | (v > 0.82))[..., None], gold, boots)
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Feathered white-silver Angel Wings (V < 0.65) + Luminous Golden Halo & Gold Pauldrons (V >= 0.65)!
-        feather_barb = 0.88 + 0.12 * np.sin((u * 48.0 + v * 22.0) * math.tau)
-        wing_grad = np.clip(v / 0.65, 0.0, 1.0)[..., None]
-        wing = (np.array([0.84, 0.85, 0.90], dtype=np.float32) * (1.0 - 0.28 * wing_grad) +
-                np.array([0.52, 0.55, 0.64], dtype=np.float32) * (0.28 * wing_grad)) * feather_barb[..., None]
-        halo_gold = _brushed_metal(u, v, (0.94, 0.78, 0.28), (1.00, 0.98, 0.76))
-        acc = np.where((v < 0.65)[..., None], wing, halo_gold)
+        # Accessories: SILKY PEARLESCENT ANGEL WING FEATHERS (v<0.68, ZERO ZEBRA MOIRE!) + Radiant Gold Halo (v>=0.68)!
+        # Smooth painterly feather vane gradient from warm-silver quill base to luminous pearl-white tip!
+        fv = np.clip(v / 0.66, 0.0, 1.0)
+        vane_sh = 0.92 + 0.08 * np.cos(u * math.tau * 3.0)
+        quill = np.exp(-(((u - 0.50) / 0.045) ** 2)) * 0.08
+        wing = (
+            np.array([0.82, 0.85, 0.94], dtype=np.float32)[None, None, :] * (1.0 - fv[..., None])
+            + np.array([0.99, 0.99, 1.00], dtype=np.float32)[None, None, :] * fv[..., None]
+        ) * vane_sh[..., None] + quill[..., None]
+        halo = np.array([1.00, 0.86, 0.36], dtype=np.float32) * (0.90 + 0.12 * np.sin(u * math.tau * 4.0))[..., None]
+        acc = np.where((v < 0.68)[..., None], np.clip(wing, 0.0, 1.0), np.clip(halo, 0.0, 1.0))
         _save_rgb(acc, p("accessories"))
 
-    # ------------------------------------------------------------------
-    # 5. NYX — Silver-Haired Gothic Reaper Girl (Ref 5.png)
-    # ------------------------------------------------------------------
+    # =========================================================================
+    # 5. NYX — Pale Silver-Haired Gothic Reaper (concept 5.png)
+    # =========================================================================
     elif char_id == "nyx":
-        skin = (0.85, 0.81, 0.83)
-        paint_head_texture(p("head"), skin, (0.82, 0.10, 0.18), (1.00, 0.42, 0.46),
-                           (0.68, 0.68, 0.74), (0.74, 0.34, 0.42), blush_rgb=(0.90, 0.66, 0.70))
-        paint_hair_texture(p("hair"), (0.70, 0.70, 0.78), (0.90, 0.90, 0.95),
-                           (0.84, 0.84, 0.92), (1.00, 1.00, 1.00), strand_freq=86.0)
-
-        # Body: Fitted jet-black long-sleeve gothic dress with subtle slate-blue collar bow & placket
-        body = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.075, 0.075, 0.095], dtype=np.float32) + weave[..., None]
-        # High modest gothic collar + small porcelain neck above V < 0.14
-        body = np.where((v < 0.14)[..., None], np.array(skin, dtype=np.float32), body)
-        # Subtle white collar edge & slate-blue bow at V in [0.15, 0.30]
-        collar_w = (v >= 0.14) & (v < 0.175)
-        body = np.where(collar_w[..., None], np.array([0.88, 0.90, 0.94], dtype=np.float32), body)
-        # Sculpted 3D slate-blue bow sits cleanly over the crisp white gothic collar
-        # Subtle vertical gothic tucks down front bodice
-        tuck = (np.abs(u - 0.46) < 0.008) | (np.abs(u - 0.54) < 0.008)
-        body = np.where((tuck & (v > 0.25))[..., None], np.array([0.16, 0.16, 0.22], dtype=np.float32), body)
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=PORC_SKIN, skin_shadow_rgb=PORC_SHD, blush_rgb=(0.96, 0.66, 0.72),
+            iris_rgb=(0.86, 0.14, 0.28), iris_hi_rgb=(1.00, 0.58, 0.68), iris_deep_rgb=(0.44, 0.04, 0.12),
+            brow_rgb=(0.64, 0.62, 0.70), lash_rgb=(0.08, 0.08, 0.12), lip_rgb=(0.86, 0.46, 0.54),
+            eye_style="bright",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.66, 0.66, 0.78), mid_rgb=(0.86, 0.86, 0.94),
+            tip_rgb=(0.95, 0.95, 0.99), sheen_rgb=(1.00, 1.00, 1.00), strand_freq=14.0,
+        )
+        # Body: Delicate white Peter-Pan collar + sleek black gothic dress with subtle lavender piping!
+        blk = np.array([0.11, 0.11, 0.16], dtype=np.float32)
+        wht = np.array([0.85, 0.85, 0.90], dtype=np.float32)
+        pip = np.array([0.28, 0.28, 0.42], dtype=np.float32)
+        body = np.ones((sz, sz, 3), dtype=np.float32) * blk
+        body = np.where((v < 0.16)[..., None], wht, body)
+        seams = (v > 0.18) & (np.abs(np.abs(u - 0.50) - 0.068) < 0.011)
+        body = np.where(seams[..., None], pip, body)
         _save_rgb(body, p("body"))
 
-        # Skirt: 16-pleat jet-black gothic dress skirt with crisp white lower hem trim!
-        pleat = 0.65 + 0.35 * (0.5 + 0.5 * np.sin(u * math.tau * 16.0))
-        skirt = np.array([0.075, 0.078, 0.10], dtype=np.float32)[None, None, :] * pleat[..., None] + weave[..., None] * 0.5
-        skirt = np.where((v > 0.91)[..., None], np.array([0.92, 0.92, 0.95], dtype=np.float32), skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.94, 0.94, 0.97), (0.76, 0.78, 0.86), style="gothic_trim")
+        # Skirt: Jet-black pleated gothic lolita skirt with crisp white ruffled hem band!
+        pleat = 0.84 + 0.16 * np.cos(u * math.tau * 18.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * blk * pleat[..., None]
+        sk = np.where((v > 0.88)[..., None], wht, sk)
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.96, 0.96, 0.99), (0.76, 0.76, 0.86), style="victorian")
 
-        # Arm: Fitted jet-black long gothic sleeves (V < 0.72) + tiny white cuff + pale porcelain hands!
-        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        arm = np.where((v < 0.71)[..., None], np.array([0.075, 0.078, 0.10], dtype=np.float32) + weave[..., None], arm)
-        arm = np.where(((v >= 0.69) & (v < 0.72))[..., None], np.array([0.88, 0.88, 0.92], dtype=np.float32), arm)
+        # Arm: Sleek black gothic sleeves + crisp white wrist cuffs + porcelain anime hands!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * blk
+        arm = np.where(((v > 0.72) & (v < 0.79))[..., None], wht, arm)
+        arm = np.where((v >= 0.79)[..., None], np.array(PORC_SKIN, dtype=np.float32), arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Pale alabaster upper thighs (V < 0.55) transitioning into iconic BLACK-AND-WHITE STRIPED stockings (V >= 0.55)!
-        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        stripe_l = (np.sin(v * math.tau * 10.0) > 0.0)
-        sock_l = np.where(stripe_l[..., None], np.array([0.07, 0.07, 0.09], dtype=np.float32), np.array([0.93, 0.93, 0.95], dtype=np.float32))
-        legs = np.where((v >= 0.58)[..., None], sock_l, legs)
+        # Legs & Boots: Iconic crisp black-and-white horizontal-striped stockings + dainty black Mary Janes!
+        st_l = (np.sin(v * math.pi * 10.0) > 0.0)
+        legs = np.where(st_l[..., None], wht, blk)
+        # Brief porcelain upper-thigh band above stockings (v < 0.18) matching 5.png!
+        legs = np.where((v < 0.16)[..., None], np.array(PORC_SKIN, dtype=np.float32), legs)
         _save_rgb(legs, p("legs"))
 
-        # Boots: Iconic BLACK-AND-WHITE HORIZONTAL STRIPED STOCKINGS (V < 0.78) + glossy black gothic shoes (V >= 0.78)!
-        stripe_b = (np.sin(v * math.tau * 9.0) > 0.0)
-        boots = np.where(stripe_b[..., None], np.array([0.07, 0.07, 0.09], dtype=np.float32), np.array([0.93, 0.93, 0.96], dtype=np.float32))
-        boots = boots * (0.88 + 0.12 * np.sin(u * math.pi))[..., None]
-        shoe = v >= 0.78
-        boots = np.where(shoe[..., None], np.array([0.055, 0.055, 0.075], dtype=np.float32), boots)
-        buckle = (v > 0.80) & (v < 0.84) & (np.abs(u - 0.50) < 0.09)
-        boots = np.where(buckle[..., None], np.array([0.78, 0.80, 0.86], dtype=np.float32), boots)
+        st_b = (np.sin(v * math.pi * 14.0) > 0.0)
+        boots = np.where(st_b[..., None], wht, blk)
+        boots = np.where((v > 0.72)[..., None], np.array([0.09, 0.09, 0.13], dtype=np.float32), boots)
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Dark gothic beret (V < 0.55) + slate-blue collar ribbon bow (V >= 0.55)
-        beret = np.array([0.09, 0.09, 0.12], dtype=np.float32) + weave[..., None]
-        ribbon = np.array([0.32, 0.46, 0.64], dtype=np.float32) * (0.88 + 0.12 * np.sin(u * math.tau * 12.0))[..., None]
-        acc = np.where((v < 0.55)[..., None], beret, ribbon)
+        # Accessories: Dark gothic beret (v<0.55) + royal-blue satin ribbon neck bow (v>=0.55)!
+        acc = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.12, 0.11, 0.18], dtype=np.float32)
+        acc = np.where((v >= 0.55)[..., None], np.array([0.22, 0.46, 0.76], dtype=np.float32), acc)
         _save_rgb(acc, p("accessories"))
 
-    # ------------------------------------------------------------------
-    # 6. VESPER — Aristocratic Crimson Vampire Countess (Ref 6.png)
-    # ------------------------------------------------------------------
-    elif char_id == "vesper":
-        skin = (0.84, 0.77, 0.78)
-        paint_head_texture(p("head"), skin, (0.76, 0.14, 0.28), (0.98, 0.42, 0.54),
-                           (0.12, 0.10, 0.16), (0.62, 0.08, 0.18), blush_rgb=(0.86, 0.58, 0.62))
-        paint_hair_texture(p("hair"), (0.06, 0.05, 0.09), (0.12, 0.10, 0.18),
-                           (0.08, 0.07, 0.13), (0.48, 0.44, 0.62), strand_freq=88.0)
-
-        velvet_dk = np.array([0.14, 0.035, 0.065], dtype=np.float32)[None, None, :]
-        crimson_v = np.array([0.56, 0.06, 0.15], dtype=np.float32)[None, None, :]
-
-        # Body: Plunging aristocratic sweetheart crimson-velvet bustier + intricate laced gothic corset center!
-        body = velvet_dk * (0.90 + 0.10 * np.sin(u * math.tau * 16.0))[..., None] + weave[..., None]
-        # Plunging sweetheart neckline revealing ivory chest + silver ruby necklace!
-        sw_dip = 0.24 + 0.16 * np.exp(-((u - 0.50) / 0.11) ** 2) - 0.04 * np.exp(-((np.abs(u - 0.50) - 0.11) / 0.06) ** 2)
-        chest_skin = (v < sw_dip) & (np.abs(u - 0.50) < 0.28)
-        body = np.where(chest_skin[..., None], np.array(skin, dtype=np.float32), body)
-        # Silver choker & crimson jewel pendant on chest
-        choker = (v > 0.10) & (v < 0.135) & (np.abs(u - 0.50) < 0.24)
-        body = np.where(choker[..., None], np.array([0.10, 0.08, 0.12], dtype=np.float32), body)
-        pendant = (((u - 0.50) / 0.015) ** 2 + ((v - 0.175) / 0.020) ** 2) < 1.0
-        body = np.where(pendant[..., None], np.array([0.86, 0.12, 0.24], dtype=np.float32), body)
-        # Crimson velvet bust cups
-        bust = (v >= sw_dip) & (v < 0.52) & (np.abs(u - 0.50) < 0.26)
-        body = np.where(bust[..., None], crimson_v * (0.82 + 0.22 * np.exp(-((v - 0.40) / 0.10) ** 2))[..., None], body)
-        # Ornate silver-grey & black vertical corset panel down center waist (V in [0.46, 0.95])
-        corset = (v >= 0.46) & (np.abs(u - 0.50) < 0.12)
-        lace_x = np.abs(np.abs((u - 0.50) * 14.0) - np.abs(((v * 10.0) % 1.0) - 0.5) * 1.6) < 0.16
-        corset_col = np.where(lace_x[..., None], np.array([0.66, 0.44, 0.52], dtype=np.float32),
-                              np.array([0.16, 0.11, 0.16], dtype=np.float32))
-        body = np.where(corset[..., None], corset_col, body)
-        # Crimson vertical piping along corset edges
-        c_edge = (v >= 0.44) & (np.abs(np.abs(u - 0.50) - 0.125) < 0.014)
-        body = np.where(c_edge[..., None], np.array([0.74, 0.12, 0.22], dtype=np.float32), body)
+    # =========================================================================
+    # 6. VESPER — Aristocratic Crimson Vampire Countess (concept 6.png)
+    # =========================================================================
+    else:
+        paint_anime_head_texture(
+            p("head"),
+            skin_rgb=PORC_SKIN, skin_shadow_rgb=PORC_SHD, blush_rgb=(0.94, 0.62, 0.68),
+            iris_rgb=(0.82, 0.14, 0.30), iris_hi_rgb=(1.00, 0.52, 0.66), iris_deep_rgb=(0.38, 0.04, 0.14),
+            brow_rgb=(0.18, 0.13, 0.24), lash_rgb=(0.07, 0.05, 0.10), lip_rgb=(0.82, 0.32, 0.42),
+            eye_style="sharp",
+        )
+        paint_anime_hair_texture(
+            p("hair"),
+            root_rgb=(0.08, 0.07, 0.14), mid_rgb=(0.17, 0.14, 0.28),
+            tip_rgb=(0.26, 0.18, 0.36), sheen_rgb=(0.66, 0.54, 0.82), strand_freq=14.0,
+        )
+        # Body: Porcelain décolletage with ruby choker + dramatic crimson velvet sweetheart bustier + crisscross lacing!
+        body = _soft_skin_decollete(u, v, PORC_SKIN, PORC_SHD)
+        burg = np.array([0.48, 0.07, 0.16], dtype=np.float32)
+        crim = np.array([0.74, 0.12, 0.24], dtype=np.float32)
+        obs = np.array([0.12, 0.09, 0.15], dtype=np.float32)
+        rose = np.array([0.88, 0.52, 0.64], dtype=np.float32)
+        front = np.abs(u - 0.50) < 0.30
+        sweet = 0.28 - 0.060 * np.cos(np.clip((u - 0.50) / 0.19, -1.0, 1.0) * math.pi)
+        bodice = (v > sweet) | (~front & (v > 0.20))
+        body = np.where(bodice[..., None], burg, body)
+        # Crimson bustier cups
+        cups = bodice & (v < 0.48)
+        body = np.where(cups[..., None], crim, body)
+        # Obsidian central corset waist panel with delicate rose crisscross lacing!
+        panel = front & (v > 0.44) & (v < 0.88) & (np.abs(u - 0.50) < 0.095)
+        body = np.where(panel[..., None], obs, body)
+        diag1 = np.abs(((u - 0.50) * 10.0 + (v - 0.45) * 9.0) % 1.0 - 0.5) < 0.075
+        diag2 = np.abs((-(u - 0.50) * 10.0 + (v - 0.45) * 9.0) % 1.0 - 0.5) < 0.075
+        lace_x = panel & (np.abs(u - 0.50) < 0.070) & (diag1 | diag2)
+        body = np.where(lace_x[..., None], rose, body)
+        # Delicate black ribbon choker & glowing ruby pendant on upper chest
+        choker = (~bodice) & (np.abs(v - 0.085) < 0.012)
+        ruby = ((u - 0.50) / 0.022) ** 2 + ((v - 0.145) / 0.026) ** 2 < 1.0
+        body = np.where(choker[..., None], obs, body)
+        body = np.where(ruby[..., None], np.array([0.96, 0.18, 0.34], dtype=np.float32), body)
         _save_rgb(body, p("body"))
 
-        # Skirt: Voluminous black-and-burgundy gothic bustle overskirt + crimson velvet inner pleats!
-        fold = 0.72 + 0.28 * (0.5 + 0.5 * np.sin(u * math.tau * 14.0))
-        # Inner crimson mini-skirt zone mapped to U in [0.35, 0.65] & V < 0.48, rich burgundy-black outer bustle elsewhere
-        skirt = (velvet_dk * 0.55 + crimson_v * 0.45) * fold[..., None] + weave[..., None]
-        inner_cr = (np.abs(u - 0.50) < 0.16)
-        skirt = np.where(inner_cr[..., None], crimson_v * fold[..., None] * 1.15, skirt)
-        # Ornate pale rose-silver lace trim near hem (V > 0.88)
-        hem = (v > 0.89) & (v < 0.96)
-        skirt = np.where(hem[..., None], np.array([0.48, 0.22, 0.30], dtype=np.float32) * (0.8 + 0.2 * np.sin(u * math.tau * 28.0))[..., None], skirt)
-        _save_rgb(skirt, p("skirt"))
-        paint_lace_texture(p("lace"), (0.52, 0.24, 0.32), (0.24, 0.04, 0.08), style="baroque")
+        # Skirt: Deep burgundy-crimson pleated gothic bustle gown with velvet sheen & rose trim!
+        pleat = 0.82 + 0.18 * np.cos(u * math.tau * 14.0)
+        sk = np.ones((sz, sz, 3), dtype=np.float32) * burg * pleat[..., None]
+        sk = np.where(((v > 0.86) & (v < 0.93))[..., None], crim * 1.05, sk)
+        sk = np.where((v >= 0.93)[..., None], rose, sk)
+        _save_rgb(sk, p("skirt"))
+        paint_lace_texture(p("lace"), (0.76, 0.34, 0.48), (0.42, 0.08, 0.18), style="gothic")
 
-        # Arm: Tight dark burgundy-black velvet sleeves with dramatic crimson cuffs (V in [0.64, 0.73]) & pale hands
-        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array(skin, dtype=np.float32)
-        arm = np.where((v < 0.72)[..., None], velvet_dk * 1.15 + weave[..., None], arm)
-        cuff = (v >= 0.64) & (v < 0.73)
-        arm = np.where(cuff[..., None], crimson_v * 1.12, arm)
+        # Arm: Deep burgundy-obsidian aristocratic sleeves + crimson wrist cuffs + porcelain hands!
+        arm = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.20, 0.08, 0.13], dtype=np.float32)
+        arm = np.where(((v > 0.68) & (v < 0.78))[..., None], crim, arm)
+        arm = np.where((v >= 0.78)[..., None], np.array(PORC_SKIN, dtype=np.float32), arm)
         _save_rgb(arm, p("arm"))
 
-        # Legs: Sheer smoky obsidian vampire stockings
-        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.16, 0.11, 0.14], dtype=np.float32)
-        legs *= (0.82 + 0.22 * np.sin(u * math.pi))[..., None]
+        # Legs & Boots: Sheer obsidian-plum stockings + glossy burgundy-black thigh-high boots!
+        st_sh = 0.85 + 0.15 * np.cos((u - 0.5) * math.tau)
+        legs = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.16, 0.11, 0.18], dtype=np.float32) * st_sh[..., None]
         _save_rgb(legs, p("legs"))
-
-        # Boots: Sheer obsidian stocking calves (V < 0.72) + sleek gothic high-heeled burgundy-black boots (V >= 0.72)
-        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.14, 0.10, 0.13], dtype=np.float32)
-        boot_m = v >= 0.72
-        boots = np.where(boot_m[..., None], np.array([0.09, 0.04, 0.06], dtype=np.float32) +
-                         0.06 * np.exp(-((u - 0.5) / 0.25) ** 2)[..., None], boots)
-        boots = np.where(((v >= 0.72) & (v < 0.76))[..., None], crimson_v, boots)
+        boots = np.ones((sz, sz, 3), dtype=np.float32) * np.array([0.16, 0.09, 0.14], dtype=np.float32) * st_sh[..., None]
+        boots = np.where(((v < 0.08) | ((v > 0.68) & (v < 0.74)))[..., None], crim, boots)
         _save_rgb(boots, p("boots"))
 
-        # Accessories: Dramatic High Vampire Standing Collar (crimson velvet inside, obsidian outside, pale rose-silver trim!)
-        acc = velvet_dk * 0.8 + crimson_v * 0.65
-        acc = acc * (0.85 + 0.15 * np.sin(u * math.tau * 18.0))[..., None]
-        edge = (v < 0.10) | (v > 0.90)
-        acc = np.where(edge[..., None], np.array([0.76, 0.44, 0.54], dtype=np.float32), acc)
+        # Accessories: Dramatic high standing vampire collar (burgundy-crimson inner + obsidian outer + rose rim!)
+        acc = np.ones((sz, sz, 3), dtype=np.float32) * burg
+        acc = np.where((v < 0.20)[..., None], rose, acc)
+        acc = np.where((v > 0.78)[..., None], obs, acc)
         _save_rgb(acc, p("accessories"))
