@@ -9,6 +9,9 @@ import math
 import random
 
 from engine.animations import Animator
+from engine.character_fx import emit_character_fx
+from engine.character_motion import CharacterAnimator
+from engine.roster import build_moves, character, fighter_palette
 from engine.config import ARENA_NAME, ARENA_RADIUS, FIGHTER_NAME, PALETTES, ROUND_TIME, ROUNDS_TO_WIN
 from engine.math3d import angle_diff, clamp, lerp, RAD2DEG
 
@@ -134,19 +137,21 @@ MOVES = {
 
 
 class ProjectileWave:
-    """3D glowing crimson crescent sword-wave projectile (DMC / Castlevania style)."""
+    """3D glowing character-specific elemental projectile (crescent, ice lance, cinder, skull wisp, rose, thread)."""
 
-    def __init__(self, owner_id, x, y, z, yaw, color_inner, color_outer):
+    def __init__(self, owner_id, x, y, z, yaw, color_inner, color_outer, speed=11.8, life=1.05, radius=1.05, style="mireille"):
         self.owner_id = owner_id
         self.x = x
         self.y = y
         self.z = z
         self.yaw = yaw
-        self.speed = 11.8
+        self.speed = speed
         self.vx = math.sin(yaw) * self.speed
         self.vz = math.cos(yaw) * self.speed
-        self.life = 1.05
-        self.max_life = 1.05
+        self.life = life
+        self.max_life = life
+        self.radius = radius
+        self.style = style
         self.color_inner = color_inner
         self.color_outer = color_outer
         self.hit = False
@@ -207,18 +212,27 @@ class Fighter:
     MAX_GUARD = 100.0
     MAX_RAGE = 100.0
 
-    def __init__(self, slot_id, palette_idx=0, is_cpu=False):
+    def __init__(self, slot_id, palette_idx=0, is_cpu=False, character_id="mireille"):
         self.slot_id = slot_id  # 0 = P1, 1 = P2
         self.palette_idx = palette_idx % len(PALETTES)
         self.is_cpu = is_cpu
-        self.name = FIGHTER_NAME
         self.rounds_won = 0
-        self.animator = Animator()
+        self.set_character(character_id)
         self.reset_for_round(slot_id)
+
+    def set_character(self, character_id):
+        spec = character(character_id)
+        self.character_id = character_id if character_id in ("mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper") else "mireille"
+        self.spec = spec
+        self.name = spec["name"]
+        self.title = spec["title"]
+        self.weapon_name = spec["weapon"]
+        self.moves = build_moves(MOVES, self.character_id)
+        self.animator = Animator() if self.character_id == "mireille" else CharacterAnimator(self.character_id, self.moves)
 
     @property
     def palette(self):
-        return PALETTES[self.palette_idx]
+        return fighter_palette(self.character_id, self.palette_idx, PALETTES)
 
     def reset_for_round(self, slot_id=None):
         if slot_id is not None:
@@ -244,6 +258,9 @@ class Fighter:
         self.move_hit_done = False
         self.move_hit_stage = 0
         self.move_wave_spawned = False
+        self.move_fx_emitted = False
+        self.chill_frames = 0
+        self.armor_flash = 0.0
         self.queued_chain = None
         self.guard_press_frames = 0
         self.invuln_frames = 0
@@ -269,7 +286,7 @@ class Fighter:
         self.side_speed_local = 0.0
 
     def is_attacking(self):
-        return self.state in MOVES
+        return self.state in self.moves
 
     def is_incapacitated(self):
         return self.state in ("hitstun", "guard_crush", "launched", "knockdown", "ko")
@@ -281,7 +298,7 @@ class Fighter:
         self.rage = clamp(self.rage + amount, 0.0, self.MAX_RAGE)
 
     def start_move(self, move_id, audio=None):
-        md = MOVES[move_id]
+        md = self.moves[move_id]
         if self.rage < md["rage_cost"]:
             return False
         if move_id == "special_wave" and self.wave_cooldown > 0:
@@ -294,6 +311,7 @@ class Fighter:
         self.move_hit_done = False
         self.move_hit_stage = 0
         self.move_wave_spawned = False
+        self.move_fx_emitted = False
         self.queued_chain = None
         if move_id == "special_wave":
             self.wave_cooldown = 36
@@ -308,7 +326,7 @@ class Fighter:
         self.last_sword_base = base_pt
         self.last_sword_tip = tip_pt
         if self.is_attacking():
-            md = MOVES[self.state]
+            md = self.moves[self.state]
             if self.state_frames >= max(2, md["startup"] - 3) and self.state_frames <= md["startup"] + md["active"] + 5:
                 max_life = 0.24 if self.state == "super_rites" else 0.16
                 self.sword_trail.append([base_pt, tip_pt, max_life, max_life])
@@ -353,11 +371,16 @@ class CombatEngine:
         self.projectiles = []
         self.sparks = []
         self.rings = []
+        self.elemental_props = []
         self.cpu_vs_cpu = False
 
-    def start_match(self, cpu_vs_cpu=False, p1_palette=0, p2_palette=1):
+    def start_match(self, cpu_vs_cpu=False, p1_palette=0, p2_palette=1, p1_char=None, p2_char=None):
         self.cpu_vs_cpu = cpu_vs_cpu
-        if p1_palette == p2_palette:
+        if p1_char is not None:
+            self.p1.set_character(p1_char)
+        if p2_char is not None:
+            self.p2.set_character(p2_char)
+        if self.p1.character_id == self.p2.character_id and p1_palette == p2_palette:
             p2_palette = (p1_palette + 1) % len(PALETTES)
         self.p1.palette_idx = p1_palette % len(PALETTES)
         self.p2.palette_idx = p2_palette % len(PALETTES)
@@ -375,6 +398,7 @@ class CombatEngine:
         self.projectiles.clear()
         self.sparks.clear()
         self.rings.clear()
+        self.elemental_props.clear()
         self.round_timer = ROUND_TIME
         self.hitstop_frames = 0
         self.super_flash_timer = 0.0
@@ -514,6 +538,10 @@ class CombatEngine:
             f.dash_cooldown -= 1
         if f.wave_cooldown > 0:
             f.wave_cooldown -= 1
+        if f.chill_frames > 0:
+            f.chill_frames -= 1
+        if f.armor_flash > 0.0:
+            f.armor_flash = max(0.0, f.armor_flash - dt * 4.5)
         if f.flash_white > 0.0:
             f.flash_white = max(0.0, f.flash_white - dt * 5.0)
         if f.banner_timer > 0.0:
@@ -554,21 +582,23 @@ class CombatEngine:
 
         # Handle attack chain buffering (J -> J -> J stylish combo!)
         if f.is_attacking():
-            md = MOVES[f.state]
+            md = f.moves[f.state]
             if inp.light and md.get("chain_to") and f.state_frames >= md["startup"] + 2:
                 f.queued_chain = md["chain_to"]
 
         # Action initiation from neutral/guard/jump
         if f.can_act() and f.y <= 0.05:
-            if inp.super_art and f.rage >= MOVES["super_rites"]["rage_cost"]:
+            if inp.super_art and f.rage >= f.moves["super_rites"]["rage_cost"]:
                 f.yaw = target_yaw
                 if f.start_move("super_rites", self.audio):
                     self.super_flash_timer = 0.45
                     self.super_actor_slot = f.slot_id
-                    self.announcer_text = "LAST RITES"
-                    self.announcer_sub = "SACRISTY FATAL ART"
+                    self.announcer_text = f.moves["super_rites"]["name"]
+                    self.announcer_sub = f"{f.name}  —  {f.title}"
                     self.announcer_timer = 1.15
                     self.spawn_ring((f.x, 1.0, f.z), f.palette["aura"], max_rad=3.8, life=0.45)
+                    emit_character_fx(self, f, f.moves["super_rites"])
+                    f.move_fx_emitted = True
                     camera.trigger_shake(0.28, 0.35)
             elif inp.special:
                 f.yaw = target_yaw
@@ -600,8 +630,9 @@ class CombatEngine:
                 ds = inp.side
                 dl = max(1e-4, math.hypot(df, ds))
                 df, ds = df / dl, ds / dl
-                f.vx = (dir_x * df + right_x * ds) * 10.6
-                f.vz = (dir_z * df + right_z * ds) * 10.6
+                spd_m = f.spec["speed"] * (0.68 if f.chill_frames > 0 else 1.0)
+                f.vx = (dir_x * df + right_x * ds) * (10.6 * spd_m)
+                f.vz = (dir_z * df + right_z * ds) * (10.6 * spd_m)
                 self.spawn_sparks((f.x, 0.7, f.z), f.palette["aura"], count=8, speed=3.5, size=0.05)
                 if self.audio:
                     self.audio.play("dash", 0.56, pan=clamp(f.x / 5.0, -0.62, 0.62))
@@ -620,8 +651,9 @@ class CombatEngine:
             else:
                 f.state = "idle"
                 # Soulcalibur 8-Way Run free 3D movement!
-                spd_f = 4.2 if inp.fwd >= 0 else 3.3
-                spd_s = 4.1
+                spd_m = f.spec["speed"] * (0.65 if f.chill_frames > 0 else 1.0)
+                spd_f = (4.2 if inp.fwd >= 0 else 3.3) * spd_m
+                spd_s = 4.1 * spd_m
                 tx = dir_x * (inp.fwd * spd_f) + right_x * (inp.side * spd_s)
                 tz = dir_z * (inp.fwd * spd_f) + right_z * (inp.side * spd_s)
                 f.vx = lerp(f.vx, tx, clamp(dt * 16.0, 0.0, 1.0))
@@ -646,18 +678,23 @@ class CombatEngine:
     def _step_fighter_physics(self, f, opp, inp, dt):
         f.prev_yaw = f.yaw
         if f.is_attacking():
-            md = MOVES[f.state]
+            md = f.moves[f.state]
             f.state_frames += 1
             # Forward momentum burst during attack startup -> active
             if f.state_frames == max(2, md["startup"] - 2):
-                lunge = md["lunge"]
+                lunge = md["lunge"] * (0.72 if f.chill_frames > 0 else 1.0)
                 f.vx = math.sin(f.yaw) * lunge
                 f.vz = math.cos(f.yaw) * lunge
             else:
                 f.vx *= 0.84
                 f.vz *= 0.84
 
-            # Spawn Blood Moon Crescent projectile at active frame!
+            # Trigger signature elemental VFX at the active strike peak!
+            if not f.move_fx_emitted and f.state_frames >= md["startup"]:
+                f.move_fx_emitted = True
+                emit_character_fx(self, f, md)
+
+            # Spawn Character Elemental Projectile at active frame!
             if md.get("spawns_wave") and not f.move_wave_spawned and f.state_frames >= md["startup"]:
                 f.move_wave_spawned = True
                 sx = f.x + math.sin(f.yaw) * 1.15
@@ -665,7 +702,11 @@ class CombatEngine:
                 self.projectiles.append(
                     ProjectileWave(
                         f.slot_id, sx, 1.05, sz, f.yaw,
-                        f.palette["trail_inner"], f.palette["trail_outer"]
+                        f.palette["trail_inner"], f.palette["trail_outer"],
+                        speed=md.get("wave_speed", 11.8),
+                        life=md.get("wave_life", 1.05),
+                        radius=md.get("wave_radius", 1.05),
+                        style=f.character_id,
                     )
                 )
                 self.spawn_sparks((sx, 1.05, sz), f.palette["aura"], count=10, speed=4.8)
@@ -720,7 +761,7 @@ class CombatEngine:
     def _is_move_active_now(self, f):
         if not f.is_attacking():
             return False
-        md = MOVES[f.state]
+        md = f.moves[f.state]
         multi = md.get("multi_hits")
         if multi:
             if f.move_hit_stage < len(multi) and f.state_frames >= multi[f.move_hit_stage]:
@@ -746,7 +787,7 @@ class CombatEngine:
 
         # Samurai Shodown SWORD CLASH when two clashable heavy blades collide simultaneously!
         if a1 and a2:
-            m1, m2 = MOVES[self.p1.state], MOVES[self.p2.state]
+            m1, m2 = self.p1.moves[self.p1.state], self.p2.moves[self.p2.state]
             if m1["clashable"] and m2["clashable"]:
                 dist = math.hypot(self.p2.x - self.p1.x, self.p2.z - self.p1.z)
                 if dist <= max(m1["range"], m2["range"]):
@@ -775,9 +816,9 @@ class CombatEngine:
             self._apply_melee_check(self.p2, self.p1, camera)
 
     def _apply_melee_check(self, att, dfn, camera):
-        if dfn.invuln_frames > 0 or dfn.hp <= 0:
+        if (not att.is_attacking()) or dfn.invuln_frames > 0 or dfn.hp <= 0:
             return
-        md = MOVES[att.state]
+        md = att.moves[att.state]
         if not self._in_weapon_arc(att, dfn, md):
             return
 
@@ -856,12 +897,21 @@ class CombatEngine:
                 self.audio.play("guard", 0.78, pan=clamp(hit_pt[0] / 5.0, -0.58, 0.58))
             return
 
+        # Check Akane's Oni Super Armor (absorbs non-super / non-guard-break hits mid-heavy swing!)
+        dfn_armored = False
+        if dfn.is_attacking() and not md.get("guard_break") and att.state != "super_rites":
+            dmd = dfn.moves[dfn.state]
+            if dmd.get("armor") and 3 <= dfn.state_frames < dmd["startup"] + dmd["active"]:
+                dfn_armored = True
+
         # CLEAN DIRECT HIT!!
         # Samurai Shodown Counter-Hit bonus (+20% damage if catching opponent mid-swing!)
-        counter = dfn.is_attacking()
+        counter = dfn.is_attacking() and not dfn_armored
         rage_bonus = 1.12 if att.rage >= 99.0 else 1.0
         combo_scale = max(0.60, 1.0 - att.combo_hits * 0.10)
         dmg = md["damage"] * (1.20 if counter else 1.0) * rage_bonus * combo_scale
+        if dfn_armored:
+            dmg *= 0.60
 
         dfn.hp = max(0.0, dfn.hp - dmg)
         dfn.flash_white = 1.0
@@ -869,24 +919,46 @@ class CombatEngine:
         # Samurai Shodown Rage: taking heavy slashes fuels the defender's Stigmata gauge!
         dfn.add_rage(dmg * 0.13)
 
+        # Vesper's Vampiric Lifesteal (Blood Rose / Danse Macabre heals attacker!)
+        ls = md.get("lifesteal", 0.0)
+        if ls > 0.0 and att.hp > 0.0 and dmg > 0.0:
+            att.hp = min(Fighter.MAX_HP, att.hp + dmg * ls)
+            att.banner_text = "BLOOD DRAIN!"
+            att.banner_timer = 0.72
+            self.spawn_sparks((att.x, att.y + 1.15, att.z), (242, 42, 86), count=10, speed=3.2, size=0.07)
+
+        # Isolde's Glacial Chill debuff (slows victim movement & dashes!)
+        chill_f = md.get("chill", 0)
+        if chill_f > 0 and dfn.hp > 0.0:
+            dfn.chill_frames = max(dfn.chill_frames, int(chill_f))
+            dfn.banner_text = "FROSTBITTEN!"
+            dfn.banner_timer = 0.78
+            self.spawn_sparks((dfn.x, dfn.y + 1.05, dfn.z), (146, 226, 255), count=12, speed=3.6, size=0.065)
+
         att.combo_hits += 1
         att.combo_damage += int(dmg)
         att.combo_timer = 1.65
 
-        if counter:
-            att.banner_text = "FATAL COUNTER!"
-            att.banner_timer = 0.80
-
-        # Knockback / Launch physics
-        dfn.vx = math.sin(push_ang) * md["push"]
-        dfn.vz = math.cos(push_ang) * md["push"]
-        if md["lift"] > 0.1 or dfn.y > 0.1:
-            dfn.vy = max(md["lift"], 4.2)
-            dfn.state = "launched"
+        if dfn_armored and dfn.hp > 0.0:
+            dfn.armor_flash = 1.0
+            dfn.banner_text = "ONI ARMOR!"
+            dfn.banner_timer = 0.72
+            self.spawn_sparks(hit_pt, (255, 168, 52), count=16, speed=6.4, size=0.085)
         else:
-            dfn.state = "hitstun"
-            dfn.state_frames = 0
-            dfn.state_total = md["hitstun"]
+            if counter:
+                att.banner_text = "FATAL COUNTER!"
+                att.banner_timer = 0.80
+
+            # Knockback / Launch physics
+            dfn.vx = math.sin(push_ang) * md["push"]
+            dfn.vz = math.cos(push_ang) * md["push"]
+            if md["lift"] > 0.1 or dfn.y > 0.1:
+                dfn.vy = max(md["lift"], 4.2)
+                dfn.state = "launched"
+            else:
+                dfn.state = "hitstun"
+                dfn.state_frames = 0
+                dfn.state_total = md["hitstun"]
 
         self.hitstop_frames = md["hitstop"] + (3 if counter else 0)
         shake = 0.28 if dmg >= 150 else 0.14
@@ -920,9 +992,9 @@ class CombatEngine:
             target = self.p2 if p.owner_id == 0 else self.p1
             owner = self.p1 if p.owner_id == 0 else self.p2
             dist = math.hypot(target.x - p.x, target.z - p.z)
-            if dist < 1.05 and target.y < 1.65 and target.invuln_frames <= 0:
+            if dist < p.radius and target.y < 1.65 and target.invuln_frames <= 0:
                 p.hit = True
-                md = MOVES["special_wave"]
+                md = owner.moves["special_wave"]
                 self._deliver_hit(owner, target, md, (p.x, p.y, p.z), p.yaw, camera)
                 continue
             alive.append(p)
@@ -1017,9 +1089,9 @@ class CombatEngine:
             self.phase = "MATCH_END"
             self.phase_timer = 0.0
             win_tag = "PLAYER 1" if self.winner_slot == 0 else "PLAYER 2"
-            pal_name = self.fighters[self.winner_slot].palette["short"] if self.winner_slot >= 0 else ""
+            wf = self.fighters[self.winner_slot] if self.winner_slot >= 0 else self.p1
             self.announcer_text = f"{win_tag} WINS!"
-            self.announcer_sub = f"{FIGHTER_NAME}  |  {pal_name}"
+            self.announcer_sub = f"{wf.name}  —  {wf.title}"
             self.announcer_timer = 99.0
             if self.audio:
                 self.audio.play("victory", 0.82)
@@ -1050,6 +1122,14 @@ class CombatEngine:
             if r.life > 0.0:
                 kept_r.append(r)
         self.rings = kept_r
+
+        kept_p = []
+        for ep in self.elemental_props:
+            ep.life -= dt
+            ep.phase += dt * 4.2
+            if ep.life > 0.0:
+                kept_p.append(ep)
+        self.elemental_props = kept_p
 
     def _update_camera(self, dt, camera):
         if self.phase == "TITLE":

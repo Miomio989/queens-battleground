@@ -1,150 +1,180 @@
-"""Tactical Japanese Fighting-Game AI for Player vs CPU and CPU vs CPU spectacle duels."""
+"""Archetype-Aware Tactical Fighting AI for Queen's Battleground.
+
+Adapts dynamically to each fighter's actual moveset reach, tempo, and archetype:
+  - Rushdown (Lisette)    : relentless close-range pressure, rapid 3-hit shear chains, sidestep dives
+  - Zoner (Isolde / Nyx)  : controls midrange space with long-reach thrusts/reaps & elemental waves
+  - Power (Akane)         : fishes for super-armored heavy war-maul cleaves & seismic launchers
+  - Duelist (Vesper)      : crisp sidestepping, counter-hit fleche thrusts, lifesteal blood roses
+  - All-rounder (Mireille / Seraphine) : balanced footsies, launchers, parries, and combos
+"""
 import math
 import random
 
-from engine.combat import FighterInput, MOVES
-from engine.config import ARENA_RADIUS
+from engine.combat import FighterInput
 
 
 class FighterAI:
-    """Spacing, sidestepping, whiff-punishing, guard-impacting tactical fighter AI."""
+    """Style-adaptive fighting AI capable of both Player vs CPU and thrilling CPU vs CPU bouts."""
 
     def __init__(self, style="balanced", seed=42):
+        self.base_style = style
         self.rng = random.Random(seed)
-        self.style = style  # "rushdown", "counter", "balanced"
         self.decision_timer = 0.0
-        self.strafe_dir = 1.0
-        self.move_fwd = 0.0
-        self.guard_hold = 0.0
-        self.combo_step = 0
+        self.orbit_dir = 1.0
+        self.intent = "approach"
 
-    def think(self, dt, me, opp, projectiles):
+    def _effective_style(self, me):
+        spec = getattr(me, "spec", None)
+        if spec:
+            st = spec.get("style", "").lower()
+            if st == "rushdown":
+                return "rushdown"
+            if st == "zoner":
+                return "zoner"
+            if st == "power":
+                return "power"
+            if st == "duelist":
+                return "counter"
+        return self.base_style
+
+    def decide(self, me, opp, dt):
         inp = FighterInput()
-        if me.is_incapacitated() or me.hp <= 0:
+        if me.is_incapacitated() or opp.hp <= 0:
             return inp
 
         dx = opp.x - me.x
         dz = opp.z - me.z
         dist = math.hypot(dx, dz)
+        my_rad = math.hypot(me.x, me.z)
+        style = self._effective_style(me)
 
-        # Danger awareness: incoming projectile wave!
-        for p in projectiles:
-            if p.owner_id != me.slot_id:
-                pdist = math.hypot(p.x - me.x, p.z - me.z)
-                if pdist < 3.4:
-                    # Sidestep or guard incoming Choir Crescent!
-                    if self.rng.random() < 0.65:
-                        inp.side = self.strafe_dir
-                        inp.dash = pdist < 2.2
-                    else:
-                        inp.guard = True
-                    return inp
+        # Read real per-fighter moveset reaches
+        moves = getattr(me, "moves", {})
+        light_rng = moves.get("light_1", {}).get("range", 2.45)
+        heavy_rng = moves.get("heavy_cleave", {}).get("range", 2.85)
+        thrust_rng = moves.get("heavy_thrust", {}).get("range", 3.25)
+        wave_cost = moves.get("special_wave", {}).get("rage_cost", 22.0)
+        launch_cost = moves.get("special_launcher", {}).get("rage_cost", 15.0)
+        super_cost = moves.get("super_rites", {}).get("rage_cost", 100.0)
 
-        # Ring edge survival instinct: sidestep/step back toward center if near rim!
-        my_r = math.hypot(me.x, me.z)
-        if my_r > ARENA_RADIUS * 0.80 and dist > 1.8:
-            inp.fwd = 1.0
-            inp.side = self.strafe_dir
-
-        # React to opponent's active attack (Sidestep verticals OR Guard / Guard Impact!)
-        if opp.is_attacking() and dist < 3.45:
-            omd = MOVES[opp.state]
-            frames_to_hit = omd["startup"] - opp.state_frames
-            if 0 <= frames_to_hit <= 14:
-                # Sidestep vertical cleaves like a Soulcalibur pro!
-                if omd["is_vertical"] and frames_to_hit >= 5 and self.rng.random() < (0.46 if self.style == "counter" else 0.32):
-                    inp.side = self.strafe_dir
-                    if frames_to_hit <= 8 and dist < 2.65:
-                        inp.light = True  # Circling Reap Soulcalibur sidestep counter!
-                    else:
-                        inp.dash = True
-                    return inp
-                # Guard or timed Guard Impact parry!
-                if not omd["guard_break"] and self.rng.random() < (0.62 if self.style == "counter" else 0.44):
-                    inp.guard = True
-                    self.guard_hold = 0.26
-                    return inp
-
-        if self.guard_hold > 0.0:
-            self.guard_hold -= dt
-            inp.guard = True
+        # 1. Stylish combo follow-ups while already mid-swing!
+        if me.is_attacking():
+            if me.state in ("light_1", "light_2") and dist < light_rng + 0.45:
+                chain_prob = 0.90 if style == "rushdown" else 0.78
+                if self.rng.random() < chain_prob:
+                    inp.light = True
             return inp
 
-        # Continue stylish 3-hit light combo if currently swinging!
-        if me.state in ("light_1", "light_2") and dist < 2.75:
-            if self.rng.random() < 0.78:
-                inp.light = True
-            return inp
+        # 2. Defensive reaction when opponent swings close (Guard / Just-Guard Parry / Sidestep / Akane Armor!)
+        if opp.is_attacking() and dist < max(3.3, heavy_rng + 0.45):
+            r = self.rng.random()
+            if style == "power" and r < 0.28 and dist < heavy_rng:
+                # Akane powers right through with Oni Super Armor heavy cleave!
+                inp.heavy = True
+                return inp
+            guard_prob = 0.62 if style == "counter" else (0.48 if style == "zoner" else 0.40)
+            if r < guard_prob:
+                inp.guard = True
+                return inp
+            elif r < guard_prob + 0.26:
+                inp.side = self.orbit_dir
+                if dist < light_rng + 0.15 and self.rng.random() < 0.50:
+                    inp.light = True
+                return inp
 
-        # Periodic tactical decision tick (gives crisp, human-like rhythm!)
+        # 3. Periodic tactical rhythm switch
         self.decision_timer -= dt
         if self.decision_timer <= 0.0:
-            self.decision_timer = self.rng.uniform(0.14, 0.34)
-            if self.rng.random() < 0.35:
-                self.strafe_dir = -self.strafe_dir
+            self.decision_timer = self.rng.uniform(0.18 if style == "rushdown" else 0.24, 0.56)
+            if self.rng.random() < 0.48:
+                self.orbit_dir = -self.orbit_dir
+            roll = self.rng.random()
+            if dist > 4.1:
+                self.intent = "zone" if (style == "zoner" and roll < 0.65) else ("dash_in" if roll < 0.55 else "approach")
+            elif dist > light_rng + 0.2:
+                self.intent = "orbit" if roll < 0.40 else ("zone" if (style == "zoner" and roll < 0.72) else "approach")
+            else:
+                self.intent = "pressure" if roll < 0.75 else "orbit"
 
-            # 1. Last Rites Super Finisher when Stigmata is full!
-            if me.rage >= 100.0 and dist < 3.3 and self.rng.random() < 0.45:
-                inp.super_art = True
-                return inp
+        # 4. Ring-Out awareness: pivot inward when near edge!
+        if my_rad > 4.95:
+            inp.side = self.orbit_dir
+            inp.fwd = 0.7
 
-            # 2. Punish guard-crushed or whiffed opponent aggressively!
-            opp_vulnerable = (opp.state == "guard_crush") or (
-                opp.is_attacking() and opp.state_frames > MOVES[opp.state]["startup"] + MOVES[opp.state]["active"]
-            )
-            if opp_vulnerable and dist < 3.2:
-                if dist > 2.3:
-                    inp.fwd = 1.0
-                    inp.heavy = True  # Stigmata Pierce whiff punish!
-                else:
-                    inp.heavy = True  # Toll of Iron punish!
-                return inp
+        # 5. Signature Super Art when Stigmata gauge is full!
+        if me.rage >= super_cost and dist < max(3.5, heavy_rng + 0.5) and self.rng.random() < 0.085:
+            inp.super_art = True
+            return inp
 
-            # 3. Break turtling opponent's guard with Crescent Heel!
-            if opp.state == "guard" and dist < 2.15 and self.rng.random() < 0.58:
+        # 6. Range-appropriate offensive toolkit
+        if dist < 1.95:
+            if opp.state == "guard" and self.rng.random() < 0.24:
                 inp.kick = True
                 return inp
-
-            # 4. Close-to-mid combat offense
-            aggr = 0.68 if self.style == "rushdown" else (0.48 if self.style == "counter" else 0.58)
-            if dist < 2.35:
-                roll = self.rng.random()
-                if roll < aggr * 0.48:
+            r = self.rng.random()
+            if style == "rushdown":
+                if r < 0.26:
                     inp.light = True
-                elif roll < aggr * 0.72:
+                elif r < 0.34 and me.rage >= launch_cost:
+                    inp.fwd = 1.0; inp.special = True
+                elif r < 0.42:
+                    inp.side = self.orbit_dir; inp.light = True
+                else:
+                    inp.side = self.orbit_dir * 0.7
+            elif style == "power":
+                if r < 0.18:
                     inp.heavy = True
-                elif roll < aggr * 0.88:
-                    inp.kick = True
-                elif roll < aggr and me.rage >= 20.0:
-                    inp.fwd = 1.0
-                    inp.special = True  # Ascension Fang launcher!
+                elif r < 0.28:
+                    inp.light = True
+                elif r < 0.36 and me.rage >= launch_cost:
+                    inp.fwd = 1.0; inp.special = True
                 else:
-                    self.move_fwd = -0.6
-                    inp.side = self.strafe_dir
-            elif dist < 3.35:
-                roll = self.rng.random()
-                if roll < aggr * 0.42:
-                    inp.fwd = 1.0
-                    inp.heavy = True  # Stigmata Pierce gap closer!
-                elif roll < aggr * 0.65 and me.rage >= 25.0 and me.wave_cooldown <= 0:
-                    inp.special = True  # Blood Moon Crescent Wave!
-                elif roll < 0.85:
-                    self.move_fwd = 1.0
-                    inp.side = self.strafe_dir * 0.6
-                else:
-                    inp.fwd = 1.0
-                    inp.dash = True
+                    inp.guard = (r > 0.85)
             else:
-                # Far range: fire Choir Crescent or dash in!
-                if me.rage >= 25.0 and me.wave_cooldown <= 0 and self.rng.random() < 0.36:
-                    inp.special = True
-                    return inp
-                self.move_fwd = 1.0
-                if self.rng.random() < 0.38:
-                    inp.fwd = 1.0
-                    inp.dash = True
+                if r < 0.18:
+                    inp.light = True
+                elif r < 0.26:
+                    inp.heavy = True
+                elif r < 0.33 and me.rage >= launch_cost:
+                    inp.fwd = 1.0; inp.special = True
+                elif r < 0.39:
+                    inp.kick = True
+                else:
+                    inp.side = self.orbit_dir * 0.75
+            return inp
 
-        # Maintain smooth footsies weaving between decision ticks
-        inp.fwd = self.move_fwd if dist > 1.85 else (-0.4 if dist < 1.25 else 0.0)
-        inp.side = self.strafe_dir * (0.75 if dist < 3.4 else 0.35)
+        if dist < max(3.35, thrust_rng):
+            r = self.rng.random()
+            if style == "zoner":
+                if r < 0.16 and me.rage >= wave_cost and me.wave_cooldown <= 0:
+                    inp.special = True
+                elif r < 0.30 and dist <= heavy_rng:
+                    inp.heavy = True
+                elif r < 0.40 and dist <= thrust_rng:
+                    inp.fwd = 1.0; inp.heavy = True
+                else:
+                    inp.fwd = -0.35 if dist < 2.2 else 0.45
+                    inp.side = self.orbit_dir * 0.85
+            else:
+                if r < 0.14:
+                    inp.fwd = 1.0; inp.heavy = True
+                elif r < 0.22 and dist <= light_rng + 0.15:
+                    inp.light = True
+                elif r < 0.29 and me.rage >= wave_cost and me.wave_cooldown <= 0:
+                    inp.special = True
+                elif r < 0.34 and me.dash_cooldown <= 0:
+                    inp.fwd = 1.0; inp.dash = True
+                else:
+                    inp.fwd = 0.82 if self.intent == "approach" else 0.35
+                    inp.side = self.orbit_dir * 0.80
+            return inp
+
+        # Long range: fire elemental projectile or dash to close distance!
+        if self.intent == "zone" and me.rage >= wave_cost and me.wave_cooldown <= 0 and self.rng.random() < 0.14:
+            inp.special = True
+        elif self.intent == "dash_in" and me.dash_cooldown <= 0 and self.rng.random() < 0.12:
+            inp.fwd = 1.0; inp.dash = True
+        else:
+            inp.fwd = 1.0
+            inp.side = self.orbit_dir * 0.40
         return inp
