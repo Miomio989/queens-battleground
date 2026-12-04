@@ -1,6 +1,7 @@
 **Changelog:**
 
 v0.00.0.1:
+- Initialized pre-alpha architecture and asset pipeline for Queen's Battleground (PyGame 3D arcade fighting game, optimized for low-end 2010-era hardware).
 
 [Important: do NOT change anything below this line in the following document.]
 
