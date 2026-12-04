@@ -239,22 +239,50 @@ class Arena3D:
                 inx, inz = -mx * inv_l * 0.14, -mz * inv_l * 0.14
                 w_out = 0.23
                 w_in = 0.18
-                # Stone surround tracery frame
-                f0 = (mx - dx * w_out, 1.22, mz - dz * w_out)
-                f1 = (mx + dx * w_out, 1.22, mz + dz * w_out)
-                f2 = (mx + dx * w_out, 5.25, mz + dz * w_out)
-                f3 = (mx - dx * w_out, 5.25, mz - dz * w_out)
-                ftop = (mx, 7.15, mz)
-                self._add_quad(self.pillar_tris, f0, f1, f2, f3, (0.0, 0.5), (0.48, 0.5), (0.48, 0.0), (0.0, 0.0), (24, 20, 34))
-                self.pillar_tris.append((f3, f2, ftop, (0.0, 0.25), (0.48, 0.25), (0.24, 0.0), (24, 20, 34)))
-                # Recessed luminous stained-glass lancet pane (mapped to right half of arena_gothic.png!)
-                g0 = (mx + inx - dx * w_in, 1.38, mz + inz - dz * w_in)
-                g1 = (mx + inx + dx * w_in, 1.38, mz + inz + dz * w_in)
-                g2 = (mx + inx + dx * w_in, 5.10, mz + inz + dz * w_in)
-                g3 = (mx + inx - dx * w_in, 5.10, mz + inz - dz * w_in)
-                gtop = (mx + inx, 6.75, mz + inz)
-                self._add_quad(self.glass_tris, g0, g1, g2, g3, (0.53, 0.98), (0.97, 0.98), (0.97, 0.28), (0.53, 0.28), (146, 36, 62))
-                self.glass_tris.append((g3, g2, gtop, (0.53, 0.28), (0.97, 0.28), (0.75, 0.03), (192, 68, 86)))
+                # Luminous stained-glass lancet pane (3 vertical tonal tiers + pointed crown for rich gothic look in both GL & SW!)
+                g0 = (mx - dx * w_in, 1.24, mz - dz * w_in)
+                g1 = (mx + dx * w_in, 1.24, mz + dz * w_in)
+                gm0 = (mx - dx * w_in, 3.20, mz - dz * w_in)
+                gm1 = (mx + dx * w_in, 3.20, mz + dz * w_in)
+                g2 = (mx + dx * w_in, 5.15, mz + dz * w_in)
+                g3 = (mx - dx * w_in, 5.15, mz - dz * w_in)
+                gtop = (mx, 6.95, mz)
+                self._add_quad(self.glass_tris, g0, g1, gm1, gm0, (0.53, 0.98), (0.97, 0.98), (0.97, 0.62), (0.53, 0.62), (116, 26, 52))
+                self._add_quad(self.glass_tris, gm0, gm1, g2, g3, (0.53, 0.62), (0.97, 0.62), (0.97, 0.28), (0.53, 0.28), (156, 38, 66))
+                self.glass_tris.append((g3, g2, gtop, (0.53, 0.28), (0.97, 0.28), (0.75, 0.03), (198, 64, 86)))
+                # Slender gothic perimeter frame posts & interior stone lancet tracery bars (strictly non-overlapping!)
+                for side_w in (-1.0, 1.0):
+                    p_in_x, p_in_z = mx + dx * (side_w * w_in), mz + dz * (side_w * w_in)
+                    p_ou_x, p_ou_z = mx + dx * (side_w * w_out), mz + dz * (side_w * w_out)
+                    self._add_quad(
+                        self.pillar_tris,
+                        (p_in_x, 1.22, p_in_z), (p_ou_x, 1.22, p_ou_z),
+                        (p_ou_x, 5.20, p_ou_z), (p_in_x, 5.20, p_in_z),
+                        (0.0, 0.5), (0.12, 0.5), (0.12, 0.0), (0.0, 0.0), (26, 22, 38)
+                    )
+                    # Pointed arch frame rim bar
+                    self._add_quad(
+                        self.pillar_tris,
+                        (p_in_x, 5.15, p_in_z), (p_ou_x, 5.20, p_ou_z),
+                        (mx, 7.22, mz), (mx, 6.92, mz),
+                        (0.0, 0.3), (0.12, 0.3), (0.12, 0.0), (0.0, 0.0), (28, 24, 40)
+                    )
+                # Center vertical stone mullion + horizontal transom sitting cleanly in front of glass
+                mw = 0.018
+                m_x, m_z = mx + inx * 0.9, mz + inz * 0.9
+                self._add_quad(
+                    self.pillar_tris,
+                    (m_x - dx * mw, 1.24, m_z - dz * mw), (m_x + dx * mw, 1.24, m_z + dz * mw),
+                    (m_x + dx * mw, 6.65, m_z + dz * mw), (m_x - dx * mw, 6.65, m_z - dz * mw),
+                    (0.0, 0.5), (0.08, 0.5), (0.08, 0.0), (0.0, 0.0), (22, 18, 32)
+                )
+                for ty in (3.18, 5.12):
+                    self._add_quad(
+                        self.pillar_tris,
+                        (m_x - dx * w_in, ty - 0.07, m_z - dz * w_in), (m_x + dx * w_in, ty - 0.07, m_z + dz * w_in),
+                        (m_x + dx * w_in, ty + 0.07, m_z + dz * w_in), (m_x - dx * w_in, ty + 0.07, m_z - dz * w_in),
+                        (0.0, 0.4), (0.45, 0.4), (0.45, 0.34), (0.0, 0.34), (22, 18, 32)
+                    )
 
     def _build_braziers(self):
         """Place 4 sculpted wrought-iron gothic fire braziers outside the combat edge for warm/cool contrast."""

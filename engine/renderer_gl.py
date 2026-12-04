@@ -3,11 +3,11 @@
 Optimized specifically for low-end 2008-2010 hardware such as Mobile Intel 4 Series Express Chipset:
   - Uses strictly OpenGL 1.1 core API directly from opengl32.dll (Windows) / libGL.so.1 (Linux)
   - Strict Power-of-Two textures only (zero NPOT fallback stalls!)
-  - Renders full LOD0 (3,856-tri) textured rigged Vespera with all 9 painterly textures + mirror palettes
-  - Real-time directional moonlight + Blood Moon crimson rim light + atmospheric gothic fog
-  - Textured Cathedral of the Blood Moon circular floor, stained-glass arches, spires, Blood Moon backdrop
-  - Additive-blended 3D sword slash ribbons, Blood Moon energy waves, shockwave rings, sparks, embers
-  - Crisp 2D Gothic Arcade HUD composited via orthographic power-of-two RGBA overlay
+  - Renders full LOD0 (3,856-tri) sculpted textured Mireille with all 9 Lineage II painterly textures + 4 liveries
+  - Painterly scarred-moon cathedral skybox (arena_sky.jpg) with smooth camera azimuth parallax
+  - Cool moonlight key + warm brazier crimson rim lighting + metallic specular sheen on Carillon steel
+  - Saint Veronika's Belfry textured basalt flagstones, Gothic masonry/stained glass, flickering 3D brazier flames, rose petals, and additive VFX
+  - Crisp 2D Japanese Gothic Arcade HUD composited via orthographic power-of-two RGBA overlay
 """
 import ctypes
 import ctypes.util
@@ -30,12 +30,10 @@ GL_TRIANGLES = 0x0004
 GL_QUADS = 0x0007
 GL_LINES = 0x0001
 GL_LINE_LOOP = 0x0002
-GL_LINE_STRIP = 0x0003
 GL_POLYGON = 0x0009
 GL_UNSIGNED_BYTE = 0x1401
 GL_UNSIGNED_SHORT = 0x1403
 GL_FLOAT = 0x1406
-GL_RGB = 0x1907
 GL_RGBA = 0x1908
 GL_TEXTURE_2D = 0x0DE1
 GL_TEXTURE_MIN_FILTER = 0x2801
@@ -51,8 +49,6 @@ GL_DEPTH_TEST = 0x0B71
 GL_LEQUAL = 0x0203
 GL_CULL_FACE = 0x0B44
 GL_BACK = 0x0405
-GL_FRONT = 0x0404
-GL_CCW = 0x0901
 GL_BLEND = 0x0BE2
 GL_SRC_ALPHA = 0x0302
 GL_ONE_MINUS_SRC_ALPHA = 0x0303
@@ -70,6 +66,7 @@ GL_LIGHT_MODEL_AMBIENT = 0x0B53
 GL_COLOR_MATERIAL = 0x0B57
 GL_FRONT_AND_BACK = 0x0408
 GL_AMBIENT_AND_DIFFUSE = 0x1602
+GL_SHININESS = 0x1601
 GL_NORMALIZE = 0x0BA1
 GL_SMOOTH = 0x1D01
 GL_FOG = 0x0B60
@@ -93,12 +90,7 @@ def _load_gl_library():
         name = ctypes.util.find_library("GL") or "libGL.so.1"
         lib = ctypes.CDLL(name)
 
-    c_u = ctypes.c_uint
-    c_i = ctypes.c_int
-    c_f = ctypes.c_float
-    c_d = ctypes.c_double
-    c_b = ctypes.c_ubyte
-    c_vp = ctypes.c_void_p
+    c_u, c_i, c_f, c_d, c_b, c_vp = ctypes.c_uint, ctypes.c_int, ctypes.c_float, ctypes.c_double, ctypes.c_ubyte, ctypes.c_void_p
     pf = ctypes.POINTER(c_f)
     pu = ctypes.POINTER(c_u)
 
@@ -117,11 +109,12 @@ def _load_gl_library():
         "glBlendFunc": ([c_u, c_u], None),
         "glAlphaFunc": ([c_u, c_f], None),
         "glCullFace": ([c_u], None),
-        "glFrontFace": ([c_u], None),
         "glShadeModel": ([c_u], None),
         "glLightfv": ([c_u, c_u, pf], None),
         "glLightModelfv": ([c_u, pf], None),
         "glColorMaterial": ([c_u, c_u], None),
+        "glMaterialfv": ([c_u, c_u, pf], None),
+        "glMaterialf": ([c_u, c_u, c_f], None),
         "glFogi": ([c_u, c_i], None),
         "glFogf": ([c_u, c_f], None),
         "glFogfv": ([c_u, pf], None),
@@ -135,7 +128,6 @@ def _load_gl_library():
         "glTexCoord2f": ([c_f, c_f], None),
         "glLineWidth": ([c_f], None),
         "glGenTextures": ([c_i, pu], None),
-        "glDeleteTextures": ([c_i, pu], None),
         "glBindTexture": ([c_u, c_u], None),
         "glTexParameteri": ([c_u, c_u, c_i], None),
         "glPixelStorei": ([c_u, c_i], None),
@@ -169,7 +161,7 @@ def _next_pot(n):
 
 
 class OpenGLRenderer:
-    """OpenGL 1.1 hardware renderer with full textured LOD0 models and power-of-two HUD overlay."""
+    """OpenGL 1.1 hardware renderer with sculpted LOD0 Mireille, Carillon steel sheen, and POT HUD overlay."""
 
     NAME = "GL"
 
@@ -185,16 +177,14 @@ class OpenGLRenderer:
         pygame.display.gl_set_attribute(pygame.GL_DOUBLEBUFFER, 1)
         self.screen = pygame.display.set_mode((width, height), pygame.OPENGL | pygame.DOUBLEBUF)
 
-        self.tex_ids = {}         # key -> GLuint texture id
-        self.base_tex_surfs = {}  # mat_name -> loaded pygame Surface
-        self.part_gl_buffers = {} # static UV & index ctypes buffers per submesh
+        self.tex_ids = {}
+        self.base_tex_surfs = {}
+        self.part_gl_buffers = {}
         self.hud_surf = None
         self.hud_tex = 0
         self.hud_tw = 0
         self.hud_th = 0
         self.sky_tex = 0
-        self.sky_tw = 0
-        self.sky_th = 0
 
         self._init_gl_state()
         self._prepare_static_mesh_buffers()
@@ -206,7 +196,6 @@ class OpenGLRenderer:
         self.height = height
         self.screen = pygame.display.set_mode((width, height), pygame.OPENGL | pygame.DOUBLEBUF)
         self._init_gl_state()
-        # Re-upload textures cleanly (Windows GL context reset safety on resize!)
         self.tex_ids.clear()
         self.hud_tex = 0
         self.sky_tex = 0
@@ -216,7 +205,7 @@ class OpenGLRenderer:
     def _init_gl_state(self):
         gl = self.gl
         gl.glViewport(0, 0, self.width, self.height)
-        gl.glClearColor(0.05, 0.03, 0.10, 1.0)
+        gl.glClearColor(0.05, 0.03, 0.09, 1.0)
         gl.glEnable(GL_DEPTH_TEST)
         gl.glDepthFunc(GL_LEQUAL)
         gl.glShadeModel(GL_SMOOTH)
@@ -225,23 +214,23 @@ class OpenGLRenderer:
         gl.glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
         gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
 
-        # Moonlight + Blood Moon Crimson Rim Lighting
-        amb_global = (ctypes.c_float * 4)(0.38, 0.34, 0.44, 1.0)
-        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, amb_global)
+        # Cool silver-moonlight global ambient + key light + warm brazier-crimson rim backlight!
+        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(0.40, 0.37, 0.46, 1.0))
 
         gl.glEnable(GL_LIGHT0)
-        gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(0.16, 0.14, 0.20, 1.0))
-        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.95, 0.90, 0.94, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(0.16, 0.15, 0.22, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.96, 0.93, 0.98, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_SPECULAR, (ctypes.c_float * 4)(0.85, 0.88, 1.0, 1.0))
 
         gl.glEnable(GL_LIGHT1)
-        gl.glLightfv(GL_LIGHT1, GL_AMBIENT, (ctypes.c_float * 4)(0.05, 0.01, 0.03, 1.0))
-        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.72, 0.14, 0.24, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_AMBIENT, (ctypes.c_float * 4)(0.05, 0.02, 0.02, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.78, 0.26, 0.22, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_SPECULAR, (ctypes.c_float * 4)(0.45, 0.16, 0.14, 1.0))
 
-        # Atmospheric gothic distance fog
         gl.glFogi(GL_FOG_MODE, GL_LINEAR_FOG)
-        gl.glFogf(GL_FOG_START, 14.0)
-        gl.glFogf(GL_FOG_END, 42.0)
-        gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(0.07, 0.04, 0.11, 1.0))
+        gl.glFogf(GL_FOG_START, 15.0)
+        gl.glFogf(GL_FOG_END, 44.0)
+        gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(0.07, 0.05, 0.11, 1.0))
 
     def _prepare_static_mesh_buffers(self):
         for part in self.model.parts:
@@ -277,8 +266,7 @@ class OpenGLRenderer:
     def _load_arena_and_base_textures(self):
         for key, fname in (("arena_floor", "arena_floor.png"), ("arena_gothic", "arena_gothic.png")):
             p = os.path.join(TEXTURES_DIR, fname)
-            surf = self._load_rgba_surface(p)
-            self.tex_ids[key] = self._upload_surface_texture(surf, repeat=True)
+            self.tex_ids[key] = self._upload_surface_texture(self._load_rgba_surface(p), repeat=True)
 
         for part in self.model.parts:
             p = os.path.join(TEXTURES_DIR, part.texture)
@@ -297,7 +285,6 @@ class OpenGLRenderer:
             tid = self.tex_ids[(0, part_name)]
             self.tex_ids[key] = tid
             return tid
-        # Build palette-shifted surface once & upload to GL texture cache!
         base = self.base_tex_surfs[part_name]
         w, h = base.get_size()
         shifted = base.copy()
@@ -316,43 +303,16 @@ class OpenGLRenderer:
         gl = self.gl
         W, H = self.width, self.height
 
-        # 1. Blood Moon Gothic Sky backdrop baked into a crisp 512x256 POT texture!
-        sw, sh = 512, 256
-        sky = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        for y in range(sh):
-            t = y / float(sh - 1)
-            if t < 0.54:
-                u = t / 0.54
-                r = int(10 + 40 * (u ** 1.7))
-                g = int(8 + 12 * u)
-                b = int(26 + 28 * u)
-            elif t < 0.74:
-                u = (t - 0.54) / 0.20
-                r = int(50 + 40 * (1.0 - abs(u - 0.4)))
-                g = int(20 - 6 * u)
-                b = int(54 - 24 * u)
-            else:
-                r, g, b = 16, 9, 22
-            pygame.draw.line(sky, (clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255), 255), (0, y), (sw, y))
-
-        mx, my, mr = int(sw * 0.54), int(sh * 0.27), int(sh * 0.21)
-        for mult, alpha, col in ((2.1, 24, (165, 20, 42)), (1.55, 42, (215, 32, 56)), (1.22, 74, (248, 54, 74))):
-            pygame.draw.circle(sky, (*col, alpha), (mx, my), int(mr * mult))
-        pygame.draw.circle(sky, (246, 88, 100, 255), (mx, my), mr)
-        pygame.draw.circle(sky, (218, 52, 70, 255), (mx - int(mr * 0.2), my - int(mr * 0.12)), int(mr * 0.40))
-        pygame.draw.circle(sky, (255, 152, 152, 255), (mx + int(mr * 0.16), my + int(mr * 0.10)), int(mr * 0.60), 2)
-
-        # Distant cathedral spire silhouettes
-        sil = (14, 9, 22, 255)
-        hor = int(sh * 0.65)
-        for tx_n, th_n, tw_n in ((0.08, 0.28, 0.05), (0.17, 0.36, 0.06), (0.82, 0.34, 0.06), (0.92, 0.26, 0.05)):
-            tx, th, tw = int(sw * tx_n), int(sh * th_n), int(sw * tw_n)
-            pygame.draw.rect(sky, sil, (tx - tw // 2, hor - th, tw, sh - (hor - th)))
-            pygame.draw.polygon(sky, sil, [(tx - tw // 2 - 2, hor - th), (tx, hor - th - int(th * 0.4)), (tx + tw // 2 + 2, hor - th)])
-            pygame.draw.rect(sky, (145, 24, 42, 255), (tx - 2, hor - int(th * 0.72), 4, int(th * 0.28)))
-
+        # 1. Painterly nocturnal gothic skybox (strictly 1024x512 POT!)
+        sky_path = os.path.join(TEXTURES_DIR, "arena_sky.jpg")
+        try:
+            sky = self._load_rgba_surface(sky_path)
+            if sky.get_size() != (1024, 512):
+                sky = pygame.transform.smoothscale(sky, (1024, 512))
+        except Exception:
+            sky = pygame.Surface((512, 256), pygame.SRCALPHA)
+            sky.fill((16, 12, 28, 255))
         self.sky_tex = self._upload_surface_texture(sky, repeat=False)
-        self.sky_tw, self.sky_th = sw, sh
 
         # 2. Power-of-two RGBA HUD overlay texture
         self.hud_surf = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -366,8 +326,7 @@ class OpenGLRenderer:
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP)
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP)
-        blank = bytes(self.hud_tw * self.hud_th * 4)
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, self.hud_tw, self.hud_th, 0, GL_RGBA, GL_UNSIGNED_BYTE, blank)
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, self.hud_tw, self.hud_th, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(self.hud_tw * self.hud_th * 4))
 
     def _begin_ortho(self):
         gl = self.gl
@@ -377,7 +336,7 @@ class OpenGLRenderer:
         gl.glMatrixMode(GL_MODELVIEW)
         gl.glLoadIdentity()
 
-    def _draw_sky_backdrop(self, super_flash):
+    def _draw_sky_backdrop(self, camera, super_flash):
         gl = self.gl
         self._begin_ortho()
         gl.glDisable(GL_DEPTH_TEST)
@@ -388,15 +347,19 @@ class OpenGLRenderer:
         gl.glEnable(GL_TEXTURE_2D)
         gl.glBindTexture(GL_TEXTURE_2D, self.sky_tex)
         if super_flash:
-            gl.glColor4f(0.42, 0.14, 0.22, 1.0)
+            gl.glColor4f(0.40, 0.14, 0.22, 1.0)
         else:
             gl.glColor4f(1.0, 1.0, 1.0, 1.0)
+        # Subtle camera azimuth horizontal parallax across painted cathedral horizon
+        az = math.atan2(camera.eye[0], max(0.01, camera.eye[2]))
+        u_shift = clamp(0.06 + az * 0.035, 0.0, 0.12)
+        u0, u1 = u_shift, u_shift + 0.88
         W, H = float(self.width), float(self.height)
         gl.glBegin(GL_QUADS)
-        gl.glTexCoord2f(0.0, 0.0); gl.glVertex2f(0.0, 0.0)
-        gl.glTexCoord2f(1.0, 0.0); gl.glVertex2f(W, 0.0)
-        gl.glTexCoord2f(1.0, 1.0); gl.glVertex2f(W, H)
-        gl.glTexCoord2f(0.0, 1.0); gl.glVertex2f(0.0, H)
+        gl.glTexCoord2f(u0, 0.0); gl.glVertex2f(0.0, 0.0)
+        gl.glTexCoord2f(u1, 0.0); gl.glVertex2f(W, 0.0)
+        gl.glTexCoord2f(u1, 1.0); gl.glVertex2f(W, H)
+        gl.glTexCoord2f(u0, 1.0); gl.glVertex2f(0.0, H)
         gl.glEnd()
         gl.glDepthMask(1)
         gl.glEnable(GL_DEPTH_TEST)
@@ -405,40 +368,35 @@ class OpenGLRenderer:
         gl = self.gl
         gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
-        # 1. Blood Moon Gothic Sky Backdrop
-        self._draw_sky_backdrop(combat.super_flash_timer > 0.0)
+        # 1. Painterly Nocturnal Gothic Sky Backdrop
+        self._draw_sky_backdrop(camera, combat.super_flash_timer > 0.0)
 
         # 2. Setup 3D Perspective & LookAt Camera
         gl.glMatrixMode(GL_PROJECTION)
-        proj_col = (ctypes.c_float * 16)(*mat4_to_gl_colmajor(camera.proj_mat))
-        gl.glLoadMatrixf(proj_col)
+        gl.glLoadMatrixf((ctypes.c_float * 16)(*mat4_to_gl_colmajor(camera.proj_mat)))
         gl.glMatrixMode(GL_MODELVIEW)
-        view_col = (ctypes.c_float * 16)(*mat4_to_gl_colmajor(camera.view_mat))
-        gl.glLoadMatrixf(view_col)
+        gl.glLoadMatrixf((ctypes.c_float * 16)(*mat4_to_gl_colmajor(camera.view_mat)))
 
-        # Directional lights in world space
-        gl.glLightfv(GL_LIGHT0, GL_POSITION, (ctypes.c_float * 4)(4.0, 9.0, 6.0, 0.0))
-        gl.glLightfv(GL_LIGHT1, GL_POSITION, (ctypes.c_float * 4)(-3.0, 4.0, -8.0, 0.0))
+        gl.glLightfv(GL_LIGHT0, GL_POSITION, (ctypes.c_float * 4)(4.5, 9.5, 6.2, 0.0))
+        gl.glLightfv(GL_LIGHT1, GL_POSITION, (ctypes.c_float * 4)(-4.0, 3.8, -7.5, 0.0))
 
-        # 3. Draw 3D Cathedral of the Blood Moon Arena
+        # 3. Draw 3D Saint Veronika's Belfry Arena
         self._draw_arena_3d(combat.time_now)
 
         # 4. Ground Contact Shadows
         fighters = [combat.p1] if combat.phase == "TITLE" else [combat.p1, combat.p2]
         for f in fighters:
             if not f.ring_out:
-                self._draw_ground_shadow_3d(f.x, f.z, max(0.35, 0.72 - f.y * 0.14))
+                self._draw_ground_shadow_3d(f.x, f.z, max(0.36, 0.74 - f.y * 0.14))
 
-        # 5. Draw Textured Rigged 3D Vespera Fighters + 3D Runed Greatswords!
-        gl.glEnable(GL_LIGHTING)
-        gl.glEnable(GL_FOG)
+        # 5. Draw Full LOD0 Rigged Mireille + Carillon Greatsword
         for f in fighters:
             self._draw_fighter_3d(f, combat.phase == "TITLE", combat.time_now, dt)
 
-        # 6. Draw Additive 3D Slash Ribbons, Blood Moon Waves, Shockwave Rings, Sparks & Embers
-        self._draw_vfx_3d(combat, fighters)
+        # 6. Draw 3D Brazier Flames, Rose Petals, Slash Ribbons, Waves, Shockwaves & Sparks
+        self._draw_vfx_3d(combat, fighters, camera)
 
-        # 7. Render & Composite Crisp 2D Gothic HUD Overlay
+        # 7. Render & Composite Crisp 2D Gothic Arcade HUD
         self.hud_surf.fill((0, 0, 0, 0))
         mode_tag = f"{self.height}p | GL"
         if ui_state["screen"] == "TITLE":
@@ -461,7 +419,7 @@ class OpenGLRenderer:
         gl.glDisable(GL_CULL_FACE)
         gl.glEnable(GL_TEXTURE_2D)
 
-        # Textured circular ritual stone floor (arena_floor.png!)
+        # Textured carved basalt flagstones & inlaid brass/crimson compass floor
         gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_floor"])
         gl.glColor4f(1.0, 1.0, 1.0, 1.0)
         gl.glBegin(GL_TRIANGLES)
@@ -471,22 +429,22 @@ class OpenGLRenderer:
             gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
         gl.glEnd()
 
-        # Textured cathedral pillars, outer cliff rim, glowing stained glass & spires
+        # Textured gothic ashlar stone piers, curved pointed arches, balustrades, stained glass & pinnacles
         gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_gothic"])
         gl.glBegin(GL_TRIANGLES)
-        gl.glColor4f(0.85, 0.80, 0.92, 1.0)
+        gl.glColor4f(0.88, 0.85, 0.94, 1.0)
         for tri_group in (self.arena.rim_tris, self.arena.pillar_tris):
             for v0, v1, v2, uv0, uv1, uv2, _ in tri_group:
                 gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
                 gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
                 gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        pulse = 0.90 + 0.14 * math.sin(time_now * 2.5)
-        gl.glColor4f(pulse, pulse * 0.72, pulse * 0.78, 1.0)
+        pulse = 0.92 + 0.12 * math.sin(time_now * 2.2)
+        gl.glColor4f(pulse, pulse * 0.88, pulse * 0.92, 1.0)
         for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.glass_tris:
             gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
             gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
             gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        gl.glColor4f(0.55, 0.48, 0.68, 1.0)
+        gl.glColor4f(0.62, 0.58, 0.74, 1.0)
         for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.spire_tris:
             gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
             gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
@@ -499,7 +457,7 @@ class OpenGLRenderer:
         gl.glDisable(GL_LIGHTING)
         gl.glEnable(GL_BLEND)
         gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-        gl.glColor4f(0.03, 0.01, 0.06, 0.62)
+        gl.glColor4f(0.02, 0.01, 0.05, 0.65)
         gl.glBegin(GL_POLYGON)
         for k in range(14):
             a = k * math.pi * 2.0 / 14.0
@@ -521,17 +479,18 @@ class OpenGLRenderer:
         )
         f.last_world_mats = world_mats
         f.last_skin_mats = skin_mats
-
         skin_mats_np = _np.array(skin_mats, dtype=_np.float32).reshape(-1, 4, 4) if HAS_NUMPY else None
 
         gl.glEnable(GL_TEXTURE_2D)
         gl.glEnable(GL_LIGHTING)
+        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.18, 0.18, 0.24, 1.0))
+        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 16.0)
         gl.glEnableClientState(GL_VERTEX_ARRAY)
         gl.glEnableClientState(GL_NORMAL_ARRAY)
         gl.glEnableClientState(GL_TEXTURE_COORD_ARRAY)
 
         flash = f.flash_white
-        tint_r = min(1.8, 1.0 + flash * 0.8 + (0.16 if f.rage >= 99.0 else 0.0))
+        tint_r = min(1.8, 1.0 + flash * 0.8 + (0.14 if f.rage >= 99.0 else 0.0))
         tint_g = min(1.8, 1.0 + flash * 0.8)
         tint_b = min(1.8, 1.0 + flash * 0.8)
         gl.glColor4f(tint_r, tint_g, tint_b, 1.0)
@@ -539,20 +498,16 @@ class OpenGLRenderer:
         for part in self.model.parts:
             if HAS_NUMPY:
                 wv, wn = self.model.skin_submesh_np(part, skin_mats_np)
-                v_ptr = wv.ctypes.data
-                n_ptr = wn.ctypes.data
+                v_ptr, n_ptr = wv.ctypes.data, wn.ctypes.data
             else:
                 wv_py, wn_py = self.model.skin_submesh_py(part, skin_mats)
-                vf = [c for p in wv_py for c in p]
-                nf = [c for p in wn_py for c in p]
-                v_arr = (ctypes.c_float * len(vf))(*vf)
-                n_arr = (ctypes.c_float * len(nf))(*nf)
+                v_arr = (ctypes.c_float * (len(wv_py) * 3))(*[c for p in wv_py for c in p])
+                n_arr = (ctypes.c_float * (len(wn_py) * 3))(*[c for p in wn_py for c in p])
                 v_ptr = ctypes.cast(v_arr, ctypes.c_void_p)
                 n_ptr = ctypes.cast(n_arr, ctypes.c_void_p)
 
             uv_buf, idx_buf, n_idx = self.part_gl_buffers[part.name]
-            tid = self._get_character_texture(f.palette_idx, part.name)
-            gl.glBindTexture(GL_TEXTURE_2D, tid)
+            gl.glBindTexture(GL_TEXTURE_2D, self._get_character_texture(f.palette_idx, part.name))
 
             if part.name == "M_lace":
                 gl.glEnable(GL_ALPHA_TEST)
@@ -576,7 +531,7 @@ class OpenGLRenderer:
         gl.glDisableClientState(GL_NORMAL_ARRAY)
         gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
 
-        # Draw 3D Gothic Greatsword ('Eclipse Cleaver') attached to R_Hand!
+        # Draw Sculpted Baroque Greatsword ('Carillon') with crisp steel specular sheen!
         r_hand_idx = self.model.bone_index["R_Hand"]
         sw_verts, w_base, w_tip = self.sword.transform(world_mats[r_hand_idx])
         f.record_sword_trail(w_base, w_tip)
@@ -584,6 +539,8 @@ class OpenGLRenderer:
 
         gl.glDisable(GL_TEXTURE_2D)
         gl.glDisable(GL_CULL_FACE)
+        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.85, 0.88, 0.96, 1.0))
+        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 48.0)
         gl.glBegin(GL_TRIANGLES)
         for ti, (ia, ib, ic) in enumerate(self.sword.tris):
             va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
@@ -600,7 +557,7 @@ class OpenGLRenderer:
             gl.glVertex3f(vc[0], vc[1], vc[2])
         gl.glEnd()
 
-    def _draw_vfx_3d(self, combat, fighters):
+    def _draw_vfx_3d(self, combat, fighters, camera):
         gl = self.gl
         gl.glDisable(GL_TEXTURE_2D)
         gl.glDisable(GL_LIGHTING)
@@ -608,8 +565,32 @@ class OpenGLRenderer:
         gl.glEnable(GL_BLEND)
         gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE)
         gl.glDepthMask(0)
+        tnow = combat.time_now
 
-        # 1. Additive Glowing Slash Ribbons
+        # Camera right vector for crisp billboarded brazier flames & rose petals
+        cdx = camera.target[0] - camera.eye[0]
+        cdz = camera.target[2] - camera.eye[2]
+        cl = max(1e-4, math.hypot(cdx, cdz))
+        rx, rz = -cdz / cl, cdx / cl
+
+        # 1. Live Flickering 3D Gothic Fire Brazier Flames
+        gl.glBegin(GL_TRIANGLES)
+        for idx, (bx, by, bz) in enumerate(self.arena.braziers):
+            flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.14 + math.cos(tnow * 17.3 + idx * 2.7) * 0.08
+            sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.08
+            for w_rad, h_val, r_c, g_c, b_c, a_c in (
+                (0.28, 0.85 + flk, 0.90, 0.22, 0.10, 0.65),
+                (0.18, 0.65 - flk * 0.5, 1.00, 0.58, 0.14, 0.80),
+                (0.09, 0.42 + flk * 0.4, 1.00, 0.94, 0.72, 0.92),
+            ):
+                gl.glColor4f(r_c, g_c, b_c, a_c)
+                gl.glVertex3f(bx - rx * w_rad, by, bz - rz * w_rad)
+                gl.glVertex3f(bx + rx * w_rad, by, bz + rz * w_rad)
+                gl.glColor4f(r_c, g_c * 0.6, b_c * 0.5, 0.05)
+                gl.glVertex3f(bx + sway, by + h_val, bz + sway * 0.5)
+        gl.glEnd()
+
+        # 2. Additive Tapered Carillon Slash Ribbons
         for f in fighters:
             tr = f.sword_trail
             if len(tr) >= 2:
@@ -619,19 +600,19 @@ class OpenGLRenderer:
                 for i in range(len(tr) - 1):
                     b0, t0, l0, ml = tr[i]
                     b1, t1, l1, _ = tr[i + 1]
-                    a0 = clamp(l0 / ml, 0.0, 1.0) * 0.85
-                    a1 = clamp(l1 / ml, 0.0, 1.0) * 0.85
-                    gl.glColor4f(co[0] / 255.0, co[1] / 255.0, co[2] / 255.0, a0 * 0.55)
+                    a0 = clamp(l0 / ml, 0.0, 1.0) * 0.86
+                    a1 = clamp(l1 / ml, 0.0, 1.0) * 0.86
+                    gl.glColor4f(co[0] / 255.0, co[1] / 255.0, co[2] / 255.0, a0 * 0.48)
                     gl.glVertex3f(b0[0], b0[1], b0[2])
                     gl.glColor4f(ci[0] / 255.0, ci[1] / 255.0, ci[2] / 255.0, a0)
                     gl.glVertex3f(t0[0], t0[1], t0[2])
                     gl.glColor4f(ci[0] / 255.0, ci[1] / 255.0, ci[2] / 255.0, a1)
                     gl.glVertex3f(t1[0], t1[1], t1[2])
-                    gl.glColor4f(co[0] / 255.0, co[1] / 255.0, co[2] / 255.0, a1 * 0.55)
+                    gl.glColor4f(co[0] / 255.0, co[1] / 255.0, co[2] / 255.0, a1 * 0.48)
                     gl.glVertex3f(b1[0], b1[1], b1[2])
                 gl.glEnd()
 
-        # 2. Blood Moon Crescent Energy Waves
+        # 3. Choir Crescent Energy Waves
         for p in combat.projectiles:
             fx_d, fz_d = math.sin(p.yaw), math.cos(p.yaw)
             rx_d, rz_d = -fz_d, fx_d
@@ -647,14 +628,12 @@ class OpenGLRenderer:
                 p1_in = (p.x + fx_d * (b1 - 0.34) + rx_d * u1 * 0.34, p.y + u1 * 0.78, p.z + fz_d * (b1 - 0.34) + rz_d * u1 * 0.34)
                 p0_in = (p.x + fx_d * (b0 - 0.34) + rx_d * u0 * 0.34, p.y + u0 * 0.78, p.z + fz_d * (b0 - 0.34) + rz_d * u0 * 0.34)
                 gl.glColor4f(ci[0] / 255.0, ci[1] / 255.0, ci[2] / 255.0, 0.92)
-                gl.glVertex3f(*p0_out)
-                gl.glVertex3f(*p1_out)
+                gl.glVertex3f(*p0_out); gl.glVertex3f(*p1_out)
                 gl.glColor4f(co[0] / 255.0, co[1] / 255.0, co[2] / 255.0, 0.45)
-                gl.glVertex3f(*p1_in)
-                gl.glVertex3f(*p0_in)
+                gl.glVertex3f(*p1_in); gl.glVertex3f(*p0_in)
             gl.glEnd()
 
-        # 3. Expanding Shockwave Rings
+        # 4. Expanding Shockwave Rings
         gl.glLineWidth(2.5)
         for r in combat.rings:
             t = 1.0 - (r.life / r.max_life)
@@ -670,7 +649,7 @@ class OpenGLRenderer:
                     gl.glVertex3f(r.x + math.cos(ang) * rad, r.y + math.sin(ang) * rad, r.z)
             gl.glEnd()
 
-        # 4. Impact Sparks & Atmospheric Floating Embers
+        # 5. Impact Sparks & Rising Brazier Embers
         gl.glLineWidth(2.0)
         gl.glBegin(GL_LINES)
         for s in combat.sparks:
@@ -679,9 +658,23 @@ class OpenGLRenderer:
             gl.glVertex3f(s.x, s.y, s.z)
             gl.glVertex3f(s.x - s.vx * 0.04, s.y - s.vy * 0.04, s.z - s.vz * 0.04)
         for e in self.arena.embers:
-            gl.glColor4f(1.0, 0.30, 0.35, 0.72)
+            gl.glColor4f(1.0, 0.56, 0.24, 0.72)
             gl.glVertex3f(e[0], e[1], e[2])
-            gl.glVertex3f(e[0], e[1] + e[5] * 2.2, e[2])
+            gl.glVertex3f(e[0], e[1] + 0.14 * e[7], e[2])
+        gl.glEnd()
+
+        # 6. Tumbling Dark-Crimson Gothic Rose Petals (alpha blended!)
+        gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        gl.glBegin(GL_QUADS)
+        for pt in self.arena.petals:
+            px, py, pz = pt[0], pt[1], pt[2]
+            ca, sa = math.cos(pt[6]), math.sin(pt[6])
+            sz = 0.085
+            gl.glColor4f(0.74, 0.11, 0.20, 0.85)
+            gl.glVertex3f(px - rx * sz * ca, py + sz * 0.5 * sa, pz - rz * sz * ca)
+            gl.glVertex3f(px + rx * sz * 0.35 * sa, py + sz * 0.6 * ca, pz + rz * sz * 0.35 * sa)
+            gl.glVertex3f(px + rx * sz * ca, py - sz * 0.5 * sa, pz + rz * sz * ca)
+            gl.glVertex3f(px - rx * sz * 0.35 * sa, py - sz * 0.6 * ca, pz - rz * sz * 0.35 * sa)
         gl.glEnd()
 
         gl.glDepthMask(1)
