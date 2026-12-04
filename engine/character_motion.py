@@ -7,7 +7,7 @@ against each character's actual 60 Hz frame data.
 """
 import math
 from engine.animations import Animator, smootherstep
-from engine.combat_style import StyleLibrary
+from engine.combat_style import StyleLibrary, MASS
 
 # (hips_yaw, torso_pitch, r_arm_xyz, l_arm_roll, stance_width, r_hand_xyz)
 STANCES = {
@@ -54,14 +54,20 @@ _SPRING_STEP = 1.0 / 240.0
 class SecondaryDynamics:
     """Per-bone angular spring integrated at a fixed 240 Hz sub-step (frame-rate independent, bounded)."""
 
-    def __init__(self):
+    def __init__(self, mass=1.0):
         self.x = {}
         self.v = {}
+        # Body-mass tuning: heavier fighters have a lower natural frequency (they lag and carry momentum through
+        # a strike) and more damping; light fighters respond faster with a little more overshoot.  Bounded so
+        # that every fighter stays inside the stable, readable range tested in tests/test_motion_physics.py.
+        self.hz_scale = max(0.80, min(1.14, 1.0 + 0.45 * (1.0 - mass)))
+        self.zeta_add = max(-0.04, min(0.06, 0.10 * (mass - 1.0)))
 
     def step(self, dt, pose):
         dt = max(0.0, min(0.1, dt))
         out = dict(pose)
-        for bone, (hz, zeta) in SECONDARY.items():
+        for bone, (hz0, zeta0) in SECONDARY.items():
+            hz, zeta = hz0 * self.hz_scale, zeta0 + self.zeta_add
             tgt = pose.get(bone)
             if tgt is None:
                 continue
@@ -99,7 +105,7 @@ class CharacterAnimator(Animator):
         self.styles = StyleLibrary(identifier)
         self._mix = 0.0
         self._style_dt_scale = 1.0
-        self._secondary = SecondaryDynamics()
+        self._secondary = SecondaryDynamics(MASS.get(identifier, 1.0))
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         pose, offset = self._evaluate_core(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
