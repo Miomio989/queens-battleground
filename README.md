@@ -16,6 +16,7 @@ v0.00.0.1:
 "Queen's Battleground" is a 3D arcade-style fighting game implemented in PyGame (Python 3.10.0), optimized for low-end systems such as mobile intel 4 series express chipset, or Android smartphone (but this specific version shall stay PC-oriented with NO mobile/touch controls). Avoid anything what is incompatible with old (as in year 2010) hardware.
 
 The implementation shall stay minimal, with just two options in main menu: Player vs CPU, and CPU vs CPU. It has just one single character (with color options when it fights against itself), and just one arena - think of it as a demo version or early pre-alpha, or a free distributed version of shareware videogame.
+For the characters' model, the primary reference is https://raw.githubusercontent.com/Miomio989/current-project/refs/heads/main/ref.jpg (the polygonal grid can be seen on those references on top of the texture, stick to this type of topology when it comes to the characters' model mesh.)
 
 The constraints: 
 - Keep the game being launchable by qb.py (by double click in any Windows 10 where Python is installed), after the repository's zip were downloaded and unpacked into a folder anywhere on the PC. The game is portable, any data can only be stored in its folder's subfolders and nowhere else on the hard drive nor the system.
