@@ -75,6 +75,7 @@ MOVES = {
         "push": 5.2, "lift": 2.4, "lunge": 3.6,
         "chain_to": None, "guard_break": False, "clashable": True,
         "rage_gain": 16.0, "rage_cost": 0.0,
+        "chain_heavy": "heavy_follow",
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
     "heavy_thrust": {
@@ -86,6 +87,7 @@ MOVES = {
         "push": 6.4, "lift": 1.6, "lunge": 8.6,
         "chain_to": None, "guard_break": False, "clashable": True,
         "rage_gain": 14.0, "rage_cost": 0.0,
+        "chain_heavy": "heavy_follow",
         "sfx_swing": "slash_thrust", "sfx_hit": "hit_heavy",
     },
     "kick_break": {
@@ -178,6 +180,53 @@ MOVES = {
         "chain_to": None, "guard_break": False, "clashable": False,
         "rage_gain": 6.0, "rage_cost": 8.0,
         "sfx_swing": "slash_light", "sfx_hit": "hit_slash",
+    },
+    # ---- v0.00.0.12 combat depth: strings, launcher kick, air juggle and EX special ----
+    "heavy_follow": {  # K, K : cancels the recovery of either heavy into a second, committal strike
+        "name": "TOLLING FOLLOW-UP",
+        "startup": 9, "active": 7, "recovery": 24,
+        "damage": 120, "chip": 12, "guard_dmg": 26,
+        "range": 2.7, "arc_deg": 120.0, "is_vertical": False,
+        "hitstop": 8, "hitstun": 28, "blockstun": 15,
+        "push": 5.2, "lift": 0.0, "lunge": 3.6,
+        "chain_to": None, "guard_break": False, "clashable": True,
+        "rage_gain": 12.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
+    "rising_kick": {  # forward + L : mid-range launcher with a committed acrobatic kick
+        "name": "BELFRY HEEL",
+        "startup": 13, "active": 5, "recovery": 24,
+        "damage": 90, "chip": 9, "guard_dmg": 24,
+        "range": 2.2, "arc_deg": 48.0, "is_vertical": True,
+        "hitstop": 7, "hitstun": 26, "blockstun": 14,
+        "push": 2.4, "lift": 6.2, "lunge": 2.4,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 11.0, "rage_cost": 0.0,
+        "sfx_swing": "kick", "sfx_hit": "hit_heavy",
+    },
+    "juggle_cut": {  # J against a launched opponent : fast two-contact air-combo extender
+        "name": "AIR RECITAL",
+        "startup": 6, "active": 10, "recovery": 18,
+        "damage": 48, "chip": 6, "guard_dmg": 10,
+        "range": 3.0, "arc_deg": 150.0, "is_vertical": False, "juggle": True,
+        "multi_hits": (6, 12),
+        "hitstop": 3, "hitstun": 18, "blockstun": 9,
+        "push": 1.4, "lift": 4.6, "lunge": 2.6,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 6.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_light", "sfx_hit": "hit_slash",
+    },
+    "ex_special": {  # guard + U : meter-burning EX version of the signature art (3 contacts)
+        "name": "EX STIGMATA BURST",
+        "startup": 14, "active": 18, "recovery": 26,
+        "damage": 62, "chip": 14, "guard_dmg": 34,
+        "range": 3.1, "arc_deg": 170.0, "is_vertical": False,
+        "multi_hits": (14, 21, 28),
+        "hitstop": 6, "hitstun": 26, "blockstun": 14,
+        "push": 3.2, "lift": 0.0, "lunge": 3.4,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 0.0, "rage_cost": 35.0,
+        "sfx_swing": "super", "sfx_hit": "hit_heavy",
     },
     "dash_strike": {
         "name": "RUSHING TOLL",
@@ -651,6 +700,8 @@ class CombatEngine:
             md = f.moves[f.state]
             if inp.light and md.get("chain_to") and f.state_frames >= md["startup"] + 2:
                 f.queued_chain = md["chain_to"]
+            elif inp.heavy and md.get("chain_heavy") and f.state_frames >= md["startup"] + 1:
+                f.queued_chain = md["chain_heavy"]
 
         # Action initiation from neutral/guard/jump
         if f.can_act() and f.y <= 0.05:
@@ -668,9 +719,15 @@ class CombatEngine:
                     emit_character_fx(self, f, f.moves["super_rites"])
                     f.move_fx_emitted = True
                     camera.trigger_shake(0.28, 0.35)
+            elif inp.light and opp.state in ("launched", "hitstun") and opp.y > 0.45 and dist <= f.moves["juggle_cut"]["range"] and not inp.guard:
+                f.yaw = target_yaw
+                if not f.start_move("juggle_cut", self.audio):
+                    f.start_move("light_1", self.audio)
             elif inp.special:
                 f.yaw = target_yaw
                 mv = "special_launcher" if inp.fwd > 0.35 else "special_wave"
+                if inp.guard and f.rage >= f.moves["ex_special"]["rage_cost"]:
+                    mv = "ex_special"
                 if not f.start_move(mv, self.audio):
                     f.start_move("light_1", self.audio)
             elif inp.heavy:
@@ -679,7 +736,7 @@ class CombatEngine:
                 f.start_move(mv, self.audio)
             elif inp.kick:
                 f.yaw = target_yaw
-                f.start_move("kick_break", self.audio)
+                f.start_move("rising_kick" if inp.fwd > 0.35 else "kick_break", self.audio)
             elif inp.light:
                 f.yaw = target_yaw
                 if inp.guard and not f.start_move("guard_counter", self.audio):

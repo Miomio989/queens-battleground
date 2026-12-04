@@ -11,7 +11,7 @@ from engine import combat_style as cs
 from engine.combat import MOVES, CombatEngine
 from engine.roster import CHARACTER_IDS, MOVE_KEYS, build_moves
 
-NEW_MOVES = ("back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike")
+NEW_MOVES = ("back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike", "heavy_follow", "rising_kick", "juggle_cut", "ex_special")
 
 
 class TestMath(unittest.TestCase):
@@ -32,15 +32,15 @@ class TestMath(unittest.TestCase):
 
 
 class TestMoveset(unittest.TestCase):
-    def test_every_fighter_has_fifteen_moves(self):
-        self.assertEqual(len(MOVE_KEYS), 15)
+    def test_every_fighter_has_nineteen_moves(self):
+        self.assertEqual(len(MOVE_KEYS), 19)
         for cid in CHARACTER_IDS:
             moves = build_moves(MOVES, cid)
             for key in MOVE_KEYS:
                 self.assertIn(key, moves)
                 self.assertGreaterEqual(moves[key]["startup"], 3)
             names = [moves[k]["name"] for k in NEW_MOVES]
-            self.assertEqual(len(set(names)), 5)
+            self.assertEqual(len(set(names)), len(NEW_MOVES))
 
     def test_movesets_are_distinct(self):
         sigs = set()
@@ -116,3 +116,56 @@ class TestCombatInputs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestComboMechanics(unittest.TestCase):
+    """Heavy strings, launcher kick, air juggle and EX special are reachable through real input routing."""
+
+    def _engine(self, cid):
+        from engine.combat import CombatEngine, FighterInput
+        from engine.math3d import Camera3D
+        eng = CombatEngine()
+        eng.start_match(cpu_vs_cpu=False, p1_char=cid, p2_char="mireille")
+        eng.phase = "FIGHT"
+        eng.p1.x, eng.p1.z, eng.p2.x, eng.p2.z = -1.0, 0.0, 0.6, 0.0
+        eng.p1.yaw, eng.p2.yaw = math.pi / 2, -math.pi / 2
+        return eng, FighterInput, Camera3D()
+
+    def test_heavy_string_cancels_into_follow_up(self):
+        for cid in CHARACTER_IDS:
+            eng, FI, cam = self._engine(cid)
+            heavy = FI(); heavy.heavy = True
+            eng.step(1 / 60, heavy, FI(), cam)
+            self.assertEqual(eng.p1.state, "heavy_cleave")
+            seen = set()
+            for i in range(80):
+                inp = FI()
+                if i >= eng.p1.moves["heavy_cleave"]["startup"] + 2:
+                    inp.heavy = True
+                eng.p1.rage = 0
+                eng.step(1 / 60, inp, FI(), cam)
+                seen.add(eng.p1.state)
+            self.assertIn("heavy_follow", seen, cid)
+
+    def test_forward_kick_and_ex_special_routing(self):
+        for cid in CHARACTER_IDS:
+            eng, FI, cam = self._engine(cid)
+            k = FI(); k.kick = True; k.fwd = 1.0
+            eng.step(1 / 60, k, FI(), cam)
+            self.assertEqual(eng.p1.state, "rising_kick", cid)
+            eng, FI, cam = self._engine(cid)
+            eng.p1.rage = 100.0
+            u = FI(); u.special = True; u.guard = True
+            eng.step(1 / 60, u, FI(), cam)
+            self.assertEqual(eng.p1.state, "ex_special", cid)
+            self.assertLess(eng.p1.rage, 100.0)
+
+    def test_juggle_cut_only_against_airborne_target(self):
+        eng, FI, cam = self._engine("seraphine")
+        j = FI(); j.light = True
+        eng.step(1 / 60, j, FI(), cam)
+        self.assertEqual(eng.p1.state, "light_1")
+        eng, FI, cam = self._engine("seraphine")
+        eng.p2.state, eng.p2.y, eng.p2.vy = "launched", 1.4, 3.0
+        eng.step(1 / 60, j, FI(), cam)
+        self.assertEqual(eng.p1.state, "juggle_cut")

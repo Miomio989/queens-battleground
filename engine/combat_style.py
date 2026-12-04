@@ -317,19 +317,19 @@ STYLES = {
                     kind_map={"back_strike": "retreat_cut", "air_slash": "air_spin"}),
     "isolde": dict(hold="one", gap=0.0, py0=36.0, tw0=-26.0, lead="R", stride=0.34, width=0.15, stepk=0.8, crouch=-0.035, yawk=0.70, reach=0.43,
                    spin="turn", off=(0.38, 0.14, -0.20), lunge=1.1, rdy_az=2.0, rdy_el=18.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead"}),
+                   kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead", "heavy_follow": "thrust"}),
     "akane": dict(hold="two", gap=0.30, py0=-18.0, tw0=8.0, lead="L", stride=0.20, width=0.21, stepk=0.55, crouch=-0.135, yawk=1.30, reach=0.40,
                   spin="turn", off=(0.26, -0.10, 0.14), lunge=0.85, rdy_az=-12.0, rdy_el=38.0,
-                  kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash"}),
+                  kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash", "heavy_follow": "overhead"}),
     "seraphine": dict(hold="two", gap=0.26, py0=-22.0, tw0=10.0, lead="L", stride=0.26, width=0.17, stepk=0.7, crouch=-0.06, yawk=1.00, reach=0.40,
                       spin="turn", off=(0.28, -0.06, 0.16), lunge=1.0, rdy_az=-6.0, rdy_el=30.0,
-                      kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive"}),
+                      kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive", "heavy_follow": "rising"}),
     "nyx": dict(hold="two", gap=0.34, py0=-30.0, tw0=14.0, lead="L", stride=0.30, width=0.20, stepk=0.85, crouch=-0.07, yawk=1.20, reach=0.42,
                 spin="spin", off=(0.28, -0.04, 0.12), lunge=0.9, rdy_az=-16.0, rdy_el=34.0,
-                kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit"}),
+                kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit", "heavy_follow": "harvest"}),
     "vesper": dict(hold="one", gap=0.0, py0=52.0, tw0=-34.0, lead="R", stride=0.52, width=0.12, crouch=-0.07, yawk=0.55, reach=0.45,
                    spin="turn", off=(0.42, 0.20, -0.30), lunge=1.25, rdy_az=4.0, rdy_el=10.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead"}),
+                   kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche"}),
 }
 
 DEFAULT_KIND = {
@@ -337,6 +337,7 @@ DEFAULT_KIND = {
     "heavy_cleave": "overhead", "heavy_thrust": "thrust", "kick_break": "kick", "special_wave": "cast",
     "special_launcher": "rising", "super_rites": "super", "back_strike": "retreat_cut", "low_sweep": "sweep",
     "air_slash": "air", "guard_counter": "riposte", "dash_strike": "dash_cut",
+    "heavy_follow": "follow_spin", "rising_kick": "kick_rise", "juggle_cut": "juggle", "ex_special": "ex_burst",
 }
 
 EASE = {
@@ -539,6 +540,48 @@ def build_clip(cid, move_id, md):
         add("w", "io", k(az=-82, el=6, lean=18, reach=0.38, oz=0.04, step=0.10, rear=-0.12, dy=st["crouch"] - 0.12))
         add("h", "in", k(az=8, el=-2, lean=24, reach=0.48, oz=0.24 * lg, step=0.46 * lg, rear=-0.22, dy=st["crouch"] - 0.14, lift_l=0.0))
         add("f", "out", k(az=60, el=-8, lean=20, reach=0.43, oz=0.30 * lg, step=0.50 * lg, rear=-0.12, dy=st["crouch"] - 0.12))
+    elif kind == "follow_spin":  # K,K follow-up: full-body pivot, weapon travels low-right -> high-left, back leg drives
+        add("a", "io", k(az=-30, el=-8, lean=6, reach=0.34, oz=-0.02, dy=st["crouch"] - 0.03))
+        add("w", "io", k(az=-124, el=-16, lean=10, reach=0.40, oz=-0.05, yawk=1.4, dy=st["crouch"] - 0.07, step=-0.04, wide=1.15))
+        add("h", "in", k(az=22, el=6, lean=12, reach=0.47, oz=0.16 * lg, step=0.22 * lg, spin=210.0, dy=st["crouch"] - 0.05))
+        add("f", "out", k(az=112, el=14, lean=9, reach=0.43, oz=0.20 * lg, step=0.24 * lg, spin=360.0, lift_r=0.06))
+    elif kind == "kick_rise":  # forward+L: chamber the knee, hop and whip the heel up through the opponent's chin
+        kick_l = ctx.lead == "R"
+        pre, post = ("fl", "fr") if kick_l else ("fr", "fl")
+        sx = 1.0 if kick_l else -1.0
+        add("a", "io", k(az=-30, el=36, lean=2, reach=0.28, oz=-0.04, dy=st["crouch"] - 0.04))
+        w_ = k(az=-48, el=44, lean=-6, reach=0.26, oz=-0.06, dy=st["crouch"] - 0.02)
+        w_[pre] = (0.12 * sx, 0.28, 0.30)
+        add("w", "io", w_)
+        h_ = k(az=-40, el=40, lean=-18, reach=0.28, oz=0.06 * lg, dy=st["crouch"] + 0.07, roll=-4.0 * sx)
+        h_[pre] = (0.07 * sx, 0.62, 0.96)
+        add("h", "snap", h_)
+        f_ = k(az=-30, el=36, lean=-24, reach=0.28, oz=0.10 * lg, dy=st["crouch"] + 0.13, roll=-6.0 * sx)
+        f_[pre] = (0.02 * sx, 0.40, 1.12)
+        add("f", "out", f_)
+        add(T["f"] + (T["e"] - T["f"]) * 0.5, "io", k(az=-10, el=28, lean=2, reach=0.30, dy=st["crouch"] + 0.02))
+    elif kind == "juggle":  # air-combo flurry: body floats up, knees tuck, alternating fast cuts on every contact frame
+        hits_j = list(md.get("multi_hits", (md["startup"],)))
+        add("a", "io", k(az=-40, el=34, lean=4, reach=0.34, dy=st["crouch"] + 0.08, lift_l=0.16, lift_r=0.20))
+        add("w", "io", k(az=-64, el=40, lean=5, reach=0.38, dy=st["crouch"] + 0.14, lift_l=0.22, lift_r=0.28, step=-0.02))
+        for i, hf in enumerate(hits_j):
+            sg = 1 if i % 2 == 0 else -1
+            add(hf, "in", k(az=52 * sg, el=14 + 12 * (i % 2), lean=7, reach=0.46, oz=0.10 * lg, step=0.14 * lg,
+                            dy=st["crouch"] + 0.16, lift_l=0.20 + 0.04 * i, lift_r=0.28, wrist=20 * sg, spin=60.0 * (i + 1) if st["spin"] == "spin" else 0.0))
+        add(hits_j[-1] + 4.0, "out", k(az=30, el=30, lean=3, reach=0.42, dy=st["crouch"] + 0.12, lift_l=0.18, lift_r=0.22))
+    elif kind == "ex_burst":  # EX art: coil low, explode upward into a multi-contact whirl, land in a flourish
+        hits_e = list(md.get("multi_hits", (md["startup"],)))
+        spin_tot = {"lisette": 720.0, "nyx": 360.0, "vesper": 360.0, "mireille": 360.0}.get(ctx.cid, 0.0)
+        rise_e = {"seraphine": 0.26, "nyx": 0.12, "isolde": 0.06}.get(ctx.cid, 0.0)
+        add("a", "io", k(az=-50, el=-10, lean=14, reach=0.32, dy=st["crouch"] - 0.16, wide=1.3, oz=-0.04))
+        add("w", "io", k(az=-96, el=24, lean=-4, reach=0.40, dy=st["crouch"] + 0.04, wide=1.2, oz=-0.06, hand_dy=0.08))
+        for i, hf in enumerate(hits_e):
+            sg = 1 if i % 2 == 0 else -1
+            fr_ = (i + 1) / float(len(hits_e))
+            add(hf, "in", k(az=84 * sg, el=(8 if i % 2 == 0 else 26), lean=8, reach=0.47, oz=0.12 * lg, step=0.16 * lg,
+                            dy=st["crouch"] + rise_e * (0.5 + 0.5 * math.sin(fr_ * math.pi)), spin=spin_tot * fr_ * 0.9,
+                            lift_l=rise_e, lift_r=rise_e, wide=1.15))
+        add(hits_e[-1] + 6.0, "out", k(az=30, el=40, lean=0, reach=0.44, dy=st["crouch"] + 0.02, spin=spin_tot, wrist=40))
     elif kind == "super":
         _super_keys(ctx, md, T, add, k, st, lg)
     else:

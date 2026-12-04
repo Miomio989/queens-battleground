@@ -73,6 +73,22 @@ class FighterAI:
         launch_cost = moves.get("special_launcher", {}).get("rage_cost", 15.0)
         super_cost = moves.get("super_rites", {}).get("rage_cost", 100.0)
 
+        # 0. Air-combo extension: juggle a launched opponent, string heavies, spend EX meter
+        if not me.is_attacking() and me.can_act() and opp.state == "launched" and opp.y > 0.45 and dist < moves.get("juggle_cut", {}).get("range", 3.0) \
+                and self.rng.random() < 0.55:
+            inp.light = True
+            return inp
+        if me.is_attacking() and me.state in ("heavy_cleave", "heavy_thrust") and dist < heavy_rng + 0.6 \
+                and me.state_frames >= moves[me.state]["startup"] + 1 and self.rng.random() < 0.35:
+            inp.heavy = True
+            return inp
+        ex_cost = moves.get("ex_special", {}).get("rage_cost", 35.0)
+        if me.can_act() and me.rage >= ex_cost and me.rage < super_cost and dist < moves.get("ex_special", {}).get("range", 3.0) \
+                and opp.state not in ("knockdown", "ko") and self.rng.random() < 0.018:
+            inp.guard = True
+            inp.special = True
+            return inp
+
         # 1. Stylish combo follow-ups while already mid-swing!
         if me.is_attacking():
             if me.state in ("light_1", "light_2") and dist < light_rng + 0.45:
@@ -136,6 +152,9 @@ class FighterAI:
                 inp.kick = True
                 return inp
             r2 = self.rng.random()
+            if 0.09 <= r2 < 0.21:
+                inp.fwd = 1.0; inp.kick = True    # rising heel launcher
+                return inp
             if r2 < 0.09:
                 inp.fwd = -0.7; inp.light = True   # retreat cut keeps spacing
                 return inp

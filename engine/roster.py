@@ -20,14 +20,15 @@ NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 
 # Order follows the stable input/state contract shared with AI and Animator.
 MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
-             "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike")
+             "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike",
+             "heavy_follow", "rising_kick", "juggle_cut", "ex_special")
 MOVE_NAMES = {
-    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH"),
-    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE"),
-    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER"),
-    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH"),
-    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE"),
-    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE"),
+    "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST"),
+    "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO"),
+    "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER", "MOUNTAIN ECHO", "ONI KNEE-BREAKER", "HAMMER VOLLEY", "CALDERA PULSE"),
+    "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH", "HALO REVERSAL", "ASCENDING HEEL", "FEATHERSTORM", "SERAPHIC LANCE"),
+    "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE", "REAPER'S RETURN", "GRAVE HEEL", "SOUL HARVEST", "DANCE OF THE DEAD"),
+    "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE", "COUP DE GRACE", "SCARLET HEEL", "PASSATA SOTTO", "VERMILION WALTZ"),
 }
 
 OVERRIDES = {
@@ -42,6 +43,10 @@ OVERRIDES = {
         "air_slash": dict(startup=5, active=9, multi_hits=(5, 10), damage=48, range=2.2),
         "guard_counter": dict(startup=4, damage=80, recovery=16),
         "dash_strike": dict(startup=5, lunge=8.0, damage=70, range=2.3),
+        "heavy_follow": dict(startup=7, active=6, recovery=18, damage=110, range=2.3, arc_deg=170, lunge=3.8),
+        "rising_kick": dict(startup=11, damage=70, lift=5.4, range=2.0),
+        "juggle_cut": dict(startup=5, multi_hits=(5, 9, 13), active=10, damage=34, range=2.7),
+        "ex_special": dict(startup=12, active=22, recovery=22, multi_hits=(12, 17, 22, 27, 32), damage=40, range=2.6, arc_deg=180, push=2.4, rage_cost=33),
     },
     "isolde": {
         "heavy_thrust": dict(range=3.65, arc_deg=21, startup=16),
@@ -53,6 +58,10 @@ OVERRIDES = {
         "air_slash": dict(range=3.1, arc_deg=40, damage=90, chill=24),
         "guard_counter": dict(startup=5, range=3.5, arc_deg=30, chill=40, damage=100),
         "dash_strike": dict(lunge=10.5, range=3.5, arc_deg=22, damage=92, recovery=22),
+        "heavy_follow": dict(startup=12, range=3.9, arc_deg=22, damage=125, lunge=6.0, chill=30, is_vertical=True),
+        "rising_kick": dict(damage=76, lift=5.8, chill=20, range=2.4),
+        "juggle_cut": dict(multi_hits=(6, 11), damage=44, range=3.6, arc_deg=70, chill=18),
+        "ex_special": dict(startup=17, active=24, recovery=28, multi_hits=(17, 25, 33), damage=72, range=3.8, arc_deg=150, chill=90, rage_cost=38),
     },
     "akane": {
         "heavy_cleave": dict(startup=23, active=9, recovery=31, damage=270, guard_dmg=58, armor=True, lift=4.2),
@@ -64,6 +73,10 @@ OVERRIDES = {
         "air_slash": dict(startup=9, damage=160, lunge=2.0, push=5.0, lift=2.0, range=2.7, arc_deg=120),
         "guard_counter": dict(startup=8, damage=150, armor=True, guard_dmg=60, lunge=3.8),
         "dash_strike": dict(startup=9, lunge=9.0, damage=125, armor=True, push=5.4),
+        "heavy_follow": dict(startup=15, active=8, recovery=30, damage=225, guard_dmg=50, armor=True, lift=3.0, range=2.9, push=7.0),
+        "rising_kick": dict(startup=16, damage=120, lift=5.0, range=2.2, arc_deg=60, armor=False),
+        "juggle_cut": dict(startup=8, multi_hits=(8, 15), damage=62, range=3.1, lift=3.8, hitstop=5),
+        "ex_special": dict(startup=17, active=20, recovery=32, multi_hits=(17, 25, 33), damage=96, range=3.5, arc_deg=180, armor=True, guard_dmg=50, push=5.0, lift=2.0, rage_cost=40),
     },
     "seraphine": {
         "special_launcher": dict(startup=9, active=8, recovery=24, lift=8.2, lunge=5.4, damage=120, rage_cost=18),
@@ -74,6 +87,10 @@ OVERRIDES = {
         "air_slash": dict(startup=6, lunge=5.0, range=3.0, damage=100),
         "guard_counter": dict(damage=100, lift=1.5, range=2.8),
         "dash_strike": dict(lunge=7.5, damage=90, startup=5),
+        "heavy_follow": dict(startup=9, active=8, damage=118, arc_deg=170, range=3.0, lunge=3.2, lift=1.2),
+        "rising_kick": dict(damage=84, lift=6.6, range=2.3),
+        "juggle_cut": dict(startup=5, multi_hits=(5, 9, 13), active=10, damage=38, range=3.2, lift=5.0),
+        "ex_special": dict(startup=13, active=22, recovery=24, multi_hits=(13, 21, 29), damage=70, range=3.4, lift=3.0, rage_cost=36),
     },
     "nyx": {
         "light_3": dict(range=3.5, arc_deg=165, startup=15, damage=125),
@@ -85,6 +102,10 @@ OVERRIDES = {
         "air_slash": dict(range=3.2, arc_deg=120, damage=95),
         "guard_counter": dict(range=3.4, arc_deg=80, damage=100, startup=7),
         "dash_strike": dict(lunge=7.0, range=3.3, arc_deg=90, damage=85),
+        "heavy_follow": dict(startup=13, range=3.9, arc_deg=140, damage=135, push=-2.6, lunge=2.0, is_vertical=False),
+        "rising_kick": dict(startup=14, damage=80, lift=5.6, range=2.4),
+        "juggle_cut": dict(startup=7, multi_hits=(7, 13), damage=46, range=3.7, arc_deg=180),
+        "ex_special": dict(startup=19, active=24, recovery=28, multi_hits=(19, 27, 35), damage=74, range=4.1, arc_deg=180, push=-3.0, rage_cost=38),
     },
     "vesper": {
         "light_1": dict(startup=6, range=2.5, arc_deg=25, is_vertical=True, damage=65),
@@ -97,6 +118,10 @@ OVERRIDES = {
         "air_slash": dict(startup=6, range=2.9, arc_deg=34, damage=88, lunge=4.0),
         "guard_counter": dict(startup=4, range=3.4, arc_deg=20, damage=110, lunge=6.4),
         "dash_strike": dict(lunge=12.0, range=3.6, arc_deg=18, damage=96, recovery=22),
+        "heavy_follow": dict(startup=8, range=3.7, arc_deg=18, damage=130, lunge=9.5, lifesteal=.12, is_vertical=True),
+        "rising_kick": dict(startup=11, damage=72, lift=5.6, range=2.1),
+        "juggle_cut": dict(startup=5, multi_hits=(5, 9, 13), active=10, damage=36, range=3.3, arc_deg=40),
+        "ex_special": dict(startup=13, active=22, recovery=24, multi_hits=(13, 21, 29), damage=66, range=3.4, arc_deg=70, lifesteal=.10, rage_cost=36),
     },
 }
 
