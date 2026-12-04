@@ -139,7 +139,7 @@ MOVES = {
 class ProjectileWave:
     """3D glowing character-specific elemental projectile (crescent, ice lance, cinder, skull wisp, rose, thread)."""
 
-    def __init__(self, owner_id, x, y, z, yaw, color_inner, color_outer, speed=11.8, life=1.05, radius=1.05, style="mireille"):
+    def __init__(self, owner_id, x, y, z, yaw, color_inner, color_outer, speed=11.8, life=1.05, radius=1.05, style="mireille", move_data=None):
         self.owner_id = owner_id
         self.x = x
         self.y = y
@@ -152,6 +152,7 @@ class ProjectileWave:
         self.max_life = life
         self.radius = radius
         self.style = style
+        self.move_data = dict(move_data) if move_data is not None else None
         self.color_inner = color_inner
         self.color_outer = color_outer
         self.hit = False
@@ -228,6 +229,8 @@ class Fighter:
         self.title = spec["title"]
         self.weapon_name = spec["weapon"]
         self.moves = build_moves(MOVES, self.character_id)
+        for move_id, data in self.moves.items():
+            data["move_id"] = move_id
         self.animator = Animator() if self.character_id == "mireille" else CharacterAnimator(self.character_id, self.moves)
 
     @property
@@ -707,6 +710,7 @@ class CombatEngine:
                         life=md.get("wave_life", 1.05),
                         radius=md.get("wave_radius", 1.05),
                         style=f.character_id,
+                        move_data=md,
                     )
                 )
                 self.spawn_sparks((sx, 1.05, sz), f.palette["aura"], count=10, speed=4.8)
@@ -899,7 +903,7 @@ class CombatEngine:
 
         # Check Akane's Oni Super Armor (absorbs non-super / non-guard-break hits mid-heavy swing!)
         dfn_armored = False
-        if dfn.is_attacking() and not md.get("guard_break") and att.state != "super_rites":
+        if dfn.is_attacking() and not md.get("guard_break") and md.get("move_id") != "super_rites":
             dmd = dfn.moves[dfn.state]
             if dmd.get("armor") and 3 <= dfn.state_frames < dmd["startup"] + dmd["active"]:
                 dfn_armored = True
@@ -994,7 +998,7 @@ class CombatEngine:
             dist = math.hypot(target.x - p.x, target.z - p.z)
             if dist < p.radius and target.y < 1.65 and target.invuln_frames <= 0:
                 p.hit = True
-                md = owner.moves["special_wave"]
+                md = p.move_data if p.move_data is not None else owner.moves["special_wave"]
                 self._deliver_hit(owner, target, md, (p.x, p.y, p.z), p.yaw, camera)
                 continue
             alive.append(p)
