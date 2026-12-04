@@ -1222,41 +1222,100 @@ def _lookahead_limiter_kernel(l_in, r_in, ceiling, lookahead_n, rel_c):
             head += 1
         min_g[i] = req_g[dq_idx[head]]
 
-    # Smooth attack ramp & release envelope
-    att_c = math.exp(-2.8 / max(1.0, float(lookahead_n)))
+    # Smooth FabFilter-style release followed by symmetric lookahead FIR smoothing
+    # Guarantees smooth gain reduction BEFORE peak arrives with ZERO 1-sample clipping notches!
+    env_g = np.empty(n, dtype=np.float64)
     g_cur = 1.0
     for i in range(n):
         target = min_g[i]
         if target < g_cur:
-            g_cur = att_c * g_cur + (1.0 - att_c) * target
+            g_cur = target
         else:
             g_cur = rel_c * g_cur + (1.0 - rel_c) * target
-        # Safety hard ceiling guard
-        pk = max(abs(l_in[i]), abs(r_in[i]))
-        if pk * g_cur > ceiling:
-            g_cur = ceiling / pk
-        out_l[i] = l_in[i] * g_cur
-        out_r[i] = r_in[i] * g_cur
+        env_g[i] = g_cur
+
+    # Smooth env_g with causal boxcar average over lookahead_n (since min_g already looked ahead!)
+    w = max(8, lookahead_n)
+    inv_w = 1.0 / float(w)
+    acc = float(w)
+    ring = np.ones(w, dtype=np.float64)
+    rpos = 0
+    for i in range(n):
+        acc -= ring[rpos]
+        v = env_g[i]
+        ring[rpos] = v
+        acc += v
+        rpos += 1
+        if rpos >= w:
+            rpos = 0
+        g_sm = acc * inv_w
+        if g_sm > 1.0:
+            g_sm = 1.0
+        out_l[i] = l_in[i] * g_sm
+        out_r[i] = r_in[i] * g_sm
     return out_l, out_r
 
 
-def wrap_circular_loop(st, loop_samples, xfade_ms=8.0, sr=SR):
+def gain_stage_active(st, target_rms_db=-14.0, gate_db=-38.0, max_gain_db=24.0):
+    """Studio console channel-strip gain staging calibrated over active (non-silent) signal."""
+    if st.size == 0:
+        return st
+    if st.ndim == 1:
+        sq = st * st
+    else:
+        sq = 0.5 * (st[:, 0] * st[:, 0] + st[:, 1] * st[:, 1])
+    pk = math.sqrt(float(np.max(sq)) + 1e-15)
+    if pk < 1e-7:
+        return st
+    # Measure RMS over frames above gate threshold relative to channel peak
+    gate_lin_sq = (pk * db_to_lin(gate_db)) ** 2
+    active = sq[sq >= gate_lin_sq]
+    if len(active) < 64:
+        rms = math.sqrt(float(np.mean(sq)) + 1e-15)
+    else:
+        rms = math.sqrt(float(np.mean(active)) + 1e-15)
+    gain = db_to_lin(target_rms_db) / max(1e-9, rms)
+    gain = min(db_to_lin(max_gain_db), gain)
+    return st * gain
+
+
+def _measure_true_peak_chunked(st, chunk_size=262144):
+    """Memory-efficient 4x oversampled true-peak measurement with padded overlap margins."""
+    n = len(st)
+    peak = float(np.max(np.abs(st)))
+    pad = 128
+    for i0 in range(0, n, chunk_size):
+        i1 = min(n, i0 + chunk_size)
+        p0 = max(0, i0 - pad)
+        p1 = min(n, i1 + pad)
+        seg = st[p0:p1]
+        if len(seg) < 32:
+            continue
+        ul = signal.resample_poly(seg[:, 0], 4, 1)
+        ur = signal.resample_poly(seg[:, 1], 4, 1)
+        trim_l = (i0 - p0) * 4 if i0 > 0 else 64
+        trim_r = len(ul) - ((p1 - i1) * 4 if i1 < n else 64)
+        if trim_r > trim_l:
+            cp = float(max(np.max(np.abs(ul[trim_l:trim_r])), np.max(np.abs(ur[trim_l:trim_r]))))
+            if cp > peak:
+                peak = cp
+    return peak
+
+
+def wrap_circular_loop(st, loop_samples, xfade_ms=10.0, sr=SR):
     """Fold tail samples [loop_samples:] cleanly back onto [0:] for 100% seamless reverb/delay loops!"""
     out = st[:loop_samples].copy()
     if len(st) > loop_samples:
         tail = st[loop_samples:]
         tail_n = min(len(tail), loop_samples)
-        # Smooth fade out at very end of tail so it never clips
-        f_end = min(tail_n, int(0.05 * sr))
+        f_end = min(tail_n, int(0.06 * sr))
         tail_chunk = tail[:tail_n].copy()
         if f_end > 4:
             tail_chunk[-f_end:] *= np.linspace(1.0, 0.0, f_end)[:, None]
         out[:tail_n] += tail_chunk
 
-    # Tiny phase-matched zero-click seam micro-blend (removes any sub-sample jump)
-    xf = min(loop_samples // 16, max(16, int(xfade_ms * 0.001 * sr)))
+    xf = min(loop_samples // 16, max(24, int(xfade_ms * 0.001 * sr)))
     if xf > 8:
-        # Blend last xf samples smoothly toward start continuity
         diff = out[0] - out[-1]
         ramp = np.linspace(0.0, 1.0, xf)[:, None] ** 2
         out[-xf:] += diff * ramp * 0.5
@@ -1264,68 +1323,112 @@ def wrap_circular_loop(st, loop_samples, xfade_ms=8.0, sr=SR):
     return out
 
 
-def master_track(st, target_rms_db=-9.8, ceiling_db=-0.6, stereo_width=1.18,
-                 mono_bass_hz=115.0, bright_db=1.8, mid_carve_db=-1.6,
-                 sub_boost_db=0.8, glue_thresh_db=-11.0, sr=SR):
-    """Full Commercial AAA Techno/Trance Album Mastering Chain."""
+def master_track(st, target_rms_db=-9.8, ceiling_db=-1.2, stereo_width=1.22,
+                 mono_bass_hz=115.0, bright_db=0.6, mid_carve_db=-2.2,
+                 sub_boost_db=0.8, pres_db=1.4, glue_thresh_db=-11.0, sr=SR):
+    """Full Commercial AAA Techno/Trance Album Mastering Chain (low-RAM float64 DSP)."""
     x = st.astype(np.float64, copy=True)
 
-    # 1. Remove DC & sub-sonic rumble (< 26 Hz)
+    # 1. Remove DC & sub-sonic rumble (< 28 Hz) + smooth ultrasonic rolloff (17.2 kHz)
+    # Eliminates Nyquist aliasing & lossy Vorbis MDCT pre-ringing overshoot!
     x -= np.mean(x, axis=0, keepdims=True)
-    sos_dc = signal.butter(2, 26.0, btype="high", fs=sr, output="sos")
-    x[:, 0] = signal.sosfilt(sos_dc, x[:, 0])
-    x[:, 1] = signal.sosfilt(sos_dc, x[:, 1])
+    sos_dc = signal.butter(2, 28.0, btype="high", fs=sr, output="sos")
+    sos_lp = signal.butter(4, 17200.0, btype="low", fs=sr, output="sos")
+    for ch in range(2):
+        x[:, ch] = signal.sosfilt(sos_lp, signal.sosfilt(sos_dc, x[:, ch]))
 
     # 2. Mid/Side Bass Mono-Maker + Upper-Register Stereo Expansion
     mid = 0.5 * (x[:, 0] + x[:, 1])
     side = 0.5 * (x[:, 0] - x[:, 1])
     sos_side_hp = signal.butter(2, mono_bass_hz, btype="high", fs=sr, output="sos")
     side = signal.sosfilt(sos_side_hp, side) * stereo_width
-    # Subtle side shimmer lift above 5.5 kHz for wide studio sheen
-    side_st = biquad_highshelf(np.column_stack((side, side)), 5500.0, 1.4, q=0.7, sr=sr)[:, 0]
+    side_st = biquad_highshelf(np.column_stack((side, side)), 5200.0, 0.9, q=0.7, sr=sr)[:, 0]
     x[:, 0] = mid + side_st
     x[:, 1] = mid - side_st
+    del mid, side, side_st
 
-    # 3. Sculptural Mastering EQ (clear mud @ 280 Hz, tighten punch @ 55 Hz, open presence & air)
-    x = biquad_lowshelf(x, 62.0, sub_boost_db, q=0.75, sr=sr)
-    x = biquad_peaking(x, 285.0, mid_carve_db, q=1.1, sr=sr)
-    x = biquad_peaking(x, 2800.0, 1.2, q=0.95, sr=sr)
-    x = biquad_highshelf(x, 8200.0, bright_db, q=0.72, sr=sr)
+    # 3. Sculptural Mastering EQ (tighten low punch, clear 280 Hz boxiness, silky presence & air)
+    x = biquad_lowshelf(x, 65.0, sub_boost_db, q=0.75, sr=sr)
+    x = biquad_peaking(x, 300.0, mid_carve_db, q=1.05, sr=sr)
+    x = biquad_peaking(x, 2600.0, pres_db, q=0.85, sr=sr)
+    x = biquad_highshelf(x, 8500.0, bright_db, q=0.70, sr=sr)
 
     # 4. SSL-Style Glue Bus Compression
-    x = fx_bus_compress(x, thresh_db=glue_thresh_db, ratio=2.3, attack_ms=24.0, release_ms=115.0, makeup_db=1.6, sr=sr)
+    x = fx_bus_compress(x, thresh_db=glue_thresh_db, ratio=2.4, attack_ms=22.0, release_ms=105.0, makeup_db=1.8, sr=sr)
 
-    # 5. Subtle Analog Tape/Console Harmonic Saturation
-    x = np.tanh(x * 1.12) / math.tanh(1.12)
-
-    # 6. Pre-limiter RMS calibration into Lookahead Brickwall Mastering Limiter
+    # 5. Pre-limiter RMS calibration + transparent mastering soft-clipper
     rms_now = math.sqrt(float(np.mean(x * x)) + 1e-12)
     target_rms = db_to_lin(target_rms_db)
-    # Drive gently into the limiter (+1.5 dB headroom compensation for peak shaving)
-    pre_gain = min(6.0, (target_rms / rms_now) * 1.16)
+    pre_gain = min(6.0, (target_rms / rms_now) * 1.28)
     x *= pre_gain
 
     ceiling = db_to_lin(ceiling_db)
+    # Gentle soft-knee mastering saturation above 0.84 * ceiling tames ultra-sharp transients cleanly
+    knee = ceiling * 0.84
+    abs_x = np.abs(x)
+    over = abs_x > knee
+    if np.any(over):
+        sign_x = np.sign(x[over])
+        excess = abs_x[over] - knee
+        room = ceiling * 1.12 - knee
+        x[over] = sign_x * (knee + room * np.tanh(excess / max(1e-6, room)))
+
+    # 6. Lookahead Brickwall Mastering Limiter
     lookahead_n = int(0.0028 * sr)
     rel_c = math.exp(-1.0 / (0.065 * sr))
     ol, or_ = _lookahead_limiter_kernel(x[:, 0], x[:, 1], ceiling, lookahead_n, rel_c)
+    del x
     out = np.column_stack((ol, or_))
+    del ol, or_
 
-    # 7. Final 4x oversampled true-peak ceiling verification (guarantees zero inter-sample clipping!)
-    up_l = signal.resample_poly(out[:, 0], 4, 1)
-    up_r = signal.resample_poly(out[:, 1], 4, 1)
-    true_pk = float(max(np.max(np.abs(up_l)), np.max(np.abs(up_r))))
+    # 7. Final post-limiter 17.5 kHz clean filter + chunked 4x true-peak ceiling verification
+    sos_post = signal.butter(3, 17500.0, btype="low", fs=sr, output="sos")
+    out[:, 0] = signal.sosfilt(sos_post, out[:, 0])
+    out[:, 1] = signal.sosfilt(sos_post, out[:, 1])
+    true_pk = _measure_true_peak_chunked(out)
     if true_pk > ceiling:
         out *= (ceiling / true_pk) * 0.995
 
     return out
 
 
-def save_ogg_vorbis(path, stereo_audio, sr=SR, quality=0.42):
-    """Write 44.1 kHz stereo OGG Vorbis with studio dithering & clean peak bounds."""
-    data = np.asarray(stereo_audio, dtype=np.float32)
-    data = np.clip(data, -0.995, 0.995)
-    sf.write(path, data, sr, format="OGG", subtype="VORBIS", compression_level=quality)
+def master_seamless_loop(mix_with_tail, loop_samples, sr=SR, **master_kwargs):
+    """Wrap reverb/delay tails circularly, warm up mastering IIR/limiter circularly -> ZERO seam click!"""
+    wrapped = wrap_circular_loop(mix_with_tail, loop_samples, xfade_ms=10.0, sr=sr)
+    # Prepend last 2.0s and append first 0.25s so filters, bus compressor & lookahead limiter
+    # enter sample 0 in exact steady state of sample loop_samples-1!
+    pre_n = min(loop_samples // 4, int(2.0 * sr))
+    post_n = min(loop_samples // 8, int(0.25 * sr))
+    padded = np.concatenate((wrapped[-pre_n:], wrapped, wrapped[:post_n]), axis=0)
+    del wrapped
+    mastered_pad = master_track(padded, sr=sr, **master_kwargs)
+    del padded
+    out = mastered_pad[pre_n:pre_n + loop_samples].copy()
+    del mastered_pad
+
+    # Final sub-millisecond boundary polish guarantees < 0.0005 seam jump
+    xf = min(loop_samples // 32, int(0.004 * sr))
+    if xf > 8:
+        diff = out[0] - out[-1]
+        ramp = np.linspace(0.0, 1.0, xf)[:, None] ** 2
+        out[-xf:] += diff * ramp * 0.5
+        out[:xf] -= diff * (1.0 - ramp) * 0.5
+    return out
+
+
+def save_ogg_vorbis(path, stereo_audio, sr=SR, quality=0.58):
+    """Write 44.1 kHz stereo OGG Vorbis safely in streaming chunks with clean peak bounds.
+
+    Note: libsndfile OGG/VORBIS compression_level is inverted (0.0=highest bitrate, 1.0=smallest).
+    0.58 yields ~120 kbps transparent stereo VBR; 0.50 yields ~140 kbps for crisp transient SFX.
+    """
+    data = np.ascontiguousarray(np.clip(stereo_audio, -0.995, 0.995), dtype=np.float32)
+    ch = data.shape[1] if data.ndim == 2 else 1
+    chunk = 32768
+    with sf.SoundFile(path, mode="w", samplerate=sr, channels=ch,
+                      format="OGG", subtype="VORBIS", compression_level=quality) as f:
+        for i0 in range(0, len(data), chunk):
+            f.write(data[i0:i0 + chunk])
 
 
 def analyze_audio(st, sr=SR, label=""):
