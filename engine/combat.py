@@ -353,7 +353,7 @@ class Fighter:
 
     def set_character(self, character_id):
         spec = character(character_id)
-        self.character_id = character_id if character_id in ("mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper") else "mireille"
+        self.character_id = character_id if character_id in ("mireille", "lisette", "isolde", "akane", "seraphine", "nyx", "vesper", "zaelith", "marazel", "caelithe") else "mireille"
         self.spec = spec
         self.name = spec["name"]
         self.title = spec["title"]
@@ -394,6 +394,8 @@ class Fighter:
         self.move_wave_spawned = False
         self.move_fx_emitted = False
         self.chill_frames = 0
+        self.bleed_frames = 0   # Zaelith: Hemorrhage damage-over-time (never lethal)
+        self.hex_frames = 0     # Marazel: Hex - target takes +12% damage
         self.armor_flash = 0.0
         self.queued_chain = None
         self.guard_press_frames = 0
@@ -471,6 +473,16 @@ class Fighter:
                 max_life = 0.24 if self.state == "super_rites" else 0.16
                 self.sword_trail.append([base_pt, tip_pt, max_life, max_life])
                 if len(self.sword_trail) > 12:
+                    self.sword_trail.pop(0)
+
+    def record_offhand_trail(self, base_pt, tip_pt):
+        """Dual-wield twin blade: contributes a ribbon segment without touching last_sword_* hit anchors."""
+        if self.is_attacking():
+            md = self.moves[self.state]
+            if self.state_frames >= max(2, md["startup"] - 3) and self.state_frames <= md["startup"] + md["active"] + 5:
+                max_life = 0.24 if self.state == "super_rites" else 0.16
+                self.sword_trail.append([base_pt, tip_pt, max_life, max_life])
+                if len(self.sword_trail) > 24:
                     self.sword_trail.pop(0)
 
     def decay_trails(self, dt):
@@ -680,6 +692,12 @@ class CombatEngine:
             f.wave_cooldown -= 1
         if f.chill_frames > 0:
             f.chill_frames -= 1
+        if f.hex_frames > 0:
+            f.hex_frames -= 1
+        if f.bleed_frames > 0:
+            f.bleed_frames -= 1
+            if f.hp > 1.0 and not getattr(self, "round_over", False):
+                f.hp = max(1.0, f.hp - 0.30)
         if f.armor_flash > 0.0:
             f.armor_flash = max(0.0, f.armor_flash - dt * 4.5)
         if f.flash_white > 0.0:
@@ -1058,7 +1076,7 @@ class CombatEngine:
 
             # Standard Solid Block (chip damage + metallic guard sparks!)
             dfn.guard_gauge = max(0.0, dfn.guard_gauge - md["guard_dmg"])
-            dfn.hp = max(1.0, dfn.hp - md["chip"])
+            dfn.hp = max(1.0, dfn.hp - md["chip"] - md["damage"] * md.get("pierce", 0.0))   # Caelithe's spear pierces guard
             dfn.vx = math.sin(push_ang) * (md["push"] * 0.55)
             dfn.vz = math.cos(push_ang) * (md["push"] * 0.55)
             dfn.add_rage(5.0)
@@ -1085,6 +1103,8 @@ class CombatEngine:
         dmg = md["damage"] * (1.20 if counter else 1.0) * rage_bonus * combo_scale
         if dfn_armored:
             dmg *= 0.60
+        if dfn.hex_frames > 0:
+            dmg *= 1.12
 
         # --- Souls-style criticals -------------------------------------------------------------
         crit_tag = None
@@ -1139,6 +1159,18 @@ class CombatEngine:
             if self.audio:
                 self.audio.play("chill_proc", 0.76, pan=clamp(dfn.x / 5.0, -0.55, 0.55))
 
+        bleed_f = md.get("bleed", 0)
+        if bleed_f > 0 and dfn.hp > 0.0:
+            dfn.bleed_frames = max(dfn.bleed_frames, int(bleed_f))
+            dfn.banner_text = "HEMORRHAGE!"
+            dfn.banner_timer = 0.70
+            self.spawn_sparks((dfn.x, dfn.y + 1.0, dfn.z), (120, 130, 255), count=9, speed=3.0, size=0.06)
+        hex_f = md.get("hex", 0)
+        if hex_f > 0 and dfn.hp > 0.0:
+            dfn.hex_frames = max(dfn.hex_frames, int(hex_f))
+            dfn.banner_text = "HEXED!"
+            dfn.banner_timer = 0.70
+            self.spawn_sparks((dfn.x, dfn.y + 1.4, dfn.z), (170, 240, 80), count=10, speed=2.8, size=0.07)
         att.combo_hits += 1
         att.combo_damage += int(dmg)
         att.combo_timer = 1.65

@@ -17,6 +17,9 @@ STANCES = {
     "seraphine": (-22.0,  0.5, ( 4.0, -24.0, 50.0), -44.0,  9.0, (14.0, -18.0, -12.0)),
     "nyx":       (-34.0,  6.5, (-14.0, 34.0, 60.0), -66.0,  8.0, (20.0,  22.0, -14.0)),
     "vesper":    (-54.0, -2.5, ( 5.0, -44.0, 38.0), -72.0,  5.5, (14.0, -26.0,  -8.0)),
+    "zaelith":   (-30.0,  9.0, (12.0, -52.0, 44.0), -58.0, 11.0, (16.0, -18.0, -10.0)),
+    "marazel":   (-26.0,  4.0, (-8.0,  28.0, 56.0), -62.0,  9.0, (20.0,  18.0, -12.0)),
+    "caelithe":  (-34.0,  1.5, ( 6.0, -20.0, 50.0), -40.0,  7.0, (18.0, -20.0, -10.0)),
 }
 
 # Signature strike arcs: (windup_arm, contact_arm, hips_yaw_wind, hips_yaw_contact)
@@ -27,6 +30,9 @@ STRIKES = {
     "seraphine": (( 68.0, -22.0, 24.0), (-92.0,  34.0, 86.0), -44.0,  62.0),
     "nyx":       ((-28.0,-114.0, 44.0), ( 16.0, 108.0, 78.0),-102.0, 148.0),
     "vesper":    (( 14.0, -68.0, 34.0), (  2.0,  10.0, 95.0), -62.0,  12.0),
+    "zaelith":   (( 16.0, -84.0, 30.0), ( 18.0,  58.0, 80.0), -64.0,  62.0),
+    "marazel":   ((-96.0,  22.0, 22.0), ( 40.0,  20.0, 70.0), -34.0,  38.0),
+    "caelithe":  (( -6.0, -30.0, 40.0), (  4.0,   8.0, 96.0), -40.0,  16.0),
 }
 
 
@@ -177,6 +183,16 @@ class CharacterAnimator(Animator):
             elif self.identifier == "nyx":
                 # Languid gothic reaper holding tall skull scythe poised at flank
                 pose["R_LowerArm"] = (0.0, 56.0, -18.0)
+                pose["L_UpperArm"] = (16.0, -46.0, -44.0)
+                pose["L_LowerArm"] = (0.0, -76.0, 14.0)
+            elif self.identifier == "zaelith":
+                # Twin sabres lowered and flared: dancer's resting sway, weight on the back leg, hips cocked
+                pose["L_UpperArm"] = (10.0, 30.0, -46.0)
+                pose["L_LowerArm"] = (0.0, -64.0, 10.0)
+                pose["Hips"] = (lean, hips, 4.0 + (math.sin(time_now * 1.3) * 2.0 if (title_mode or state == "victory") else 0.0))
+            elif self.identifier in ("marazel", "caelithe"):
+                # Two-hand ready grip on a tall shaft planted at the flank
+                pose["R_LowerArm"] = (0.0, 52.0, -16.0)
                 pose["L_UpperArm"] = (16.0, -46.0, -44.0)
                 pose["L_LowerArm"] = (0.0, -76.0, 14.0)
 

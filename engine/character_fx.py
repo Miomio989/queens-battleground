@@ -146,6 +146,39 @@ def emit_character_fx(engine, fighter, move):
         for p in engine.sparks[-count:]:
             p.vy = p.vy * 0.28 + 0.35
 
+    elif identifier == "zaelith":
+        # Umbral dancer: indigo moon-crescent afterimages, falling shadow petals, blood-violet mist
+        lun_core = (214, 220, 255)
+        lun_outer = (92, 104, 255)
+        engine.spawn_ring((x, 0.07, z), lun_outer, max_rad=2.7 if is_super else 1.55, life=0.52, horizontal=True)
+        for n in range(4 if is_super else 2):
+            a = yaw + n * math.tau / (4 if is_super else 2) + 0.6
+            engine.spawn_ring((x + math.sin(a) * 0.62, 0.95 + 0.22 * n, z + math.cos(a) * 0.62), lun_core, max_rad=1.35, life=0.34, horizontal=False)
+        if is_special:
+            _spawn_prop(engine, ElementalProp("pentagram", x, 0.06, z, yaw, 1.6 if is_super else 1.0, lun_core, lun_outer, life=0.9 if is_super else 0.5))
+        engine.spawn_sparks((x + fx * 0.7, y + 1.0, z + fz * 0.7), lun_outer, count=count, speed=5.4, size=0.07)
+
+    elif identifier == "marazel":
+        # Greywillow ringstaff: spinning verdant rune hoops, drifting leaf motes, root sigil underfoot
+        leaf_core = (230, 255, 170)
+        leaf_outer = (110, 210, 50)
+        for n in range(3 if is_special else 2):
+            engine.spawn_ring((x + fx * (0.5 + 0.35 * n), 0.7 + 0.32 * n, z + fz * (0.5 + 0.35 * n)), leaf_outer, max_rad=1.1 + 0.25 * n, life=0.5, horizontal=(n % 2 == 0))
+        if is_special:
+            _spawn_prop(engine, ElementalProp("holy_sigil", x, 0.05, z, yaw, 1.9 if is_super else 1.15, leaf_core, leaf_outer, life=1.1 if is_super else 0.62))
+        engine.spawn_sparks((x + fx * 0.9, y + 1.1, z + fz * 0.9), leaf_core, count=count, speed=3.4, size=0.075)
+        for p in engine.sparks[-count:]:
+            p.vy = p.vy * 0.4 + 0.25
+
+    elif identifier == "caelithe":
+        # Longwatch spear: cyan lumen streaks, pennon wind rings and a ward-lantern sigil
+        lum_core = (226, 255, 255)
+        lum_outer = (36, 206, 222)
+        engine.spawn_ring((x + fx * 0.9, y + 1.1, z + fz * 0.9), lum_outer, max_rad=1.5 if is_super else 0.95, life=0.36, horizontal=False)
+        if is_special:
+            _spawn_prop(engine, ElementalProp("holy_sigil", x, 0.05, z, yaw, 1.8 if is_super else 1.1, lum_core, lum_outer, life=1.0 if is_super else 0.6))
+        engine.spawn_sparks((x + fx * 1.5, y + 1.1, z + fz * 1.5), lum_core, count=count, speed=7.2, size=0.06)
+
     # Strict upper cap guarantees blazing FPS even during chaotic 5-hit mirror supers
     if len(engine.sparks) > 192:
         del engine.sparks[:-192]

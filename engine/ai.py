@@ -4,6 +4,7 @@ Adapts dynamically to each fighter's actual moveset reach, tempo, and archetype:
   - Rushdown (Lisette)    : relentless close-range pressure, rapid 3-hit shear chains, sidestep dives
   - Zoner (Isolde / Nyx)  : controls midrange space with long-reach thrusts/reaps & elemental waves
   - Power (Akane)         : fishes for super-armored heavy war-maul cleaves & seismic launchers
+  - Blade dancer (Zaelith): rushdown chains + bleed; Staff mage (Marazel): hex setups; Spear paladin (Caelithe): long pokes + guard pierce
   - Duelist (Vesper)      : crisp sidestepping, counter-hit fleche thrusts, lifesteal blood roses
   - All-rounder (Mireille / Seraphine) : balanced footsies, launchers, parries, and combos
 """
@@ -27,9 +28,9 @@ class FighterAI:
         spec = getattr(me, "spec", None)
         if spec:
             st = spec.get("style", "").lower()
-            if st == "rushdown":
+            if st == "rushdown" or st.startswith("blade dancer"):
                 return "rushdown"
-            if st == "zoner":
+            if st == "zoner" or st.startswith("spear") or st.startswith("staff"):
                 return "zoner"
             if st == "power":
                 return "power"

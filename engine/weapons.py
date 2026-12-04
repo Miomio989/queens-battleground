@@ -7,16 +7,70 @@ for zero-overhead compatibility with both OpenGL 1.1 and Software renderers.
 import math
 
 
+def _norm3(a):
+    l = max(1e-9, math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]))
+    return (a[0] / l, a[1] / l, a[2] / l)
+
+
+def _cross3(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
 class WeaponMeshBase:
     """Shared manifold lofting, curved-arm, torus-loop, and transform engine for 3D weapons."""
 
-    def __init__(self):
+    def __init__(self, mirror=False):
         self.verts = []
         self.tris = []
-        self.tags = []  # "body", "edge", "core", "hilt", "trim", "bone"
+        self.tags = []  # "body", "edge", "core", "hilt", "trim", "bone", "cloth"
         self.base_local = (0.0, 0.0, 0.20)
         self.tip_local = (0.0, 0.0, 1.50)
+        self.offhand = None  # optional second weapon drawn in L_Hand (dual wield)
         self._build()
+        if mirror:
+            self._mirror_x()
+
+    def _mirror_x(self):
+        """Left-hand twin: mirror across the sagittal plane and keep the triangle winding outward."""
+        self.verts = [(-x, y, z) for (x, y, z) in self.verts]
+        self.tris = [(a, c, b) for (a, b, c) in self.tris]
+        self.base_local = (-self.base_local[0], self.base_local[1], self.base_local[2])
+        self.tip_local = (-self.tip_local[0], self.tip_local[1], self.tip_local[2])
+
+    def _add_hoop(self, center, axis, major, minor, segs=18, tsegs=6, tag="trim"):
+        """Closed metal torus (hoop) around an arbitrary axis."""
+        ax = _norm3(axis)
+        ref = (1.0, 0.0, 0.0) if abs(ax[0]) < 0.85 else (0.0, 1.0, 0.0)
+        u = _norm3(_cross3(ax, ref))
+        v = _cross3(ax, u)
+        rings = []
+        for i in range(segs + 1):
+            a = (i % segs) / float(segs) * math.tau
+            rad = (math.cos(a) * u[0] + math.sin(a) * v[0], math.cos(a) * u[1] + math.sin(a) * v[1], math.cos(a) * u[2] + math.sin(a) * v[2])
+            c = (center[0] + rad[0] * major, center[1] + rad[1] * major, center[2] + rad[2] * major)
+            ring = []
+            for k in range(tsegs):
+                b = k / float(tsegs) * math.tau
+                cb, sb = math.cos(b) * minor, math.sin(b) * minor
+                ring.append((c[0] + rad[0] * cb + ax[0] * sb, c[1] + rad[1] * cb + ax[1] * sb, c[2] + rad[2] * cb + ax[2] * sb))
+            rings.append(ring)
+        self._add_ring_loft(rings, seg_tags=[tag] * tsegs)
+
+    def _add_curved_blade(self, path, widths, thicks, tags=("edge", "body", "body", "edge"), cap_end=True):
+        """Loft a lens-section blade along a curved path in the X-Z plane (edge on the convex side)."""
+        rings = []
+        n = len(path)
+        for i in range(n):
+            p0 = path[max(0, i - 1)]
+            p1 = path[min(n - 1, i + 1)]
+            tx, tz = p1[0] - p0[0], p1[2] - p0[2]
+            tl = max(1e-6, math.hypot(tx, tz))
+            tx, tz = tx / tl, tz / tl
+            sx, sz = -tz, tx          # in-plane normal (convex / edge side is -s)
+            cx, cy, cz = path[i]
+            w, t = widths[i], thicks[i]
+            rings.append([(cx + sx * w, cy, cz + sz * w), (cx, cy + t, cz), (cx - sx * w, cy, cz - sz * w), (cx, cy - t, cz)])
+        self._add_ring_loft(rings, seg_tags=list(tags), cap_end=cap_end)
 
     def _build(self):
         raise NotImplementedError
@@ -145,6 +199,7 @@ class WeaponMeshBase:
             "trim": palette.get("sword_trim", (196, 168, 108)),
             "bone": (228, 224, 214),
             "socket": (20, 14, 26),
+            "cloth": palette.get("weapon_cloth", core),
         }
         return [cmap.get(t, cmap["body"]) for t in self.tags]
 
@@ -410,6 +465,112 @@ class CrimsonRapierMesh(WeaponMeshBase):
         self.tip_local = (0.0, 0.0, 1.56)
 
 
+class VeilsongScimitarMesh(WeaponMeshBase):
+    """Zaelith's 'Veilsong Twins' - long, elegantly recurved dark-elven sabres (right hand; mirror=True for the left twin)."""
+
+    def _build(self):
+        # wrapped leather grip, gold pommel ring with a violet moonstone
+        self._add_tube([(0.0, 0.0, -0.14), (0.0, 0.0, 0.0), (0.0, 0.0, 0.15)], [0.017, 0.015, 0.016], segs=8, tag="hilt")
+        for z in (-0.09, -0.03, 0.03, 0.09):
+            self._add_hoop((0.0, 0.0, z), (0.0, 0.0, 1.0), 0.0175, 0.0032, segs=10, tsegs=4, tag="trim")
+        self._add_ellipsoid((0.0, 0.0, -0.165), 0.026, 0.026, 0.020, seg_u=8, seg_v=5, tag="trim")
+        self._add_ellipsoid((0.0, 0.0, -0.188), 0.013, 0.013, 0.012, seg_u=6, seg_v=4, tag="core")
+        # crescent guard: swept quillons, one hooked forward (Dark Souls curved-sword silhouette)
+        self._add_tube([(-0.085, 0.0, 0.105), (-0.050, 0.0, 0.158), (0.0, 0.0, 0.175), (0.050, 0.0, 0.158), (0.085, 0.0, 0.118), (0.092, 0.0, 0.200)],
+                       [0.006, 0.0085, 0.010, 0.0085, 0.006, 0.0035], segs=6, tag="trim", cap_start=True, cap_end=True)
+        # curved blade: belly swell then a long needle tip; glowing blood-groove inlay along the spine
+        path, widths, thicks = [], [], []
+        n = 14
+        for i in range(n):
+            t = i / float(n - 1)
+            z = 0.17 + 1.00 * t
+            x = 0.30 * (t ** 1.85)
+            path.append((x, 0.0, z))
+            widths.append(0.012 + 0.020 * math.sin(math.pi * min(1.0, t ** 0.62)) * (1.0 - t ** 3.2) + 0.002 * (1.0 - t))
+            thicks.append(0.0072 * (1.0 - 0.62 * t) + 0.0004)
+        widths[-1] = 0.0015
+        self._add_curved_blade(path, widths, thicks)
+        groove = []
+        for i in range(2, n - 3):
+            t = i / float(n - 1)
+            p0, p1 = path[i - 1], path[i + 1]
+            tx, tz = p1[0] - p0[0], p1[2] - p0[2]
+            tl = max(1e-6, math.hypot(tx, tz))
+            sx, sz = -tz / tl, tx / tl
+            w = widths[i] * 0.42
+            groove.append((path[i][0] + sx * w, thicks[i] * 0.75, path[i][2] + sz * w))
+        self._add_tube(groove, [0.0036] * len(groove), segs=4, tag="core", cap_start=True, cap_end=True)
+        self.base_local = (0.02, 0.0, 0.30)
+        self.tip_local = (path[-1][0], 0.0, path[-1][2])
+
+
+class GreywillowStaffMesh(WeaponMeshBase):
+    """Marazel's 'Greywillow Ringstaff' - an ordinary-looking gnarled willow staff with loose metal hoops; the faint
+    rune-rings and ember bead betray the enchantment that lets it fight like a spear and a mace."""
+
+    def _build(self):
+        pts, rads = [], []
+        zs = [-0.86 + 0.19 * i for i in range(12)]            # -0.86 .. 1.23
+        for z in zs:
+            pts.append((0.007 * math.sin(z * 4.6), 0.005 * math.sin(z * 3.1 + 1.0), z))
+            rads.append(0.0205 - 0.0022 * (z + 0.86) / 2.1 + 0.0016 * math.sin(z * 9.0))
+        self._add_tube(pts, rads, segs=8, tag="body")
+        # knuckled willow crown + splayed butt
+        self._add_ellipsoid((0.0, 0.0, 1.27), 0.031, 0.029, 0.052, seg_u=8, seg_v=6, tag="body")
+        self._add_ellipsoid((0.0, 0.0, -0.89), 0.026, 0.026, 0.030, seg_u=8, seg_v=5, tag="trim")
+        # leather-wrapped grips where the two hands sit
+        for z0 in (-0.64, -0.10):
+            self._add_tube([(0.0, 0.0, z0 - 0.15), (0.0, 0.0, z0), (0.0, 0.0, z0 + 0.15)], [0.0225, 0.0235, 0.0225], segs=8, tag="hilt")
+        # the "couple of metallic hoops": loose bronze rings, slightly tilted so they look hung rather than welded
+        for z, tilt, R in ((0.52, 0.18, 0.050), (0.69, -0.22, 0.044), (1.07, 0.30, 0.056), (1.16, -0.16, 0.046)):
+            self._add_hoop((0.004, 0.0, z), (math.sin(tilt), 0.0, math.cos(tilt)), R, 0.0058, segs=22, tsegs=6, tag="trim")
+        # barely-there enchantment: thin glowing rune bands and an ember bead cradled in the crown
+        for z in (0.84, 0.91, 0.98):
+            self._add_hoop((0.0, 0.0, z), (0.0, 0.0, 1.0), 0.0205, 0.0030, segs=12, tsegs=4, tag="core")
+        self._add_ellipsoid((0.0, 0.0, 1.335), 0.017, 0.017, 0.020, seg_u=6, seg_v=5, tag="core")
+        self.base_local = (0.0, 0.0, 0.40)
+        self.tip_local = (0.0, 0.0, 1.36)
+
+
+class LongwatchSpearMesh(WeaponMeshBase):
+    """Caelithe's 'Longwatch Spear' - slim elven war-spear: banded ash haft, long leaf blade with a lumen midrib, wing lugs and a pennon."""
+
+    def _build(self):
+        self._add_tube([(0.0, 0.0, -0.92), (0.0, 0.0, -0.20), (0.0, 0.0, 0.60), (0.0, 0.0, 1.25)], [0.0185, 0.0195, 0.0195, 0.0185], segs=8, tag="body")
+        for z in (-0.56, 0.10, 0.52, 0.98):
+            self._add_hoop((0.0, 0.0, z), (0.0, 0.0, 1.0), 0.0205, 0.0040, segs=10, tsegs=4, tag="trim")
+        self._add_tube([(0.0, 0.0, -0.22), (0.0, 0.0, 0.0), (0.0, 0.0, 0.22)], [0.0215, 0.0225, 0.0215], segs=8, tag="hilt")
+        self._add_ellipsoid((0.0, 0.0, -0.95), 0.021, 0.021, 0.036, seg_u=8, seg_v=5, tag="trim")
+        # socket with flared collar, then the long leaf blade
+        self._add_tube([(0.0, 0.0, 1.20), (0.0, 0.0, 1.30), (0.0, 0.0, 1.40), (0.0, 0.0, 1.46)], [0.021, 0.026, 0.0235, 0.017], segs=8, tag="trim")
+        rings = []
+        zs = [1.44 + 0.0425 * i for i in range(14)]           # 1.44 .. ~2.0
+        for i, z in enumerate(zs):
+            t = i / float(len(zs) - 1)
+            w = 0.060 * (math.sin(math.pi * min(1.0, t ** 0.72)) ** 0.85) * (1.0 - 0.25 * t) + 0.004
+            th = 0.0085 * (1.0 - 0.55 * t) + 0.0006
+            if i == len(zs) - 1:
+                w = 0.0012
+            rings.append([(w, 0.0, z), (0.0, th, z), (-w, 0.0, z), (0.0, -th, z)])
+        self._add_ring_loft(rings, seg_tags=["edge", "edge", "edge", "edge"], cap_end=True)
+        self._add_tube([(0.0, 0.0105, 1.52), (0.0, 0.0105, 1.70), (0.0, 0.0075, 1.90)], [0.0042, 0.0040, 0.0030], segs=4, tag="core", cap_start=True, cap_end=True)
+        # swept wing lugs
+        for sg in (-1.0, 1.0):
+            self._add_tube([(sg * 0.026, 0.0, 1.43), (sg * 0.060, 0.0, 1.47), (sg * 0.074, 0.0, 1.55)], [0.0075, 0.0060, 0.0030], segs=5, tag="trim")
+        # pennon: a fixed gust-blown ribbon (cloth tag)
+        prings = []
+        for i in range(9):
+            s = i / 8.0
+            z = 1.30 - 0.52 * s
+            x = 0.024 + 0.115 * s + 0.020 * math.sin(s * 5.4)
+            y = 0.018 * math.sin(s * 4.2 + 0.6) * s
+            hgt = 0.060 * (1.0 - 0.58 * s)
+            prings.append([(x, y + hgt, z), (x + 0.0025, y, z), (x, y - hgt, z), (x - 0.0025, y, z)])
+        self._add_ring_loft(prings, seg_tags=["cloth"] * 4, cap_end=True)
+        self.base_local = (0.0, 0.0, 1.10)
+        self.tip_local = (0.0, 0.0, 2.01)
+
+
 def create_weapon_mesh(char_id):
     """Instantiate the bespoke sculpted 3D weapon mesh for any roster fighter."""
     if char_id == "lisette":
@@ -424,5 +585,13 @@ def create_weapon_mesh(char_id):
         return SkullScytheMesh()
     if char_id == "vesper":
         return CrimsonRapierMesh()
+    if char_id == "zaelith":
+        main = VeilsongScimitarMesh()
+        main.offhand = VeilsongScimitarMesh(mirror=True)   # dual wield: twin blade in L_Hand
+        return main
+    if char_id == "marazel":
+        return GreywillowStaffMesh()
+    if char_id == "caelithe":
+        return LongwatchSpearMesh()
     from engine.mesh import GothicSwordMesh
     return GothicSwordMesh()

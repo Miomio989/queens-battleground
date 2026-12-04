@@ -1033,33 +1033,39 @@ class OpenGLRenderer:
         gl.glDisableClientState(GL_NORMAL_ARRAY)
         gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
 
-        # Draw Bespoke Character 3D Weapon attached to R_Hand with crisp metallic specular sheen!
-        r_hand_idx = model.bone_index["R_Hand"]
-        sw_verts, w_base, w_tip = weapon.transform(world_mats[r_hand_idx])
-        f.record_sword_trail(w_base, w_tip)
-        if not weapon.tris:
-            return
-        sw_cols = weapon.get_colors(f.palette, overdrive=(f.rage >= 99.0))
+        # Draw bespoke 3D weapon(s): main hand (R_Hand) plus an optional twin blade in L_Hand (dual wield)
+        slots = [(weapon, "R_Hand")]
+        if getattr(weapon, "offhand", None) is not None:
+            slots.append((weapon.offhand, "L_Hand"))
+        for wpn, hand_name in slots:
+            sw_verts, w_base, w_tip = wpn.transform(world_mats[model.bone_index[hand_name]])
+            if hand_name == "R_Hand":
+                f.record_sword_trail(w_base, w_tip)
+            else:
+                f.record_offhand_trail(w_base, w_tip)
+            if not wpn.tris:
+                continue
+            sw_cols = wpn.get_colors(f.palette, overdrive=(f.rage >= 99.0))
 
-        gl.glDisable(GL_TEXTURE_2D)
-        gl.glDisable(GL_CULL_FACE)
-        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.90, 0.92, 1.0, 1.0))
-        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 56.0)
-        gl.glBegin(GL_TRIANGLES)
-        for ti, (ia, ib, ic) in enumerate(weapon.tris):
-            va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
-            e1x, e1y, e1z = vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]
-            e2x, e2y, e2z = vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]
-            nx = e1y * e2z - e1z * e2y
-            ny = e1z * e2x - e1x * e2z
-            nz = e1x * e2y - e1y * e2x
-            cr, cg, cb = sw_cols[ti]
-            gl.glColor3f(cr / 255.0, cg / 255.0, cb / 255.0)
-            gl.glNormal3f(nx, ny, nz)
-            gl.glVertex3f(va[0], va[1], va[2])
-            gl.glVertex3f(vb[0], vb[1], vb[2])
-            gl.glVertex3f(vc[0], vc[1], vc[2])
-        gl.glEnd()
+            gl.glDisable(GL_TEXTURE_2D)
+            gl.glDisable(GL_CULL_FACE)
+            gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.90, 0.92, 1.0, 1.0))
+            gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 56.0)
+            gl.glBegin(GL_TRIANGLES)
+            for ti, (ia, ib, ic) in enumerate(wpn.tris):
+                va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
+                e1x, e1y, e1z = vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]
+                e2x, e2y, e2z = vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]
+                nx = e1y * e2z - e1z * e2y
+                ny = e1z * e2x - e1x * e2z
+                nz = e1x * e2y - e1y * e2x
+                cr, cg, cb = sw_cols[ti]
+                gl.glColor3f(cr / 255.0, cg / 255.0, cb / 255.0)
+                gl.glNormal3f(nx, ny, nz)
+                gl.glVertex3f(va[0], va[1], va[2])
+                gl.glVertex3f(vb[0], vb[1], vb[2])
+                gl.glVertex3f(vc[0], vc[1], vc[2])
+            gl.glEnd()
 
     def _draw_vfx_3d(self, combat, fighters, camera):
         gl = self.gl

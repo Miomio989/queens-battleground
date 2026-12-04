@@ -148,11 +148,12 @@ _REST = {
 PROPORTIONS = {
     "mireille": (0.98, 0.96), "lisette": (0.89, 0.92), "isolde": (1.04, 0.99), "akane": (0.96, 1.01),
     "seraphine": (1.02, 1.00), "nyx": (0.97, 0.91), "vesper": (1.05, 0.98),
+    "zaelith": (1.01, 0.93), "marazel": (0.98, 0.95), "caelithe": (1.07, 0.97),
 }
 
 
 # relative body mass (drives contact recoil / bracing)
-MASS = {"mireille": 1.0, "lisette": 0.70, "isolde": 1.0, "akane": 1.45, "seraphine": 1.0, "nyx": 0.88, "vesper": 0.75}
+MASS = {"mireille": 1.0, "lisette": 0.70, "isolde": 1.0, "akane": 1.45, "seraphine": 1.0, "nyx": 0.88, "vesper": 0.75, "zaelith": 0.78, "marazel": 0.92, "caelithe": 1.05}
 
 
 class Rig:
@@ -279,11 +280,22 @@ def solve_pose(rig, k):
     grip_pos = v_add(hand_pos, v_add(v_mul(blade, -k.get("gap", 0.28)), (0.0, -0.02, 0.0)))
     free_t = v_add(m_pt, m_vec(aim, v_mul(k["off"], rig.h)))
     off_t = v_lerp(free_t, grip_pos, two)
+    dual = k.get("dual", 0.0) > 0.5
+    if dual:
+        off_t = v_add(m_pt, m_vec(aim, v_mul(k["hand_l"], rig.h)))
     sh_l = v_add(p_s2, m_vec(r_s2, v_add(rig.off["L_Clavicle"], rig.off["L_UpperArm"])))
     ua, la, r_lla, _ = _solve_arm(rig, 1, sh_l, r_s2, off_t, (0.55, -1.0, -0.25))
     pose["L_Clavicle"] = NEUTRAL
     pose["L_UpperArm"], pose["L_LowerArm"] = ua, la
-    if two > 0.5:
+    if dual:
+        bl = v_norm(m_vec(aim, k["blade_l"]))
+        cw, sw_ = math.cos(-roll_up * D2R), math.sin(-roll_up * D2R)
+        side_l = v_cross(up_hint, bl)
+        up_l = v_add(v_mul(up_hint, cw), v_mul(side_l, sw_))
+        by_l = v_norm(v_sub(up_l, v_mul(bl, v_dot(up_l, bl))), (0.0, 1.0, 0.0))
+        bx_l = v_cross(by_l, bl)
+        pose["L_Hand"] = decompose(m_mul(m_T(r_lla), basis(bx_l, by_l, bl)))
+    elif two > 0.5:
         # hand wraps the shaft: rotate palm toward the blade axis
         pose["L_Hand"] = decompose(m_mul(m_T(r_lla), basis(v_cross((0.0, 1.0, 0.0), blade) if abs(blade[1]) < 0.95 else (1.0, 0.0, 0.0),
                                                            (0.0, 1.0, 0.0) if abs(blade[1]) < 0.95 else (0.0, 0.0, 1.0), blade)))
@@ -334,6 +346,24 @@ STYLES = {
     "vesper": dict(hold="one", gap=0.0, py0=52.0, tw0=-34.0, lead="R", stride=0.52, width=0.12, crouch=-0.07, yawk=0.55, reach=0.45,
                    spin="turn", off=(0.42, 0.20, -0.30), lunge=1.25, rdy_az=4.0, rdy_el=10.0,
                    kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche", "style_art": "feint", "style_break": "flourish"}),
+    # --- v0.00.0.15 fighters
+    # Zaelith: Dark-elven blade dancer. Twin recurved sabres, low crouching sway stance, off-hand blade mirrors the main
+    # blade ~3 frames late (left hand follows right: scissor / cascade cuts), pirouettes carry her through the strikes.
+    "zaelith": dict(hold="dual", gap=0.0, py0=-32.0, tw0=12.0, lead="L", stride=0.36, width=0.18, stepk=0.95, crouch=-0.10, yawk=1.10, reach=0.38,
+                    spin="spin", off=(0.30, -0.10, 0.12), lunge=1.10, rdy_az=-22.0, rdy_el=-10.0, dual_lag=3.0, dual_drop=0.20,
+                    kind_map={"light_3": "pirouette", "heavy_cleave": "x_cut", "back_strike": "retreat_cut", "air_slash": "air_spin",
+                              "style_art": "pirouette", "style_break": "x_cut", "heavy_follow": "x_cut"}),
+    # Marazel: staff mage-brawler. Long two-hand quarterstaff grip (wide hand gap), upright guard, windmill twirls.
+    "marazel": dict(hold="two", gap=0.58, py0=-24.0, tw0=10.0, lead="L", stride=0.28, width=0.19, stepk=0.8, crouch=-0.075, yawk=1.10, reach=0.40,
+                    spin="turn", off=(0.26, -0.06, 0.16), lunge=0.95, rdy_az=-10.0, rdy_el=52.0,
+                    kind_map={"light_3": "windmill", "heavy_follow": "windmill", "style_art": "windmill", "style_break": "shoulder_bash",
+                              "air_slash": "air_dive", "back_strike": "retreat_cut"}),
+    # Caelithe: elven spear paladin. Long reach, narrow lunging line, planted rear leg, vaulting perch strike.
+    "caelithe": dict(hold="two", gap=0.52, py0=-30.0, tw0=14.0, lead="L", stride=0.38, width=0.16, stepk=0.95, crouch=-0.075, yawk=0.85, reach=0.43,
+                     spin="turn", off=(0.28, -0.06, 0.16), lunge=1.20, rdy_az=-4.0, rdy_el=10.0,
+                     kind_map={"light_1": "jab", "light_2": "jab", "light_3": "thrust", "heavy_thrust": "fleche", "heavy_cleave": "overhead",
+                               "special_wave": "javelin", "dash_strike": "fleche", "heavy_follow": "thrust", "air_slash": "air_dive",
+                               "style_art": "pole_vault", "style_break": "overhead"}),
 }
 
 DEFAULT_KIND = {
@@ -352,6 +382,11 @@ EASE = {
     "out": lambda u: 1.0 - (1.0 - u) ** 2.3,
     "snap": lambda u: u ** 3.4,
 }
+
+
+def _dual_channels(blade, hand, drop):
+    """Off-hand twin blade = main blade mirrored across the sagittal plane (and held a touch lower)."""
+    return {"dual": 1.0, "blade_l": v_norm((-blade[0], blade[1] - drop, blade[2])), "hand_l": (-hand[0], hand[1], hand[2])}
 
 
 class Ctx:
@@ -403,6 +438,8 @@ class Ctx:
                  off=off if off is not None else st["off"], two=self.two if two is None else two, gap=st["gap"] or 0.28,
                  fl=fl, fr=fr, fyl=fyl, fyr=fyr, spin=spin, look=look, hroll=hroll)
         k.update(extra)
+        if st.get("hold") == "dual":
+            k.update(_dual_channels(blade, hand, st.get("dual_drop", 0.0)))
         return k
 
 
@@ -576,8 +613,8 @@ def build_clip(cid, move_id, md):
         add(hits_j[-1] + 4.0, "out", k(az=30, el=30, lean=3, reach=0.42, dy=st["crouch"] + 0.12, lift_l=0.18, lift_r=0.22))
     elif kind == "ex_burst":  # EX art: coil low, explode upward into a multi-contact whirl, land in a flourish
         hits_e = list(md.get("multi_hits", (md["startup"],)))
-        spin_tot = {"lisette": 720.0, "nyx": 360.0, "vesper": 360.0, "mireille": 360.0}.get(ctx.cid, 0.0)
-        rise_e = {"seraphine": 0.26, "nyx": 0.12, "isolde": 0.06}.get(ctx.cid, 0.0)
+        spin_tot = {"lisette": 720.0, "zaelith": 720.0, "marazel": 360.0, "nyx": 360.0, "vesper": 360.0, "mireille": 360.0}.get(ctx.cid, 0.0)
+        rise_e = {"seraphine": 0.26, "nyx": 0.12, "isolde": 0.06, "marazel": 0.14, "zaelith": 0.08}.get(ctx.cid, 0.0)
         add("a", "io", k(az=-50, el=-10, lean=14, reach=0.32, dy=st["crouch"] - 0.16, wide=1.3, oz=-0.04))
         add("w", "io", k(az=-96, el=24, lean=-4, reach=0.40, dy=st["crouch"] + 0.04, wide=1.2, oz=-0.06, hand_dy=0.08))
         for i, hf in enumerate(hits_e):
@@ -658,6 +695,38 @@ def build_clip(cid, move_id, md):
         add("h", "in", k(az=60, el=10, reach=0.46, lean=8, oz=0.12 * lg, step=0.16 * lg, wrist=-30))
         add("m", "io", k(az=138, el=20, reach=0.44, lean=6, oz=0.14 * lg, step=0.18 * lg, wrist=-60))
         add("f", "out", k(az=-24, el=-10, reach=0.42, lean=6, oz=0.16 * lg, step=0.18 * lg, wrist=0, lift_r=0.04))
+    elif kind == "x_cut":  # dual blades flare open like wings, then both shear across the target in a scissor X
+        add("a", "io", k(az=-40, el=18, lean=2, reach=0.34, oz=-0.04, wide=1.2, dy=st["crouch"] - 0.03))
+        add("w", "io", k(az=-118, el=34, lean=-2, reach=0.38, oz=-0.08, step=-0.05, dy=st["crouch"] - 0.06, yawk=1.2, hand_dx=-0.06))
+        add("h", "snap", k(az=26, el=-6, lean=14, reach=0.48, oz=0.16 * lg, step=0.24 * lg, dy=st["crouch"] - 0.09, hand_dx=0.04))
+        add("f", "out", k(az=60, el=-14, lean=10, reach=0.44, oz=0.20 * lg, step=0.26 * lg, dy=st["crouch"] - 0.07))
+    elif kind == "pirouette":  # dancer's whirl: low flared blades, a contact per half-turn, full pivot on the ball of the lead foot
+        hits_p = list(md.get("multi_hits") or (md["startup"] + md["active"] // 2,))
+        add("a", "io", k(az=-30, el=10, lean=6, reach=0.34, dy=st["crouch"] - 0.08, wide=1.2))
+        add("w", "io", k(az=-120, el=0, lean=8, reach=0.40, dy=st["crouch"] - 0.12, wide=1.3, yawk=1.4, oz=-0.05))
+        for i, hf in enumerate(hits_p):
+            fr_ = (i + 1) / float(len(hits_p))
+            add(hf, "in", k(az=(80 if i % 2 == 0 else -70), el=2 + 8 * (i % 2), lean=10, reach=0.46, oz=0.06 * lg, step=0.10 * lg,
+                            dy=st["crouch"] - 0.05, spin=540.0 * fr_ * 0.9, wide=1.25, roll=-4))
+        add(hits_p[-1] + 5.0, "out", k(az=30, el=24, lean=2, reach=0.42, spin=540.0, dy=st["crouch"]))
+    elif kind == "windmill":  # quarterstaff twirl: shaft rotates through both hands, a contact on each half-rotation
+        hits_m = list(md.get("multi_hits") or (md["startup"] + md["active"] // 2,))
+        add("a", "io", k(az=-24, el=70, lean=-2, reach=0.36, oz=-0.03))
+        add("w", "io", k(az=-96, el=96, lean=-6, reach=0.42, hand_dy=0.14, dy=st["crouch"] + 0.03, step=-0.04, yawk=1.3))
+        for i, hf in enumerate(hits_m):
+            add(hf, "in", k(az=(40 if i % 2 == 0 else -50), el=(-30 if i % 2 == 0 else 30), lean=10, reach=0.48, oz=0.12 * lg, step=0.16 * lg,
+                            spin=180.0 * (i + 1) * 0.9, dy=st["crouch"] - 0.04))
+        add(hits_m[-1] + 5.0, "out", k(az=70, el=-10, lean=8, reach=0.44, oz=0.16 * lg, step=0.2 * lg, spin=180.0 * len(hits_m)))
+    elif kind == "pole_vault":  # spear planted ahead: the body rises over the haft, legs scissor through, then a plunging landing
+        add("a", "io", k(az=-6, el=-30, lean=10, reach=0.34, dy=st["crouch"] - 0.08))
+        add("w", "io", k(az=-4, el=-62, lean=16, reach=0.40, dy=st["crouch"] + 0.30, lift_l=0.34, lift_r=0.40, oz=0.06, step=0.10, hand_dy=-0.06))
+        add("h", "snap", k(az=4, el=-48, lean=-14, reach=0.44, dy=st["crouch"] + 0.38, lift_l=0.46, lift_r=0.30, oz=0.30 * lg, step=0.30))
+        add("f", "out", k(az=6, el=-18, lean=6, reach=0.46, dy=st["crouch"] - 0.02, oz=0.34 * lg, step=0.34, lift_l=0.06))
+    elif kind == "javelin":  # draw the spear back along the flank, step through and release the lumen point
+        add("a", "io", k(az=-18, el=14, lean=2, reach=0.30, oz=-0.04))
+        add("w", "io", k(az=-36, el=22, lean=-4, reach=0.14, oz=-0.10, dy=st["crouch"] - 0.05, step=-0.08, hand_dx=-0.04))
+        add("h", "snap", k(az=2, el=6, lean=12, reach=0.52, oz=0.24 * lg, step=0.36 * lg, dy=st["crouch"] - 0.10, yawk=0.6))
+        add("f", "out", k(az=4, el=4, lean=10, reach=0.50, oz=0.28 * lg, step=0.38 * lg, dy=st["crouch"] - 0.10))
     elif kind == "super":
         _super_keys(ctx, md, T, add, k, st, lg)
     else:
@@ -693,9 +762,18 @@ def _super_keys(ctx, md, T, add, k, st, lg):
         add("h", "snap", k(az=0, el=-18, lean=8, reach=0.52, step=0.5, oz=0.3, dy=st["crouch"] - 0.1, yawk=0.4))
         add("f", "out", k(az=2, el=-4, lean=6, reach=0.5, step=0.52, oz=0.32, dy=st["crouch"] - 0.1, yawk=0.4))
         return
+    if cid == "caelithe":  # a barrage of retract-and-drive spear thrusts, each a little higher / lower than the last
+        add("w", "io", k(az=-12, el=14, lean=0, reach=0.16, oz=-0.10, dy=st["crouch"] - 0.06, step=-0.05))
+        for i, hf in enumerate(hits):
+            if i > 0:
+                add(hf - 3.4, "io", k(az=0, el=10, lean=6, reach=0.26, oz=0.05 * lg, step=0.10 * lg, dy=st["crouch"] - 0.04))
+            add(hf, "snap", k(az=(7 if i % 2 == 0 else -7), el=(4 + 7 * (i % 3)), lean=12, reach=0.52, oz=(0.20 + 0.025 * i) * lg, step=(0.28 + 0.03 * i) * lg,
+                              dy=st["crouch"] - 0.10, yawk=0.4))
+        add(hits[-1] + 6.0, "out", k(az=20, el=40, lean=-2, reach=0.40, oz=0.20 * lg, step=0.3 * lg, dy=st["crouch"] + 0.02))
+        return
     # multi-hit whirlwind / rite family: alternate sweeps on every contact frame
-    spin_total = {"lisette": 720.0, "nyx": 360.0, "vesper": 360.0, "seraphine": 0.0, "mireille": 360.0}.get(cid, 0.0)
-    rise = {"seraphine": 0.30, "nyx": 0.10}.get(cid, 0.0)
+    spin_total = {"lisette": 720.0, "zaelith": 720.0, "marazel": 360.0, "nyx": 360.0, "vesper": 360.0, "seraphine": 0.0, "caelithe": 0.0, "mireille": 360.0}.get(cid, 0.0)
+    rise = {"seraphine": 0.30, "nyx": 0.10, "marazel": 0.16, "zaelith": 0.06}.get(cid, 0.0)
     az_seq = (70, -80, 90, -100, 110)
     add("w", "io", k(az=-70, el=24, lean=3, reach=0.38, dy=st["crouch"] - 0.05))
     for i, hf in enumerate(hits):
@@ -731,8 +809,8 @@ def _eval_channel(clip, frame, name, vec):
     return clip[-1][2][name]
 
 
-def sample_key(clip, frame):
-    """Sample all channels with per-group time lead (kinetic chain)."""
+def sample_key(clip, frame, dual_lag=0.0, dual_drop=0.0):
+    """Sample all channels with per-group time lead (kinetic chain). Dual wielders get a lagged mirrored twin blade."""
     out = {}
     group = {"O": "legs", "fl": "legs", "fr": "legs", "fyl": "legs", "fyr": "legs", "yaw": "legs",
              "tw": "torso", "lean": "torso", "roll": "torso", "hroll": "torso", "look": "torso", "spin": "torso"}
@@ -741,6 +819,11 @@ def sample_key(clip, frame):
     for name in CHANNELS_VEC:
         out[name] = _eval_channel(clip, frame + LEAD[group.get(name, "arm")], name, True)
     out["blade"] = v_norm(out["blade"])
+    if dual_lag:
+        fr = frame - dual_lag
+        bl = _eval_channel(clip, fr, "blade", True)
+        hl = _eval_channel(clip, fr, "hand", True)
+        out.update(_dual_channels(v_norm(bl), hl, dual_drop))
     return out
 
 
@@ -763,7 +846,8 @@ class StyleLibrary:
         return c
 
     def move_pose(self, move_id, md, frame):
-        k = sample_key(self.clip(move_id, md), frame)
+        st = self.ctx.st
+        k = sample_key(self.clip(move_id, md), frame, st.get("dual_lag", 0.0) if st.get("hold") == "dual" else 0.0, st.get("dual_drop", 0.0))
         # Newton's third law at contact: when the blade decelerates against a target the body braces - the torso
         # straightens, the pelvis sinks and is pushed back; heavier fighters brace harder and longer.
         mass = MASS.get(self.cid, 1.0)

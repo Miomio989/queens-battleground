@@ -60,6 +60,9 @@ class AudioEngine:
         "battle_requiem":    "ost_battle_iron_requiem.ogg",
         "battle_blacksun":   "ost_battle_black_sun_trance.ogg",
         "battle_dusk":       "ost_battle_dusk_circuit.ogg",
+        "battle_umbral":     "ost_battle_umbral_dance.ogg",
+        "battle_willow":     "ost_battle_willow_hex.ogg",
+        "battle_vigil":      "ost_battle_vigil_of_embers.ogg",
     }
 
     TRACK_VOLUMES = {
@@ -83,6 +86,9 @@ class AudioEngine:
         "battle_requiem":    0.66,
         "battle_blacksun":   0.66,
         "battle_dusk":       0.66,
+        "battle_umbral":     0.66,
+        "battle_willow":     0.66,
+        "battle_vigil":      0.66,
     }
 
     TRACK_TITLES = {
@@ -106,6 +112,9 @@ class AudioEngine:
         "battle_requiem":    "IRON REQUIEM (138 BPM)",
         "battle_blacksun":   "BLACK SUN TRANCE (142 BPM)",
         "battle_dusk":       "DUSK CIRCUIT (122 BPM)",
+        "battle_umbral":     "UMBRAL DANCE (150 BPM)",
+        "battle_willow":     "WILLOW HEX (134 BPM)",
+        "battle_vigil":      "VIGIL OF EMBERS (140 BPM)",
     }
 
     BATTLE_TRACKS = (
@@ -125,6 +134,9 @@ class AudioEngine:
         "battle_requiem",
         "battle_blacksun",
         "battle_dusk",
+        "battle_umbral",
+        "battle_willow",
+        "battle_vigil",
         "climax",
     )
 
@@ -151,6 +163,9 @@ class AudioEngine:
         "seraphine": "battle_blacksun",
         "nyx":       "battle_requiem",
         "vesper":    "battle_dusk",
+        "zaelith":   "battle_umbral",
+        "marazel":   "battle_willow",
+        "caelithe":  "battle_vigil",
     }
 
     # 4 seamless circular-looping environmental ambience beds covering all 10 arenas
@@ -230,6 +245,15 @@ class AudioEngine:
         "nyx_super":       ("nyx_super.ogg",),
         "vesper_swing":    ("vesper_swing.ogg", "vesper_swing_1.ogg"),
         "vesper_super":    ("vesper_super.ogg",),
+        "zaelith_swing":   ("zaelith_swing.ogg", "zaelith_swing_1.ogg"),
+        "zaelith_super":   ("zaelith_super.ogg",),
+        "marazel_swing":   ("marazel_swing.ogg", "marazel_swing_1.ogg"),
+        "marazel_super":   ("marazel_super.ogg",),
+        "caelithe_swing":  ("caelithe_swing.ogg", "caelithe_swing_1.ogg"),
+        "caelithe_super":  ("caelithe_super.ogg",),
+        "proj_zaelith":    ("proj_zaelith.ogg",),
+        "proj_marazel":    ("proj_marazel.ogg",),
+        "proj_caelithe":   ("proj_caelithe.ogg",),
         # Bespoke elemental projectile launch cues & shared arcane detonation
         "proj_mireille":   ("proj_mireille.ogg",),
         "proj_lisette":    ("proj_lisette.ogg",),
@@ -266,6 +290,9 @@ class AudioEngine:
         "seraphine_swing": 0.036,
         "nyx_swing":       0.038,
         "vesper_swing":    0.032,
+        "zaelith_swing":   0.028,
+        "marazel_swing":   0.040,
+        "caelithe_swing":  0.036,
     }
 
     def __init__(self, muted=False):
@@ -364,7 +391,7 @@ class AudioEngine:
         light_swings = {
             "slash_light", "slash_thrust", "dash", "jump",
             "mireille_swing", "lisette_swing", "isolde_swing",
-            "seraphine_swing", "vesper_swing",
+            "seraphine_swing", "vesper_swing", "zaelith_swing", "caelithe_swing",
         }
         if needed_keys & light_swings:
             n = int(sr * 0.14)
@@ -378,7 +405,7 @@ class AudioEngine:
             for k in light_swings:
                 register(k, s)
 
-        heavy_swings = {"slash_heavy", "slash_launcher", "air_launch", "akane_swing", "nyx_swing"}
+        heavy_swings = {"slash_heavy", "slash_launcher", "air_launch", "akane_swing", "nyx_swing", "marazel_swing"}
         if needed_keys & heavy_swings:
             n = int(sr * 0.24)
             s, lp = [], 0.0
@@ -455,7 +482,7 @@ class AudioEngine:
         projs = {
             "wave", "lifesteal",
             "proj_mireille", "proj_lisette", "proj_isolde", "proj_akane",
-            "proj_seraphine", "proj_nyx", "proj_vesper",
+            "proj_seraphine", "proj_nyx", "proj_vesper", "proj_zaelith", "proj_marazel", "proj_caelithe",
         }
         if needed_keys & projs:
             n = int(sr * 0.28)
@@ -485,7 +512,7 @@ class AudioEngine:
         supers = {
             "super", "super_flash", "ko", "ring_out",
             "mireille_super", "lisette_super", "isolde_super", "akane_super",
-            "seraphine_super", "nyx_super", "vesper_super",
+            "seraphine_super", "nyx_super", "vesper_super", "zaelith_super", "marazel_super", "caelithe_super",
         }
         if needed_keys & supers:
             n = int(sr * 0.62)

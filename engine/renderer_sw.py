@@ -572,61 +572,67 @@ class SoftwareRenderer:
         head_idx = model.bone_index["Head"]
         self._enqueue_face_features(world_mats[head_idx], camera, poly_queue, pal, flash, char_id=char_id, facial_weights=facial_weights, facial_gaze=facial_gaze)
 
-        # Sculpted Baroque Cathedral Zweihander ('Carillon') attached to R_Hand (ZERO wireframe outlines!)
-        r_hand_idx = model.bone_index["R_Hand"]
-        hand_mat = world_mats[r_hand_idx]
-        sw_verts, w_base, w_tip = weapon.transform(hand_mat)
-        f.record_sword_trail(w_base, w_tip)
-        sw_cols = weapon.get_colors(pal, overdrive=(f.rage >= 99.0))
-
-        sw_proj = [camera.project(v, W, H) for v in sw_verts]
-        for ti, (ia, ib, ic) in enumerate(weapon.tris):
-            pa, pb, pc = sw_proj[ia], sw_proj[ib], sw_proj[ic]
-            if pa is None or pb is None or pc is None:
-                continue
-            if pa[2] < 0.45 or pb[2] < 0.45 or pc[2] < 0.45:
-                continue
-            va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
-            e1x, e1y, e1z = vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]
-            e2x, e2y, e2z = vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]
-            nx = e1y * e2z - e1z * e2y
-            ny = e1z * e2x - e1x * e2z
-            nz = e1x * e2y - e1y * e2x
-            nl = max(1e-7, math.sqrt(nx*nx + ny*ny + nz*nz))
-            nx, ny, nz = nx / nl, ny / nl, nz / nl
-
-            ndotl = abs(nx*lx + ny*ly + nz*lz)
-            tag = weapon.tags[ti]
-            cr, cg, cb = sw_cols[ti]
-
-            if tag == "core":
-                # Luminous reliquary crimson-gold fuller vein
-                sh = 1.24 if f.rage < 99.0 else 1.48
-                spec = 0.0
-            elif tag in ("edge", "trim"):
-                # Cold polished cathedral steel / tarnished brass with directional specular glint!
-                mx_v = (va[0] + vb[0] + vc[0]) * 0.3333
-                my_v = (va[1] + vb[1] + vc[1]) * 0.3333
-                mz_v = (va[2] + vb[2] + vc[2]) * 0.3333
-                vx_c, vy_c, vz_c = cx_cam - mx_v, cy_cam - my_v, cz_cam - mz_v
-                vl_c = max(1e-5, math.sqrt(vx_c*vx_c + vy_c*vy_c + vz_c*vz_c))
-                hx_s, hy_s, hz_s = lx + vx_c / vl_c, ly + vy_c / vl_c, lz + vz_c / vl_c
-                hl_s = max(1e-5, math.sqrt(hx_s*hx_s + hy_s*hy_s + hz_s*hz_s))
-                ndoth = abs((nx*hx_s + ny*hy_s + nz*hz_s) / hl_s)
-                spec = (ndoth ** 10) * 85.0
-                sh = 0.62 + 0.56 * ndotl
+        # Sculpted weapon(s) attached to R_Hand, plus a twin blade in L_Hand for dual wielders
+        slots = [(weapon, "R_Hand")]
+        if getattr(weapon, "offhand", None) is not None:
+            slots.append((weapon.offhand, "L_Hand"))
+        for wpn, hand_name in slots:
+            hand_mat = world_mats[model.bone_index[hand_name]]
+            sw_verts, w_base, w_tip = wpn.transform(hand_mat)
+            if hand_name == "R_Hand":
+                f.record_sword_trail(w_base, w_tip)
             else:
-                sh = 0.54 + 0.52 * ndotl
-                spec = 0.0
+                f.record_offhand_trail(w_base, w_tip)
+            sw_cols = wpn.get_colors(pal, overdrive=(f.rage >= 99.0))
 
-            col = (
-                int(clamp(cr * sh + spec, 0, 255)),
-                int(clamp(cg * sh + spec, 0, 255)),
-                int(clamp(cb * sh + spec * 1.05, 0, 255)),
-            )
-            z_bias = 0.075 if tag == "core" else 0.04
-            zavg = (pa[2] + pb[2] + pc[2]) * 0.3333 - z_bias
-            poly_queue.append((zavg, 0, ((pa[0], pa[1]), (pb[0], pb[1]), (pc[0], pc[1])), col))
+            sw_proj = [camera.project(v, W, H) for v in sw_verts]
+            for ti, (ia, ib, ic) in enumerate(wpn.tris):
+                pa, pb, pc = sw_proj[ia], sw_proj[ib], sw_proj[ic]
+                if pa is None or pb is None or pc is None:
+                    continue
+                if pa[2] < 0.45 or pb[2] < 0.45 or pc[2] < 0.45:
+                    continue
+                va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
+                e1x, e1y, e1z = vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]
+                e2x, e2y, e2z = vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]
+                nx = e1y * e2z - e1z * e2y
+                ny = e1z * e2x - e1x * e2z
+                nz = e1x * e2y - e1y * e2x
+                nl = max(1e-7, math.sqrt(nx*nx + ny*ny + nz*nz))
+                nx, ny, nz = nx / nl, ny / nl, nz / nl
+
+                ndotl = abs(nx*lx + ny*ly + nz*lz)
+                tag = wpn.tags[ti]
+                cr, cg, cb = sw_cols[ti]
+
+                if tag == "core":
+                    # Luminous reliquary crimson-gold fuller vein
+                    sh = 1.24 if f.rage < 99.0 else 1.48
+                    spec = 0.0
+                elif tag in ("edge", "trim"):
+                    # Cold polished cathedral steel / tarnished brass with directional specular glint!
+                    mx_v = (va[0] + vb[0] + vc[0]) * 0.3333
+                    my_v = (va[1] + vb[1] + vc[1]) * 0.3333
+                    mz_v = (va[2] + vb[2] + vc[2]) * 0.3333
+                    vx_c, vy_c, vz_c = cx_cam - mx_v, cy_cam - my_v, cz_cam - mz_v
+                    vl_c = max(1e-5, math.sqrt(vx_c*vx_c + vy_c*vy_c + vz_c*vz_c))
+                    hx_s, hy_s, hz_s = lx + vx_c / vl_c, ly + vy_c / vl_c, lz + vz_c / vl_c
+                    hl_s = max(1e-5, math.sqrt(hx_s*hx_s + hy_s*hy_s + hz_s*hz_s))
+                    ndoth = abs((nx*hx_s + ny*hy_s + nz*hz_s) / hl_s)
+                    spec = (ndoth ** 10) * 85.0
+                    sh = 0.62 + 0.56 * ndotl
+                else:
+                    sh = 0.54 + 0.52 * ndotl
+                    spec = 0.0
+
+                col = (
+                    int(clamp(cr * sh + spec, 0, 255)),
+                    int(clamp(cg * sh + spec, 0, 255)),
+                    int(clamp(cb * sh + spec * 1.05, 0, 255)),
+                )
+                z_bias = 0.075 if tag == "core" else 0.04
+                zavg = (pa[2] + pb[2] + pc[2]) * 0.3333 - z_bias
+                poly_queue.append((zavg, 0, ((pa[0], pa[1]), (pb[0], pb[1]), (pc[0], pc[1])), col))
 
     def _draw_vfx(self, surf, camera, combat, fighters):
         W, H = self.width, self.height

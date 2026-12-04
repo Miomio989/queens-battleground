@@ -128,6 +128,24 @@ CHARACTER_FACIAL_PROFILES = {
         "lip_color": (218, 118, 134),
         "blush": (244, 174, 186),
     },
+    "zaelith": {
+        "blink_period": 5.2, "blink_phase": 1.3, "idle_smirk": 0.30, "idle_smile": 0.02, "idle_brow_angry": 0.16,
+        "title_smile": 0.10, "title_smirk": 0.66, "victory_happy_eyes": 0.28, "victory_smile": 0.58, "shout_scale": 0.92,
+        "eye_iris": (236, 64, 92), "eye_iris_hi": (255, 168, 176), "eye_brow": (214, 216, 232),
+        "lip_color": (122, 62, 118), "blush": (150, 110, 170),
+    },
+    "marazel": {
+        "blink_period": 3.9, "blink_phase": 2.2, "idle_smirk": 0.20, "idle_smile": 0.14, "idle_brow_angry": 0.08,
+        "title_smile": 0.34, "title_smirk": 0.30, "victory_happy_eyes": 0.58, "victory_smile": 0.80, "shout_scale": 0.96,
+        "eye_iris": (236, 176, 44), "eye_iris_hi": (255, 238, 150), "eye_brow": (140, 66, 34),
+        "lip_color": (196, 96, 92), "blush": (240, 160, 140),
+    },
+    "caelithe": {
+        "blink_period": 4.6, "blink_phase": 0.4, "idle_smirk": 0.06, "idle_smile": 0.16, "idle_brow_angry": 0.10,
+        "title_smile": 0.30, "title_smirk": 0.10, "victory_happy_eyes": 0.40, "victory_smile": 0.70, "shout_scale": 1.0,
+        "eye_iris": (40, 190, 150), "eye_iris_hi": (190, 255, 232), "eye_brow": (170, 146, 80),
+        "lip_color": (214, 120, 122), "blush": (246, 176, 168),
+    },
     "vesper": {
         "blink_period": 4.2,
         "blink_phase": 0.9,

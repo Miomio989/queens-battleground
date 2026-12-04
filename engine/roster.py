@@ -14,6 +14,10 @@ ROSTER = {
     "seraphine": dict(name="EOSYNE", title="THE UNSET DAWN", weapon="Dawnscar", style="All-rounder", concept=4, speed=1.05, damage=.94, tempo=.96, reach=1.02, color=(247, 218, 132), hair=(211, 180, 94), cloth=(222, 218, 196), trim=(182, 139, 59)),
     "nyx": dict(name="LETHEA", title="THE HOLLOW HARVEST", weapon="Gravewhisper", style="Zoner", concept=5, speed=.91, damage=.94, tempo=1.12, reach=1.22, color=(188, 112, 245), hair=(224, 220, 237), cloth=(26, 24, 40), trim=(132, 107, 175)),
     "vesper": dict(name="ISAURE", title="THE BLEEDING ROSE", weapon="Briarneedle", style="Duelist", concept=6, speed=1.10, damage=.90, tempo=.86, reach=.96, color=(230, 69, 109), hair=(36, 28, 48), cloth=(100, 19, 44), trim=(179, 73, 100)),
+    # --- v0.00.0.15 additions: Dark Souls / Demon's Souls / SMT-flavoured fantasy-painting heroines
+    "zaelith": dict(name="ZAELITH", title="THE UMBRAL DANCE", weapon="Veilsong Twins", style="Blade dancer (bleed)", concept=7, speed=1.14, damage=.84, tempo=.80, reach=.90, color=(104, 112, 255), hair=(226, 228, 244), cloth=(18, 14, 30), trim=(214, 170, 82), wpn=dict(weapon_body=(70, 76, 124), weapon_edge=(228, 230, 255), weapon_hilt=(26, 20, 40))),
+    "marazel": dict(name="MARAZEL", title="THE KNOTTED WILLOW", weapon="Greywillow Ringstaff", style="Staff mage (hex)", concept=8, speed=.97, damage=.98, tempo=1.06, reach=1.12, color=(156, 232, 64), hair=(176, 86, 44), cloth=(22, 52, 40), trim=(196, 142, 72), wpn=dict(weapon_body=(118, 82, 50), weapon_edge=(196, 170, 112), weapon_hilt=(58, 38, 28), weapon_cloth=(120, 220, 70))),
+    "caelithe": dict(name="CAELITHE", title="THE UNBROKEN VIGIL", weapon="Longwatch Spear", style="Spear paladin (pierce)", concept=9, speed=1.0, damage=1.0, tempo=1.04, reach=1.30, color=(44, 212, 222), hair=(240, 214, 142), cloth=(14, 70, 84), trim=(230, 212, 150), wpn=dict(weapon_body=(206, 198, 176), weapon_edge=(236, 248, 252), weapon_hilt=(34, 58, 64), weapon_cloth=(30, 170, 184))),
 }
 CHARACTER_IDS = tuple(ROSTER)
 NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
@@ -28,6 +32,9 @@ MOVE_NAMES = {
     "akane": ("EMBER TAP", "COAL CRUSH", "FURNACE TURN", "CINDER SWEEP", "MOUNTAIN BREAKER", "IRON PILGRIMAGE", "ONI STOMP", "CINDER SURGE", "CALDERA RISE", "CRIMSON CATACLYSM", "HAFT CHECK", "SCORCHED EARTH", "METEOR HAMMER", "FURNACE REBUKE", "RAMMING CINDER", "MOUNTAIN ECHO", "ONI KNEE-BREAKER", "HAMMER VOLLEY", "CALDERA PULSE", "ONI QUAKE", "EMBER CHARGE"),
     "seraphine": ("DAWN CUT", "HALO RETURN", "GOLDEN HORIZON", "FEATHER TURN", "JUDGMENT", "RAY OF GRACE", "FALLEN HEEL", "DAWNLIGHT", "ASCENDANT WING", "HEAVENFALL", "FEATHER SKIP", "FALLEN ARC", "HEAVEN'S DESCENT", "AEGIS DAWN", "SOLAR RUSH", "HALO REVERSAL", "ASCENDING HEEL", "FEATHERSTORM", "SERAPHIC LANCE", "WING DIVE", "DAWNBREAKER"),
     "nyx": ("DUSK REAP", "SOUL THREAD", "GRAVE ORBIT", "PALE HARVEST", "MIDNIGHT TOLL", "SOUL HOOK", "GRAVE STEP", "WILL-O-WISP", "DEATH'S EMBRACE", "REQUIEM OF SOULS", "DEATH'S SIDESTEP", "ANKLE REAPER", "CROW DIVE", "SOUL SNARE", "SPECTRAL GLIDE", "REAPER'S RETURN", "GRAVE HEEL", "SOUL HARVEST", "DANCE OF THE DEAD", "SCYTHE VAULT", "SOUL REND"),
+    "zaelith": ("NIGHTSHADE KISS", "TWIN CRESCENTS", "SILENT REQUIEM", "PENUMBRA SLIP", "EVENFALL CROSS", "ECLIPSE FANG", "HOLLOW HEEL", "UMBRAL CRESCENT", "MOONSEVER ASCENT", "A THOUSAND VEILED PETALS", "SHADOW RETREAT", "DUSKTIDE SCYTHE", "FALLING CRESCENT", "MIRRORED PARRY", "SABLE RUSH", "SCISSOR LAMENT", "NIGHT-BLOOM HEEL", "TEMPEST OF LAMENTS", "DANCE OF THE LAST LIGHT", "SHEARING ORBIT", "HEMORRHAGE CROSS"),
+    "marazel": ("KNOT AND KNOCK", "HOOPED RAP", "WILLOW SPIRAL", "HEDGEROW SLIP", "OAKFALL", "ROOTSPEAR", "STAFF-BUTT SNAP", "EMBERBLOOM", "RISING ROWAN", "GREAT WORKING OF THE KNOT", "WARD STEP", "BRIAR SWEEP", "SKYFALL RING", "THORN WARD", "GALEHOP", "RINGSTORM", "LEAF-FALL HEEL", "COPPICE VOLLEY", "WORLD-TREE UNBINDING", "WINDMILL CODA", "SIGIL BREAKER"),
+    "caelithe": ("LANCE TAP", "VIGIL THRUST", "SILVER SWEEP", "SHIELDLESS SLIP", "DAWNWARD STAB", "SPEAR OF THE LONG WATCH", "KNEE OF PENANCE", "LUMEN JAVELIN", "PENNON RISE", "LANCES OF THE UNBROKEN", "BACKSTEP PARRY", "HAFT SWEEP", "VAULTING PLUNGE", "PHALANX WARD", "CHARGE OF THE WATCH", "RETURNING LANCE", "GREAVE KICK", "SEVENFOLD PRICK", "SPEAR OF A THOUSAND NIGHTS", "PERCH VAULT", "PENANCE BREAKER"),
     "vesper": ("ROSE PRICK", "SCARLET FLECHE", "THORN FLOURISH", "PETAL EVADE", "CRIMSON VOW", "ROYAL RIPOSTE", "COURTLY REBUKE", "BLOOD ROSE", "SCARLET ASCENT", "DANSE MACABRE", "PETAL RETREAT", "THORN SWEEP", "FALLING ROSE", "LA RIPOSTE", "FLECHE", "COUP DE GRACE", "SCARLET HEEL", "PASSATA SOTTO", "VERMILION WALTZ", "ROSE FEINT", "BLOODLETTING FLOURISH"),
 }
 
@@ -157,6 +164,75 @@ for _cid, _mv in STYLE_ART_OVERRIDES.items():
     OVERRIDES[_cid].update(_mv)
 
 
+# New fighters: bleed (damage over time, never lethal), hex (+12% damage taken) and guard-pierce (chip through block).
+OVERRIDES.update({
+    "zaelith": {
+        "light_1": dict(startup=4, active=4, recovery=9, damage=50),
+        "light_2": dict(startup=4, active=4, recovery=9, damage=54),
+        "light_3": dict(startup=6, active=9, recovery=17, damage=44, multi_hits=(6, 11), arc_deg=150, bleed=70),
+        "sidestep_slash": dict(startup=5, damage=58, bleed=40),
+        "heavy_cleave": dict(startup=15, active=8, recovery=24, damage=128, arc_deg=170, bleed=80),
+        "heavy_thrust": dict(startup=13, damage=104, lunge=6.5, range=2.7, arc_deg=40, bleed=60),
+        "special_wave": dict(damage=70, wave_speed=15.0, wave_life=.7, wave_radius=.6, bleed=90, rage_cost=18),
+        "super_rites": dict(startup=12, active=30, recovery=26, multi_hits=(12, 18, 24, 30, 36, 42), damage=52, push=2.0, lift=0, bleed=150, range=2.6, arc_deg=180),
+        "back_strike": dict(startup=6, active=8, recovery=13, multi_hits=(6, 11), damage=38, lunge=-2.6, arc_deg=90, bleed=40),
+        "low_sweep": dict(startup=9, lunge=5.5, range=2.5, lift=1.4, damage=74, bleed=50),
+        "air_slash": dict(startup=5, active=10, multi_hits=(5, 10), damage=44, range=2.3, bleed=40),
+        "guard_counter": dict(startup=4, damage=84, recovery=15, bleed=80),
+        "dash_strike": dict(startup=5, lunge=9.0, damage=66, range=2.4, bleed=60),
+        "heavy_follow": dict(startup=8, active=7, recovery=19, damage=100, range=2.5, arc_deg=180, lunge=4.0, bleed=70),
+        "rising_kick": dict(startup=10, damage=66, lift=5.2, range=2.0),
+        "juggle_cut": dict(startup=5, multi_hits=(5, 8, 11, 14), active=12, damage=28, range=2.6, bleed=45),
+        "ex_special": dict(startup=11, active=24, recovery=22, multi_hits=(11, 15, 19, 23, 27), damage=34, range=2.7, arc_deg=180, push=2.2, rage_cost=33, bleed=120),
+        "style_art": dict(multi_hits=(13, 19, 25), startup=13, active=14, recovery=22, damage=40, range=2.6, arc_deg=170, lunge=3.0, bleed=100),
+        "style_break": dict(startup=11, active=6, recovery=22, damage=70, range=2.5, arc_deg=140, guard_dmg=90, lunge=3.0, bleed=60),
+    },
+    "marazel": {
+        "light_1": dict(startup=6, active=4, recovery=12, damage=58),
+        "light_2": dict(startup=6, active=4, recovery=12, damage=62),
+        "light_3": dict(startup=9, active=7, recovery=20, damage=96, arc_deg=180, lift=1.0, hex=60),
+        "heavy_cleave": dict(startup=20, active=8, recovery=28, damage=190, range=3.3, hex=120, is_vertical=True, guard_dmg=44),
+        "heavy_thrust": dict(startup=16, damage=120, range=3.5, arc_deg=26, lunge=5.0, hex=60),
+        "special_wave": dict(startup=17, damage=96, wave_speed=8.8, wave_life=1.4, wave_radius=.85, hex=150, rage_cost=24),
+        "special_launcher": dict(startup=11, lift=7.2, damage=112, hex=60, range=3.0),
+        "super_rites": dict(startup=20, active=28, recovery=30, multi_hits=(20, 30, 40, 48), damage=84, range=3.6, lift=4.0, hex=240, arc_deg=180),
+        "back_strike": dict(startup=8, damage=70, lunge=-2.8, range=3.0, arc_deg=60, hex=40),
+        "low_sweep": dict(startup=12, lunge=4.0, range=3.2, arc_deg=150, damage=92, lift=1.8, hex=60),
+        "air_slash": dict(startup=7, damage=104, range=3.0, arc_deg=110, hex=50),
+        "guard_counter": dict(startup=6, damage=104, range=3.2, hex=90, lift=1.0),
+        "dash_strike": dict(startup=7, lunge=7.0, damage=88, range=3.2, hex=50),
+        "heavy_follow": dict(startup=11, active=8, recovery=22, damage=130, range=3.4, arc_deg=200, lunge=3.0, hex=70),
+        "rising_kick": dict(startup=12, damage=74, lift=5.6, range=2.2),
+        "juggle_cut": dict(startup=7, multi_hits=(7, 12, 17), active=12, damage=40, range=3.2, lift=4.4, hex=45),
+        "ex_special": dict(startup=15, active=26, recovery=26, multi_hits=(15, 22, 29, 36), damage=56, range=3.4, arc_deg=200, push=2.2, rage_cost=36, hex=160),
+        "style_art": dict(multi_hits=(14, 21), startup=14, active=12, recovery=20, damage=62, range=3.5, arc_deg=200, lunge=1.0, hex=100),
+        "style_break": dict(startup=13, active=6, recovery=24, damage=80, range=3.1, arc_deg=70, guard_dmg=100, lunge=2.0, hex=100),
+    },
+    "caelithe": {
+        "light_1": dict(startup=7, active=4, recovery=12, damage=62, range=3.1, arc_deg=34, pierce=.30),
+        "light_2": dict(startup=7, active=4, recovery=12, damage=66, range=3.1, arc_deg=34, pierce=.30),
+        "light_3": dict(startup=10, active=6, recovery=19, damage=104, range=3.6, arc_deg=30, lunge=3.5, pierce=.40),
+        "sidestep_slash": dict(startup=7, damage=70, range=3.2, arc_deg=70, pierce=.25),
+        "heavy_cleave": dict(startup=19, active=8, recovery=26, damage=176, range=3.6, arc_deg=40, is_vertical=True, pierce=.45),
+        "heavy_thrust": dict(startup=15, damage=140, range=4.2, arc_deg=18, lunge=7.0, pierce=.55),
+        "special_wave": dict(startup=16, damage=104, wave_speed=12.5, wave_life=1.1, wave_radius=.6, pierce=.50, rage_cost=22),
+        "special_launcher": dict(startup=10, lift=7.4, damage=118, range=3.4, arc_deg=40),
+        "super_rites": dict(startup=17, active=30, recovery=28, multi_hits=(17, 23, 29, 35, 41, 47, 53), damage=62, range=4.2, arc_deg=40, lunge=3.0, pierce=.60),
+        "back_strike": dict(startup=7, damage=72, lunge=-3.2, range=3.4, arc_deg=34, pierce=.30),
+        "low_sweep": dict(startup=11, lunge=5.0, range=3.4, arc_deg=120, damage=88, lift=1.4),
+        "air_slash": dict(startup=7, damage=98, range=3.6, arc_deg=40, pierce=.30),
+        "guard_counter": dict(startup=5, damage=106, range=3.8, arc_deg=26, pierce=.40),
+        "dash_strike": dict(startup=7, lunge=11.0, damage=100, range=3.9, arc_deg=20, pierce=.45),
+        "heavy_follow": dict(startup=11, active=7, recovery=21, damage=132, range=4.1, arc_deg=22, lunge=6.0, pierce=.50),
+        "rising_kick": dict(startup=11, damage=78, lift=5.8, range=2.2),
+        "juggle_cut": dict(startup=7, multi_hits=(7, 12, 17), active=12, damage=42, range=3.8, arc_deg=40, lift=3.6, pierce=.30),
+        "ex_special": dict(startup=15, active=24, recovery=26, multi_hits=(15, 21, 27, 33, 39), damage=48, range=4.0, arc_deg=44, push=2.4, rage_cost=36, pierce=.50),
+        "style_art": dict(multi_hits=(), startup=15, active=9, recovery=20, damage=118, range=4.0, arc_deg=30, lunge=8.0, lift=1.5, pierce=.50),
+        "style_break": dict(startup=12, active=7, recovery=24, damage=84, range=3.2, arc_deg=120, guard_dmg=100, lunge=2.5, pierce=.35),
+    },
+})
+
+
 def character(identifier):
     """Corrupt/old portable settings safely fall back to Mireille."""
     return ROSTER.get(identifier, ROSTER["mireille"])
@@ -197,4 +273,5 @@ def fighter_palette(identifier, palette_index, palettes):
                   sword_core=color, trail_outer=color, aura=color,
                   trail_inner=tuple(min(255, int(c * .3 + 175)) for c in color),
                   sword_trim=spec["trim"], eye_iris=color, mat_shift={})
+    result.update(spec.get("wpn", {}))
     return result
