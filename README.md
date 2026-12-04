@@ -28,8 +28,8 @@ v0.00.0.3:
 
 "Queen's Battleground" is a 3D arcade-style fighting game implemented in PyGame (Python 3.10.0), optimized for low-end systems such as mobile intel 4 series express chipset, or Android smartphone (but this specific version shall stay PC-oriented with NO mobile/touch controls). Avoid anything what is incompatible with old (as in year 2010) hardware.
 
-The implementation shall stay minimal, with just two options in main menu: Player vs CPU, and CPU vs CPU. It has just one single character (with color options when it fights against itself), and just one arena - think of it as a demo version or early pre-alpha, or a free distributed version of shareware videogame.
-For the characters' model, the primary reference is https://raw.githubusercontent.com/Miomio989/current-project/refs/heads/main/ref.jpg (the polygonal grid can be seen on those references on top of the texture, stick to this type of topology when it comes to the characters' model mesh.)
+The implementation shall stay minimal, with just two options in main menu: Player vs CPU, and CPU vs CPU. Think of it as a demo version or early pre-alpha, or a free distributed version of shareware videogame.
+
 OST: very rhythmical, hypnotic techno beats: high-BPM techno/techno-trance/breakbeat tracks, without any vocal, which are perfectly-synthsized on a professional composer level with use of highest quality synthesizing tools available, so it's album quality (production-ready quality). Examples of music style and genre direction: Frank Klepacki's videogame OSTs, PayDay 2 Beta OST (assault tracks specifically), Quake 3 (Sonic Mayhem, Frontline Assembly), Tekken 6 OSTs (Synthetic Pulse), Daft Punk, Lazerhawk, etc.
 
 The constraints: 
