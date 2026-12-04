@@ -1,5 +1,8 @@
 **Changelog:**
 
+v0.00.0.12 (in progress):
+- Work session: studio-grade OST pass, anime character remodel pass, diversified movesets with physically-driven choreography, cinematic render pass. Details are appended below as each step lands.
+
 v0.00.0.11:
 - The very basic implementation. It doesn't follow the quality standards of the project yet, so the improvements are required to raise the project to the professional game development standards, as per the design direction and the constraints.
 
