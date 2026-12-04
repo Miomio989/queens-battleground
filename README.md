@@ -1,11 +1,11 @@
 **Changelog:**
 
 v0.00.0.4:
-- Rebuilt Mireille 3D character meshes (LOD0 7,792 tris / LOD1 3,068 tris, 25-bone rig) from scratch with clean anatomical quad-loop topology faithfully matching ref.jpg: sculpted anime/semi-real face (jawline, V-chin, brow, nose, lips, ears), layered sweeping bangs & knee-length curved high ponytail, hourglass sweetheart corset with non-clipping V-basque peplum, compact ribbed puffed shoulders, sculpted 5-finger hands, 16-pleat 3D accordion mini-skirt with alpha-cutout Chantilly lace, plum thigh-high stockings, proud 3D faceted gunmetal gothic knee-guards, and contoured tall heeled boots with chunky plum block heels.
-- Hand-painted all 9 supersampled Lineage II / WoW / Diablo III style character textures with baked ambient occlusion, expressive sapphire-amethyst anime eyes, crimson gothic chest/back stigma, back corset lacing, 3D shaded silver clasps/rivets, and calibrated OpenGL 1.1 per-material moonlight/brazier lighting (zero blown-out highlights).
-- Overhauled Saint Veronika's Belfry arena architecture: wide grand rear cathedral sanctuary arch framing the scarred blood moon with zero pier occlusion, suspended weathered bronze belfry bell & iron chains, integrated ashlar stone stained-glass lancet wall bays, continuous carved Gothic stone balustrade, and ornate fire braziers with glowing molten ember beds, multi-tongue flames, and warm floor firelight pools.
-- Composed and studio-mastered two seamless stereo 44.1 kHz OGG Vorbis high-BPM instrumental techno / techno-trance / breakbeat OST tracks (144 BPM battle assault & 134 BPM title pulse) with dynamic Title/Battle switching and upgraded 44.1 kHz stereo combat SFX.
-- Upgraded Software Renderer fallback (leaded stained-glass tracery, glowing brazier embers, aligned LOD1 face features) and added textured in-game T-pose character & stage renders in ./visuals-preview/.
+- Rebuilt Mireille 3D character meshes.
+- Hand-painted all 9 supersampled Lineage II / WoW / Diablo III style character textures with baked ambient occlusion.
+- Overhauled Saint Veronika's Belfry arena architecture.
+- Composed and studio-mastered two seamless stereo 44.1 kHz OGG Vorbis high-BPM instrumental OST tracks.
+- Upgraded Software Renderer fallback.
 
 v0.00.0.3:
 - The very basic implementation. It doesn't follow the quality standards of the project yet, so the improvements are required to raise the project to the professional game development standards, as per the design direction and the constraints.
@@ -27,15 +27,16 @@ The constraints:
 - Keep everything optimized properly, balancing vibrant stylized 3D graphics with good performance on low-end hardware (mobile games approach)
 
 The sources of inspiration (DON'T do plagiarism: this is just the examples):
-- Overall approach to the game design: Soulcalibur
-- Fighting combat mechanics: Samurai Shodown
-- Approach to the design of female characters: Dead or Alive (i.e. fanservice-oriented)
-- Combat animations and martial arts styles: Devil May Cry 4, Bayonetta, Ninja Gaiden Sigma
-- The stylistical and visual art direction influences for the artstyle: BlazBlue, Death Note (anime show), Castlevania games for PS2
-- The lore is inspired by: Devil May Cry 3, Vampire: The Masquerade - Bloodline, Hellgate: London, Demon's Souls by FROM SOFTWARE, Dark Souls
+- Overall approach to the game design: Soulcalibur, Tekken 6 (but in this game, it is swordfighting, not unarmed combat), KoF (wih weapons, not unarmed), Mortal Kombat games series (3D MKs especially)
+- Fighting combat mechanics: Samurai Shodown, Soulcalibur, some influences from Demon's Souls and Dark Souls by FROM SOFTWARE
+- Approach to the design of female characters: Dead or Alive (i.e. fanservice-oriented), Azur Lane (similar approach but keep overall SFW), Tera Online (similar approach but keep overall SFW).
+- Combat animations and martial arts styles: Devil May Cry 4, Bayonetta, Ninja Gaiden Sigma (for the motion part, combat moves and VFX)
+- The stylistical and visual art direction influences for the artstyle: BlazBlue (for eyecatchiog combat visuals), Death Note (anime show, for its approach to the character design - think Misa-Misa), Castlevania games for PS2 (the 3D ones), Diablo II and Diablo III (mildly influencing, while adapted to anime-ish designs), Harry Potter: The Chamber of Secrets (the old game, for its vibrant and visually appealing 3D geometry)
+- The lore is inspired by: Devil May Cry 3, Bayonetta, Vampire: The Masquerade - Bloodline, Hellgate: London, Demon's Souls by FROM SOFTWARE, Dark Souls (the setting appears to be modern-day but with a lot of mystical and dark element, think Demon's Souls lore set in contemporary world)
 - The approach to the characters' 3D models design (in part of textures, etc) - Lineage II Interlude; the textures also has a bit of World of Warcraft and Diablo III stylization
+- The approach to the level design (scenery geometry): "Quake 3 Arena", 2000s "Unreal Tournament" games, "Harry Potter: The Chamber of Secrets", "Heretic" and "Hexen" by Raven Software (but adapted to the more high level of details in this project)
 
-The project is old-school as in 2000s, and is being developed with consideration of the typical preferences of console and mobile gamers from East Asia region (South Korea, Japan), though the language stays English and only English. Do everything as they do in the Japan-made console games for PS3/PS4/PS Vita, (as the opposite to the westerners' preferences and expectation). All characters are female (think Queen's Blade or Touhou Project, or a typical gacha genre game).
+The project is old-school as in 2000s, and is being developed with consideration of the typical preferences of console and mobile gamers from East Asia region (South Korea, Japan), though the language stays English and only English. Do everything as they do in the Japan-made console games for PS3/PS4/PS Vita/Nintendo 3DS/Wii U (as the opposite to the westerners' preferences and expectation, the game is designed for East Asia market solely). All characters are female (think Queen's Blade or Touhou Project, or a typical gacha genre game). For the visual designs (models, textures, VFX, overall views etc), prefer the typical approach by the game developers from South Korea (NCSoft, Nexon etc), or the approach applied by Rayark (developers of Cytus) for its highly-creative and inspiration aesthetics.
 
 The artistic references (concept art images of the project) of the project are stored in ./concept subfolder. (May also be placed in a zip from that folder)
 For the very first version, use the model from char.zip in ./input to implement the available character. Do NOT store any game data in ./input - it just a path for pre-made resources.
