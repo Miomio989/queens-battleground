@@ -2,7 +2,7 @@
 import json
 import os
 
-VERSION = "0.00.0.3"
+VERSION = "0.00.0.4"
 GAME_TITLE = "Queen's Battleground"
 FIGHTER_NAME = "MIREILLE"
 FIGHTER_TITLE = "THE PALE CONFESSOR"
@@ -16,6 +16,7 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 MODELS_DIR = os.path.join(DATA_DIR, "models")
 TEXTURES_DIR = os.path.join(DATA_DIR, "textures")
 UI_DIR = os.path.join(DATA_DIR, "ui")
+AUDIO_DIR = os.path.join(DATA_DIR, "audio")
 CONFIG_PATH = os.path.join(DATA_DIR, "qb_config.json")
 
 # Resolution presets: engineered for crisp readability at both 480p (PS2-era) and 720p

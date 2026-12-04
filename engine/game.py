@@ -114,6 +114,7 @@ class QueensBattlegroundApp:
             p2_palette=self.ui_state["p2_pal"],
         )
         self.audio.play("ui_confirm", 0.72)
+        self.audio.set_track("battle")
 
     def _return_to_title(self):
         self.ui_state["screen"] = "TITLE"
@@ -122,6 +123,7 @@ class QueensBattlegroundApp:
         self.combat.p1.reset_for_round(0)
         self.combat.p1.palette_idx = self.ui_state["p1_pal"]
         self.audio.play("ui_move", 0.55)
+        self.audio.set_track("title")
 
     def _handle_events(self):
         self._edge_keys.clear()
