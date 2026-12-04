@@ -1,6 +1,5 @@
 **Changelog:**
 v0.00.0.1:
-...
 
 [Important: do NOT change anything below this line in the following document.]
 
