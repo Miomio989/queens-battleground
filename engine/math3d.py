@@ -181,7 +181,8 @@ def mat4_perspective(fov_deg, aspect, znear, zfar):
 
 
 class Camera3D:
-    """Dynamic Soulcalibur-style fighting camera with smooth framing, zoom, and hit shake."""
+    """Cinematic Soulcalibur / Heavy Rain / Uncharted 2 camera with smooth framing, handheld micro-drift,
+    Dutch-angle impact roll, dynamic FOV zoom punches, and animated widescreen letterbox."""
 
     def __init__(self):
         self.eye = [0.0, 2.0, 6.2]
@@ -190,6 +191,15 @@ class Camera3D:
         self.shake_mag = 0.0
         self.shake_time = 0.0
         self.shake_phase = 0.0
+        # Cinematic Heavy Rain / Uncharted 2 lens dynamics
+        self.roll_deg = 0.0
+        self.roll_target = 0.0
+        self.fov_punch = 0.0
+        self.punch_timer = 0.0
+        self.punch_duration = 0.25
+        self.letterbox = 0.0
+        self.letterbox_target = 0.0
+        self.handheld_phase = 0.0
         self.view_mat = mat4_identity()
         self.proj_mat = mat4_identity()
         self.vp_mat = mat4_identity()
@@ -199,20 +209,64 @@ class Camera3D:
             self.shake_mag = magnitude
             self.shake_time = duration
 
+    def trigger_cinematic_punch(self, fov_delta=-3.5, roll_deg=0.0, duration=0.28):
+        """Inject a brief Uncharted 2-style dynamic FOV punch and subtle Dutch-angle camera roll."""
+        if abs(fov_delta) >= abs(self.fov_punch) or self.punch_timer <= 0.0:
+            self.fov_punch = clamp(fov_delta, -9.0, 6.0)
+            self.roll_target = clamp(roll_deg, -6.5, 6.5)
+            self.punch_duration = max(0.08, duration)
+            self.punch_timer = self.punch_duration
+
     def update_matrices(self, width, height, dt=0.0):
         ox = oy = 0.0
-        if self.shake_time > 0.0:
-            self.shake_time = max(0.0, self.shake_time - dt)
-            self.shake_phase += dt * 58.0
+        dt_c = max(0.0, dt)
+        if self.shake_time > 0.0 and dt_c > 0.0:
+            self.shake_time = max(0.0, self.shake_time - dt_c)
+            self.shake_phase += dt_c * 58.0
             decay = self.shake_time * 5.0
             amp = self.shake_mag * min(1.0, decay)
             ox = math.sin(self.shake_phase * 1.7) * amp
             oy = math.cos(self.shake_phase * 2.3) * amp * 0.7
-        eye = (self.eye[0] + ox, self.eye[1] + oy, self.eye[2])
+
+        # Subtle Heavy Rain handheld micro-breathing drift (strictly zero when dt == 0 for deterministic captures!)
+        drift_x = drift_y = drift_roll = 0.0
+        if dt_c > 0.0:
+            self.handheld_phase += dt_c
+            p = self.handheld_phase
+            drift_x = math.sin(p * 0.73) * 0.014 + math.cos(p * 1.31) * 0.006
+            drift_y = math.sin(p * 1.07) * 0.011 + math.cos(p * 0.53) * 0.005
+            drift_roll = math.sin(p * 0.61) * 0.28
+
+            # Exponentially decay punch FOV & Dutch-angle roll smoothly back to neutral
+            if self.punch_timer > 0.0:
+                self.punch_timer = max(0.0, self.punch_timer - dt_c)
+            else:
+                self.roll_target = 0.0
+                self.fov_punch = lerp(self.fov_punch, 0.0, -math.expm1(-dt_c * 8.5))
+            roll_rate = -math.expm1(-dt_c * 9.5)
+            self.roll_deg = lerp(self.roll_deg, self.roll_target, roll_rate)
+            lb_rate = -math.expm1(-dt_c * 7.5)
+            self.letterbox = lerp(self.letterbox, self.letterbox_target, lb_rate)
+
+        eye = (self.eye[0] + ox + drift_x, self.eye[1] + oy + drift_y, self.eye[2])
         tgt = (self.target[0] + ox * 0.35, self.target[1] + oy * 0.35, self.target[2])
-        self.view_mat = mat4_look_at(eye, tgt)
+
+        # Compute tilted up-vector for smooth Dutch-angle cinema roll
+        total_roll = (self.roll_deg + drift_roll) * DEG2RAD
+        if abs(total_roll) > 1e-4:
+            fx, fy, fz = v3_norm(v3_sub(tgt, eye))
+            rx, ry, rz = v3_norm(v3_cross((fx, fy, fz), (0.0, 1.0, 0.0)))
+            ux, uy, uz = v3_cross((rx, ry, rz), (fx, fy, fz))
+            cr, sr = math.cos(total_roll), math.sin(total_roll)
+            up_vec = (ux * cr + rx * sr, uy * cr + ry * sr, uz * cr + rz * sr)
+        else:
+            up_vec = (0.0, 1.0, 0.0)
+
+        self.view_mat = mat4_look_at(eye, tgt, up=up_vec)
         aspect = max(0.5, width / float(max(1, height)))
-        self.proj_mat = mat4_perspective(self.fov, aspect, 0.15, 110.0)
+        punch_scale = (self.punch_timer / self.punch_duration) if self.punch_timer > 0.0 else 0.0
+        eff_fov = clamp(self.fov + self.fov_punch * punch_scale, 24.0, 66.0)
+        self.proj_mat = mat4_perspective(eff_fov, aspect, 0.15, 110.0)
         self.vp_mat = mat4_mul(self.proj_mat, self.view_mat)
 
     def project(self, p, width, height):

@@ -796,6 +796,7 @@ class CombatEngine:
                 att.vz = -math.cos(push_ang) * 4.2
                 self.hitstop_frames = 10
                 camera.trigger_shake(0.22, 0.22)
+                camera.trigger_cinematic_punch(fov_delta=-4.2, roll_deg=-2.8 if dfn.slot_id == 0 else 2.8, duration=0.34)
                 self.spawn_sparks(hit_pt, (90, 255, 195), count=22, speed=7.5, size=0.08)
                 self.spawn_ring(hit_pt, (85, 255, 185), max_rad=2.5, life=0.35, horizontal=False)
                 if self.audio:
@@ -816,6 +817,7 @@ class CombatEngine:
                 att.add_rage(15.0)
                 self.hitstop_frames = 10
                 camera.trigger_shake(0.26, 0.25)
+                camera.trigger_cinematic_punch(fov_delta=-4.8, roll_deg=3.4 if att.slot_id == 0 else -3.4, duration=0.38)
                 self.spawn_sparks(hit_pt, (255, 110, 45), count=24, speed=7.8, size=0.085)
                 self.spawn_ring(hit_pt, (255, 85, 40), max_rad=2.4, life=0.32, horizontal=False)
                 if self.audio:
@@ -871,6 +873,12 @@ class CombatEngine:
         self.hitstop_frames = md["hitstop"] + (3 if counter else 0)
         shake = 0.28 if dmg >= 150 else 0.14
         camera.trigger_shake(shake, 0.22 if dmg >= 150 else 0.14)
+        if dmg >= 135 or counter:
+            camera.trigger_cinematic_punch(
+                fov_delta=-4.5 if dmg >= 150 else -2.8,
+                roll_deg=(2.6 if att.slot_id == 0 else -2.6) * (1.25 if counter else 0.85),
+                duration=0.32 if dmg >= 150 else 0.22,
+            )
 
         # BlazBlue / Samurai Shodown dramatic crimson spark fountain + ring
         spark_col = (255, 45, 72) if dmg >= 130 else att.palette["trail_inner"]
@@ -952,6 +960,7 @@ class CombatEngine:
         self.announcer_sub = "FATAL FINISH" if label != "RING OUT!" else "OUT OF THE SEAL"
         self.announcer_timer = 1.6
         camera.trigger_shake(0.38, 0.42)
+        camera.trigger_cinematic_punch(fov_delta=-6.5, roll_deg=-4.2 if winner_slot == 0 else 4.2, duration=0.85)
         if self.audio:
             self.audio.play("ko", 0.95)
 
@@ -1017,31 +1026,34 @@ class CombatEngine:
 
     def _update_camera(self, dt, camera):
         if self.phase == "TITLE":
-            # Poised cinematic gothic framing: Mireille on right half, full Carillon visible, scarred moon unobstructed behind her!
-            sway = math.sin(self.time_now * 0.32) * 0.09
+            # Poised Heavy Rain / Uncharted 2 gothic framing: Mireille on right half, full Carillon visible, scarred moon behind!
+            sway = math.sin(self.time_now * 0.30) * 0.10
             tx, ty, tz = -0.62, 0.94, 0.0
-            ex = -0.62 + math.sin(sway) * 3.95
-            ey = 1.24 + math.sin(self.time_now * 0.55) * 0.04
-            ez = math.cos(sway) * 3.95
+            ex = -0.62 + math.sin(sway) * 3.92
+            ey = 1.22 + math.sin(self.time_now * 0.52) * 0.045
+            ez = math.cos(sway) * 3.92
             camera.fov = 38.0
+            camera.letterbox_target = 0.0
         elif self.super_flash_timer > 0.0 and self.super_actor_slot >= 0:
             actor = self.fighters[self.super_actor_slot]
-            ang = actor.yaw + 1.05
-            tx, ty, tz = actor.x, actor.y + 1.08, actor.z
-            ex = actor.x + math.sin(ang) * 3.85
-            ey = actor.y + 1.58
-            ez = actor.z + math.cos(ang) * 3.85
-            camera.fov = 40.0
+            ang = actor.yaw + 0.92 + math.sin(self.time_now * 3.2) * 0.12
+            tx, ty, tz = actor.x, actor.y + 1.06, actor.z
+            ex = actor.x + math.sin(ang) * 3.45
+            ey = actor.y + 1.38
+            ez = actor.z + math.cos(ang) * 3.45
+            camera.fov = 37.0
+            camera.letterbox_target = 0.092
         elif self.phase in ("MATCH_END", "ROUND_END") and self.winner_slot >= 0:
             w = self.fighters[self.winner_slot]
-            ang = w.yaw + math.sin(self.time_now * 0.65) * 0.45
+            ang = w.yaw + math.sin(self.time_now * 0.62) * 0.52
             tx, ty, tz = w.x, w.y + 1.08, w.z
-            ex = w.x + math.sin(ang) * 2.85
-            ey = w.y + 1.38
-            ez = w.z + math.cos(ang) * 2.85
-            camera.fov = 40.0
+            ex = w.x + math.sin(ang) * 2.75
+            ey = w.y + 1.32
+            ez = w.z + math.cos(ang) * 2.75
+            camera.fov = 38.0
+            camera.letterbox_target = 0.068
         else:
-            # Classic Soulcalibur perpendicular dynamic duel framing!
+            # Classic Soulcalibur perpendicular dynamic duel framing with Uncharted 2 dramatic KO close-in!
             mx = (self.p1.x + self.p2.x) * 0.5
             my = max(0.95, (self.p1.y + self.p2.y) * 0.5 + 0.98)
             mz = (self.p1.z + self.p2.z) * 0.5
@@ -1050,21 +1062,29 @@ class CombatEngine:
             dist = math.hypot(dx, dz)
             if dist < 0.05:
                 dx, dz, dist = 1.0, 0.0, 1.0
-            # Side vector perpendicular to fighter line (keeps P1 left & P2 right smoothly!)
             nx, nz = -dz / dist, dx / dist
-            # Keep camera generally on the +Z side so it doesn't wildly flip upside down
             if nz < -0.45:
                 nx, nz = -nx, -nz
             cam_dist = clamp(3.55 + dist * 0.72, 3.8, 7.6)
             if self.phase == "KO_SLOWMO":
-                cam_dist *= 0.78
+                cam_dist *= 0.72
+                ey = my + 0.52 + (dist * 0.04)  # Dramatic heroic low-angle KO sweep!
+                camera.fov = 40.0
+                camera.letterbox_target = 0.088
+            elif self.phase == "ROUND_INTRO":
+                ey = my + 0.72 + (dist * 0.06)
+                camera.fov = 42.0
+                camera.letterbox_target = 0.058
+            else:
+                ey = my + 0.76 + (dist * 0.06)
+                camera.fov = 44.0
+                camera.letterbox_target = 0.0
             ex = mx + nx * cam_dist
-            ey = my + 0.78 + (dist * 0.06)
             ez = mz + nz * cam_dist
             tx, ty, tz = mx, my, mz
-            camera.fov = 44.0
 
-        rate = clamp(dt * (12.0 if self.super_flash_timer > 0.0 else 6.5), 0.0, 1.0)
+        k_spd = 13.0 if self.super_flash_timer > 0.0 else 7.2
+        rate = -math.expm1(-max(0.0, dt) * k_spd)
         camera.eye[0] = lerp(camera.eye[0], ex, rate)
         camera.eye[1] = lerp(camera.eye[1], ey, rate)
         camera.eye[2] = lerp(camera.eye[2], ez, rate)

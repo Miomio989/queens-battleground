@@ -131,8 +131,15 @@ class SoftwareRenderer:
             elif kind == 2:
                 draw_circle(surf, item[3], (int(item[2][0]), int(item[2][1])), item[4])
 
-        # 4. Translucent VFX layer (Brazier Flames, Slash Ribbons, Energy Waves, Shockwaves, Sparks, Embers, Rose Petals)
+        # 4. Translucent VFX layer (Brazier Flames, Candles, Heavy Rain, Slash Ribbons, Waves, Shockwaves, Sparks, Embers, Petals)
         self._draw_vfx(surf, camera, combat, fighters)
+
+        # 4b. Animated cinematic widescreen letterbox bars during Intro / Last Rites / KO Slow-Mo
+        lb = getattr(camera, "letterbox", 0.0)
+        if lb > 0.003:
+            bar_h = max(1, int(H * lb))
+            pygame.draw.rect(surf, (6, 4, 10), (0, 0, W, bar_h))
+            pygame.draw.rect(surf, (6, 4, 10), (0, H - bar_h, W, bar_h))
 
         # 5. Crisp 2D Japanese Gothic Console HUD / Title Menu / Pause Overlay
         mode_tag = f"{H}p | SW"
@@ -187,6 +194,8 @@ class SoftwareRenderer:
         bg_polys = []
         self._project_tri_list(self.arena.spire_tris, camera, bg_polys, 0.90)
         self._project_tri_list(self.arena.pillar_tris, camera, bg_polys, 1.02)
+        if getattr(self.arena, "bell_tris", None):
+            self._project_tri_list(self.arena.bell_tris, camera, bg_polys, 1.12)
         pulse = 0.90 + 0.14 * math.sin(time_now * 2.2)
         glass_polys = []
         self._project_tri_list(self.arena.glass_tris, camera, glass_polys, pulse)
@@ -332,11 +341,11 @@ class SoftwareRenderer:
         brow_col = (34, 28, 52)
         lip_col = (146, 38, 56)
 
-        # Project both cool almond eyes (Head local: eye height ~+0.062, x ~ +/-0.025, z ~ +0.086)
+        # Project both cool almond eyes (Head local matching sculpted v0.00.0.5 head: y_eyes=1.531 - 1.452 = +0.079)
         for sgn in (-1.0, 1.0):
-            ex = sgn * 0.0255
-            ey = 0.070
-            ez = 0.090
+            ex = sgn * 0.027
+            ey = 0.079
+            ez = 0.089
             p_in = proj_loc(ex - sgn * 0.011, ey - 0.001, ez + 0.003)
             p_out = proj_loc(ex + sgn * 0.013, ey + 0.002, ez - 0.003)
             p_top = proj_loc(ex + sgn * 0.001, ey + 0.009, ez + 0.002)
@@ -372,11 +381,11 @@ class SoftwareRenderer:
             if b_in and b_out:
                 poly_queue.append((zf - 0.001, 1, ((b_in[0], b_in[1]), (b_out[0], b_out[1])), brow_col, max(1, lw_lash - 1)))
 
-        # Sculpted cool crimson lips (Head local: y ~ +0.021, z ~ +0.083)
-        l_l = proj_loc(-0.012, 0.021, 0.082)
-        l_r = proj_loc(0.012, 0.021, 0.082)
-        l_t = proj_loc(0.0, 0.025, 0.085)
-        l_b = proj_loc(0.0, 0.016, 0.083)
+        # Sculpted cool crimson lips (Head local matching v0.00.0.5 sculpted lips: y=1.482 - 1.452 = +0.030)
+        l_l = proj_loc(-0.014, 0.030, 0.084)
+        l_r = proj_loc(0.014, 0.030, 0.084)
+        l_t = proj_loc(0.0, 0.034, 0.088)
+        l_b = proj_loc(0.0, 0.025, 0.085)
         if l_l and l_r and l_t and l_b:
             zm = l_t[2] - 0.016
             if math.hypot(l_r[0] - l_l[0], l_r[1] - l_l[1]) >= 2.0:
@@ -641,6 +650,38 @@ class SoftwareRenderer:
             if p0 and p1:
                 a = int(clamp((s.life / s.max_life) * 255, 0, 255))
                 pygame.draw.line(fx, (*s.color, a), (p0[0], p0[1]), (p1[0], p1[1]), max(2, int(H / 320)))
+
+        # 6b. Sanctuary Votive Candle Glints + Heavy Rain Slanted Nocturnal Drizzle & Wet Floor Ripples!
+        for cx_c, cy_c, cz_c, ph in getattr(self.arena, "candles", ()):
+            sp = camera.project((cx_c, cy_c + 0.10, cz_c), W, H)
+            if sp and 1.0 < sp[2] < 24.0:
+                dirty = True
+                flk = 0.85 + 0.15 * math.sin(tnow * 10.8 + ph)
+                r_c = max(2, int(clamp(H / (sp[2] * 92.0), 2.0, 6.0)))
+                pygame.draw.circle(fx, (255, 152, 54, int(92 * flk)), (int(sp[0]), int(sp[1])), r_c * 2)
+                pygame.draw.circle(fx, (255, 240, 178, 220), (int(sp[0]), int(sp[1])), max(1, r_c // 2))
+
+        for rd in getattr(self.arena, "rain_drops", ()):
+            p0 = camera.project((rd[0], rd[1], rd[2]), W, H)
+            p1 = camera.project((rd[0] + 0.045, rd[1] - rd[4], rd[2]), W, H)
+            if p0 and p1 and 1.2 < p0[2] < 20.0:
+                dirty = True
+                al = int(clamp(82 - p0[2] * 3.0, 18, 72))
+                pygame.draw.line(fx, (176, 198, 242, al), (p0[0], p0[1]), (p1[0], p1[1]), 1)
+
+        for sp_r in getattr(self.arena, "rain_splashes", ()):
+            t_sp = sp_r[2] / max(1e-4, sp_r[3])
+            rad_w = 0.03 + sp_r[4] * t_sp
+            al = int(clamp((1.0 - t_sp) * 95, 0, 95))
+            pts_r = []
+            for k in range(8):
+                a = k * math.pi * 0.25
+                q = camera.project((sp_r[0] + math.cos(a) * rad_w, 0.022, sp_r[1] + math.sin(a) * rad_w), W, H)
+                if q:
+                    pts_r.append((q[0], q[1]))
+            if len(pts_r) >= 4:
+                dirty = True
+                pygame.draw.lines(fx, (182, 206, 246, al), True, pts_r, 1)
 
         # 7. Warm Rising Brazier Embers
         for e in self.arena.embers:
