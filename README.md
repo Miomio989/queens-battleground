@@ -1,5 +1,12 @@
 **Changelog:**
 
+v0.00.0.4:
+- Rebuilt Mireille 3D character meshes (LOD0 7,792 tris / LOD1 3,068 tris, 25-bone rig) from scratch with clean anatomical quad-loop topology faithfully matching ref.jpg: sculpted anime/semi-real face (jawline, V-chin, brow, nose, lips, ears), layered sweeping bangs & knee-length curved high ponytail, hourglass sweetheart corset with non-clipping V-basque peplum, compact ribbed puffed shoulders, sculpted 5-finger hands, 16-pleat 3D accordion mini-skirt with alpha-cutout Chantilly lace, plum thigh-high stockings, proud 3D faceted gunmetal gothic knee-guards, and contoured tall heeled boots with chunky plum block heels.
+- Hand-painted all 9 supersampled Lineage II / WoW / Diablo III style character textures with baked ambient occlusion, expressive sapphire-amethyst anime eyes, crimson gothic chest/back stigma, back corset lacing, 3D shaded silver clasps/rivets, and calibrated OpenGL 1.1 per-material moonlight/brazier lighting (zero blown-out highlights).
+- Overhauled Saint Veronika's Belfry arena architecture: wide grand rear cathedral sanctuary arch framing the scarred blood moon with zero pier occlusion, suspended weathered bronze belfry bell & iron chains, integrated ashlar stone stained-glass lancet wall bays, continuous carved Gothic stone balustrade, and ornate fire braziers with glowing molten ember beds, multi-tongue flames, and warm floor firelight pools.
+- Composed and studio-mastered two seamless stereo 44.1 kHz OGG Vorbis high-BPM instrumental techno / techno-trance / breakbeat OST tracks (144 BPM battle assault & 134 BPM title pulse) with dynamic Title/Battle switching and upgraded 44.1 kHz stereo combat SFX.
+- Upgraded Software Renderer fallback (leaded stained-glass tracery, glowing brazier embers, aligned LOD1 face features) and added textured in-game T-pose character & stage renders in ./visuals-preview/.
+
 v0.00.0.3:
 - The very basic implementation. It doesn't follow the quality standards of the project yet, so the improvements are required to raise the project to the professional game development standards, as per the design direction and the constraints.
 

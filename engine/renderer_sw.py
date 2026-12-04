@@ -188,11 +188,25 @@ class SoftwareRenderer:
         self._project_tri_list(self.arena.spire_tris, camera, bg_polys, 0.90)
         self._project_tri_list(self.arena.pillar_tris, camera, bg_polys, 1.02)
         pulse = 0.90 + 0.14 * math.sin(time_now * 2.2)
-        self._project_tri_list(self.arena.glass_tris, camera, bg_polys, pulse)
-        self._project_tri_list(self.arena.rim_tris, camera, bg_polys, 1.02)
-        bg_polys.sort(key=lambda x: x[0], reverse=True)
-        for _, pts, col in bg_polys:
+        glass_polys = []
+        self._project_tri_list(self.arena.glass_tris, camera, glass_polys, pulse)
+        for z, pts, col in glass_polys:
+            bg_polys.append((z, pts, col, True))
+        if getattr(self.arena, "ember_tris", None):
+            em_polys = []
+            self._project_tri_list(self.arena.ember_tris, camera, em_polys, 1.08)
+            for z, pts, col in em_polys:
+                bg_polys.append((z, pts, col, False))
+        # Normalize 3-tuples to 4-tuples
+        norm_bg = [(x[0], x[1], x[2], False) if len(x) == 3 else x for x in bg_polys]
+        rim_polys = []
+        self._project_tri_list(self.arena.rim_tris, camera, rim_polys, 1.02)
+        for z, pts, col in rim_polys:
+            norm_bg.append((z, pts, col, False))
+        norm_bg.sort(key=lambda x: x[0], reverse=True)
+        for _, pts, col, is_glass in norm_bg:
             pygame.draw.polygon(surf, col, pts)
+
 
         # Circular basalt flagstone bell-tower floor
         floor_polys = []
@@ -321,8 +335,8 @@ class SoftwareRenderer:
         # Project both cool almond eyes (Head local: eye height ~+0.062, x ~ +/-0.025, z ~ +0.086)
         for sgn in (-1.0, 1.0):
             ex = sgn * 0.0255
-            ey = 0.061
-            ez = 0.084
+            ey = 0.070
+            ez = 0.090
             p_in = proj_loc(ex - sgn * 0.011, ey - 0.001, ez + 0.003)
             p_out = proj_loc(ex + sgn * 0.013, ey + 0.002, ez - 0.003)
             p_top = proj_loc(ex + sgn * 0.001, ey + 0.009, ez + 0.002)
