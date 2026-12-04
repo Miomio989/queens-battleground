@@ -839,6 +839,10 @@ class OpenGLRenderer:
             f.move_speed_local, f.side_speed_local, f.vy, yaw_vel,
             title_mode=title_mode,
         )
+        facial_weights, facial_gaze = (
+            f.facial.evaluate(dt, time_now, f.state, state_norm, title_mode=title_mode)
+            if hasattr(f, "facial") else (None, (0.0, 0.0))
+        )
         world_mats, skin_mats = model.compute_skin_matrices(
             (f.x, f.y, f.z), f.yaw * (180.0 / math.pi), pose, root_offset=root_off
         )
@@ -862,7 +866,7 @@ class OpenGLRenderer:
 
         # Carefully calibrated PBR-inspired material separation (skin matte, hair anisotropic violet, leather satin, steel crisp!)
         mat_spec = {
-            "M_head":        ((0.08, 0.07, 0.08, 1.0), 12.0),
+            "M_head":        ((0.04, 0.035, 0.04, 1.0), 10.0),
             "M_hair":        ((0.36, 0.36, 0.56, 1.0), 36.0),
             "M_body":        ((0.20, 0.18, 0.25, 1.0), 20.0),
             "M_skirt":       ((0.10, 0.08, 0.11, 1.0), 12.0),
@@ -876,17 +880,32 @@ class OpenGLRenderer:
             sp_rgba, sp_shin = mat_spec.get(part.name, ((0.18, 0.18, 0.24, 1.0), 16.0))
             gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(*sp_rgba))
             gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, sp_shin)
+            is_face = (part.name == "M_head") and (facial_weights is not None)
+            uv_ptr = None
+            morphed_uv = None
             if HAS_NUMPY:
-                wv, wn = model.skin_submesh_np(part, skin_mats_np)
+                if is_face:
+                    wv, wn = model.skin_submesh_np(part, skin_mats_np, facial_weights=facial_weights, facial_gaze=facial_gaze)
+                    if part.np_iris_idx is not None and (abs(facial_gaze[0]) > 1e-4 or abs(facial_gaze[1]) > 1e-4):
+                        _, morphed_uv = model.evaluate_morphs_np(part, None, facial_gaze)
+                        uv_ptr = morphed_uv.ctypes.data
+                else:
+                    wv, wn = model.skin_submesh_np(part, skin_mats_np)
                 v_ptr, n_ptr = wv.ctypes.data, wn.ctypes.data
             else:
-                wv_py, wn_py = model.skin_submesh_py(part, skin_mats)
+                wv_py, wn_py = model.skin_submesh_py(
+                    part, skin_mats,
+                    facial_weights=(facial_weights if is_face else None),
+                    facial_gaze=(facial_gaze if is_face else (0.0, 0.0)),
+                )
                 v_arr = (ctypes.c_float * (len(wv_py) * 3))(*[c for p in wv_py for c in p])
                 n_arr = (ctypes.c_float * (len(wn_py) * 3))(*[c for p in wn_py for c in p])
                 v_ptr = ctypes.cast(v_arr, ctypes.c_void_p)
                 n_ptr = ctypes.cast(n_arr, ctypes.c_void_p)
 
             uv_buf, idx_buf, n_idx = self.part_gl_buffers[(char_id, part.name)]
+            if uv_ptr is None:
+                uv_ptr = ctypes.cast(uv_buf, ctypes.c_void_p)
             gl.glBindTexture(GL_TEXTURE_2D, self._get_character_texture(f.palette_idx, part.name, char_id=char_id, tex_file=part.texture, pal=f.palette))
 
             if part.name == "M_lace":
@@ -903,7 +922,7 @@ class OpenGLRenderer:
 
             gl.glVertexPointer(3, GL_FLOAT, 0, v_ptr)
             gl.glNormalPointer(GL_FLOAT, 0, n_ptr)
-            gl.glTexCoordPointer(2, GL_FLOAT, 0, ctypes.cast(uv_buf, ctypes.c_void_p))
+            gl.glTexCoordPointer(2, GL_FLOAT, 0, uv_ptr)
             gl.glDrawElements(GL_TRIANGLES, n_idx, GL_UNSIGNED_SHORT, ctypes.cast(idx_buf, ctypes.c_void_p))
 
         gl.glDisable(GL_ALPHA_TEST)

@@ -357,79 +357,114 @@ class SoftwareRenderer:
             m[8]*x + m[9]*y + m[10]*z + m[11],
         )
 
-    def _enqueue_face_features(self, head_mat, camera, poly_queue, pal, flash):
-        """Project sharp gothic eyes, winged lashes, arched brows & crimson lips onto Mireille's face in SW mode!"""
+    def _enqueue_face_features(self, head_mat, camera, poly_queue, pal, flash,
+                               char_id="mireille", facial_weights=None, facial_gaze=(0.0, 0.0)):
+        """Project expressive, live-animated 3D anime eyes, lashes, brows & mouth onto the head in SW mode!"""
+        from engine.facial import CHARACTER_FACIAL_PROFILES
         W, H = self.width, self.height
-        # Head forward (+Z) in world space
         hx, hy, hz = head_mat[3], head_mat[7], head_mat[11]
         fx, fy, fz = head_mat[2], head_mat[6], head_mat[10]
-        # Vector from head to camera
         vx, vy, vz = camera.eye[0] - hx, camera.eye[1] - hy, camera.eye[2] - hz
         vl = max(1e-5, math.sqrt(vx*vx + vy*vy + vz*vz))
-        dot = (fx * vx + fy * vy + fz * vz) / vl
-        if dot < 0.14:
-            return  # Head is facing away
+        if (fx * vx + fy * vy + fz * vz) / vl < 0.14:
+            return
 
         def proj_loc(lx, ly, lz):
             wx, wy, wz = self._xform_pt(head_mat, lx, ly, lz)
             return camera.project((wx, wy, wz), W, H)
 
-        iris_col = pal.get("eye_iris", (118, 114, 206))
+        prof = CHARACTER_FACIAL_PROFILES.get(char_id, CHARACTER_FACIAL_PROFILES["mireille"])
+        fw = facial_weights or {}
+        blink = float(fw.get("blink", 0.0))
+        happy = float(fw.get("happy_eyes", 0.0))
+        angry = float(fw.get("brow_angry", 0.0))
+        pain = float(fw.get("brow_pain", 0.0))
+        m_open = float(fw.get("mouth_open", 0.0))
+        m_smile = float(fw.get("mouth_smile", 0.0))
+        m_smirk = float(fw.get("mouth_smirk", 0.0))
+        m_wince = float(fw.get("mouth_wince", 0.0))
+        gx, gy = facial_gaze if facial_gaze else (0.0, 0.0)
+
+        iris_col = pal.get("eye_iris", prof["eye_iris"]) if char_id == "mireille" else prof["eye_iris"]
+        iris_hi = prof["eye_iris_hi"]
         if flash > 0.25:
             iris_col = (240, 240, 255)
-        lash_col = (22, 16, 32)
-        brow_col = (34, 28, 52)
-        lip_col = (146, 38, 56)
+        lash_col = (24, 18, 34)
+        brow_col = prof["eye_brow"]
+        lip_col = prof["lip_color"]
 
-        # Project both cool almond eyes (Head local matching sculpted v0.00.0.5 head: y_eyes=1.531 - 1.452 = +0.079)
+        # Expressive anime eyes matching the new sculpted anime head (y_eye = +0.084, x = ±0.043)
+        eye_open = max(0.0, 1.0 - max(blink, happy * 0.95, pain * 0.35))
         for sgn in (-1.0, 1.0):
-            ex = sgn * 0.027
-            ey = 0.079
-            ez = 0.089
-            p_in = proj_loc(ex - sgn * 0.011, ey - 0.001, ez + 0.003)
-            p_out = proj_loc(ex + sgn * 0.013, ey + 0.002, ez - 0.003)
-            p_top = proj_loc(ex + sgn * 0.001, ey + 0.009, ez + 0.002)
-            p_bot = proj_loc(ex + sgn * 0.001, ey - 0.007, ez + 0.002)
-            p_mid = proj_loc(ex + sgn * 0.001, ey + 0.001, ez + 0.003)
-            p_wing = proj_loc(ex + sgn * 0.017, ey + 0.005, ez - 0.006)
+            ex = sgn * 0.043
+            ey = 0.084
+            ez = 0.098
+            p_in = proj_loc(ex - sgn * 0.020, ey - 0.002, ez + 0.003)
+            p_out = proj_loc(ex + sgn * 0.022, ey + 0.002, ez - 0.008)
+            p_wing = proj_loc(ex + sgn * 0.026, ey + 0.005, ez - 0.011)
+            # Dynamic upper eyelid height responding to blink, happy_eyes, and angry narrow!
+            top_dy = (0.018 * eye_open - 0.005 * angry) if happy < 0.45 else (0.006 * happy)
+            p_top = proj_loc(ex + sgn * 0.001, ey + top_dy, ez + 0.003)
+            p_bot = proj_loc(ex + sgn * 0.001, ey - 0.015 * max(0.15, eye_open), ez + 0.002)
+            p_mid = proj_loc(ex + sgn * 0.001 + gx * 0.006, ey + gy * 0.004, ez + 0.004)
             if not (p_in and p_out and p_top and p_bot and p_mid and p_wing):
                 continue
-            zf = p_mid[2] - 0.016  # Cleanly ahead of facial skin, still framed by forward bangs!
+            zf = p_mid[2] - 0.018
             eye_span = math.hypot(p_out[0] - p_in[0], p_out[1] - p_in[1])
             if eye_span < 2.2:
                 continue
 
-            # Sclera almond polygon
-            sclera = ((p_in[0], p_in[1]), (p_top[0], p_top[1]), (p_out[0], p_out[1]), (p_bot[0], p_bot[1]))
-            poly_queue.append((zf + 0.002, 0, sclera, (236, 234, 244)))
-
-            # Luminous iris circle + dark pupil + tiny catchlight
-            ir_r = max(1, int(round(eye_span * 0.30)))
-            poly_queue.append((zf + 0.001, 2, (p_mid[0], p_mid[1]), iris_col, ir_r))
-            if ir_r >= 2:
-                poly_queue.append((zf, 2, (p_mid[0], p_mid[1]), (18, 14, 34), max(1, ir_r // 2)))
-                poly_queue.append((zf - 0.0005, 2, (p_mid[0] - max(1, ir_r // 3), p_mid[1] - max(1, ir_r // 3)), (250, 250, 255), 1))
-
-            # Crisp winged upper lash line
             lw_lash = max(1, int(round(eye_span * 0.16)))
-            poly_queue.append((zf - 0.001, 1, ((p_in[0], p_in[1]), (p_top[0], p_top[1])), lash_col, lw_lash))
-            poly_queue.append((zf - 0.001, 1, ((p_top[0], p_top[1]), (p_wing[0], p_wing[1])), lash_col, lw_lash))
+            if happy >= 0.48:
+                # Joyful ^ ^ curved anime smiling eyes!
+                p_arc_l = proj_loc(ex - sgn * 0.019, ey - 0.003, ez + 0.003)
+                p_arc_t = proj_loc(ex, ey + 0.009, ez + 0.004)
+                p_arc_r = proj_loc(ex + sgn * 0.021, ey - 0.002, ez - 0.006)
+                if p_arc_l and p_arc_t and p_arc_r:
+                    poly_queue.append((zf - 0.001, 1, ((p_arc_l[0], p_arc_l[1]), (p_arc_t[0], p_arc_t[1])), lash_col, lw_lash))
+                    poly_queue.append((zf - 0.001, 1, ((p_arc_t[0], p_arc_t[1]), (p_arc_r[0], p_arc_r[1])), lash_col, lw_lash))
+            elif eye_open < 0.22:
+                # Smooth closed blink / KO lash arc
+                p_cl = proj_loc(ex, ey - 0.006, ez + 0.003)
+                if p_cl:
+                    poly_queue.append((zf - 0.001, 1, ((p_in[0], p_in[1]), (p_cl[0], p_cl[1])), lash_col, lw_lash))
+                    poly_queue.append((zf - 0.001, 1, ((p_cl[0], p_cl[1]), (p_out[0], p_out[1])), lash_col, lw_lash))
+            else:
+                # Open large jewel anime eye (sclera + large luminous iris + lower crescent glow + pupil + catchlight!)
+                sclera = ((p_in[0], p_in[1]), (p_top[0], p_top[1]), (p_out[0], p_out[1]), (p_bot[0], p_bot[1]))
+                poly_queue.append((zf + 0.002, 0, sclera, (242, 241, 249)))
+                ir_r = max(1, int(round(eye_span * 0.36 * min(1.0, eye_open + 0.25))))
+                poly_queue.append((zf + 0.001, 2, (p_mid[0], p_mid[1]), iris_col, ir_r))
+                if ir_r >= 2:
+                    poly_queue.append((zf + 0.0004, 2, (p_mid[0], p_mid[1] + max(1, ir_r // 3)), iris_hi, max(1, ir_r // 2)))
+                    poly_queue.append((zf, 2, (p_mid[0], p_mid[1]), (20, 14, 32), max(1, ir_r // 2)))
+                    poly_queue.append((zf - 0.0005, 2, (p_mid[0] - max(1, ir_r // 3), p_mid[1] - max(1, ir_r // 3)), (255, 255, 255), 1))
+                poly_queue.append((zf - 0.001, 1, ((p_in[0], p_in[1]), (p_top[0], p_top[1])), lash_col, lw_lash))
+                poly_queue.append((zf - 0.001, 1, ((p_top[0], p_top[1]), (p_wing[0], p_wing[1])), lash_col, lw_lash))
 
-            # Delicate arched gothic eyebrow
-            b_in = proj_loc(ex - sgn * 0.011, ey + 0.017, ez + 0.002)
-            b_out = proj_loc(ex + sgn * 0.014, ey + 0.019, ez - 0.004)
+            # Expressive animated anime eyebrows (V-furrow on angry, worried arch on pain!)
+            b_in_dy = 0.028 - 0.011 * angry + 0.008 * pain + 0.004 * happy
+            b_out_dy = 0.028 + 0.005 * angry - 0.006 * pain + 0.004 * happy
+            b_in = proj_loc(ex - sgn * 0.020, ey + b_in_dy, ez + 0.004)
+            b_out = proj_loc(ex + sgn * 0.022, ey + b_out_dy, ez - 0.006)
             if b_in and b_out:
                 poly_queue.append((zf - 0.001, 1, ((b_in[0], b_in[1]), (b_out[0], b_out[1])), brow_col, max(1, lw_lash - 1)))
 
-        # Sculpted cool crimson lips (Head local matching v0.00.0.5 sculpted lips: y=1.482 - 1.452 = +0.030)
-        l_l = proj_loc(-0.014, 0.030, 0.084)
-        l_r = proj_loc(0.014, 0.030, 0.084)
-        l_t = proj_loc(0.0, 0.034, 0.088)
-        l_b = proj_loc(0.0, 0.025, 0.085)
+        # Expressive animated anime mouth (open battle cry / cheerful smile / confident smirk / wince!)
+        my = 0.026
+        mz = 0.097
+        open_h = 0.003 + 0.012 * m_open + 0.005 * m_smile + 0.005 * m_wince
+        c_lift_l = 0.005 * m_smile - 0.004 * m_wince
+        c_lift_r = 0.005 * m_smile + 0.005 * m_smirk - 0.004 * m_wince
+        l_l = proj_loc(-0.016 - 0.004 * m_open, my + c_lift_l, mz)
+        l_r = proj_loc(0.016 + 0.004 * m_open, my + c_lift_r, mz)
+        l_t = proj_loc(0.0, my + 0.003 + 0.003 * m_open, mz + 0.002)
+        l_b = proj_loc(0.0, my - open_h, mz + 0.001)
         if l_l and l_r and l_t and l_b:
-            zm = l_t[2] - 0.016
+            zm = l_t[2] - 0.018
             if math.hypot(l_r[0] - l_l[0], l_r[1] - l_l[1]) >= 2.0:
-                poly_queue.append((zm, 0, ((l_l[0], l_l[1]), (l_t[0], l_t[1]), (l_r[0], l_r[1]), (l_b[0], l_b[1])), lip_col))
+                m_col = (176, 62, 78) if (m_open > 0.25 or m_wince > 0.35) else lip_col
+                poly_queue.append((zm, 0, ((l_l[0], l_l[1]), (l_t[0], l_t[1]), (l_r[0], l_r[1]), (l_b[0], l_b[1])), m_col))
 
     def _enqueue_fighter(self, f, camera, poly_queue, light_dir, title_mode, time_now, dt):
         W, H = self.width, self.height
@@ -441,6 +476,10 @@ class SoftwareRenderer:
             dt, time_now, f.state, state_norm,
             f.move_speed_local, f.side_speed_local, f.vy, yaw_vel,
             title_mode=title_mode,
+        )
+        facial_weights, facial_gaze = (
+            f.facial.evaluate(dt, time_now, f.state, state_norm, title_mode=title_mode)
+            if hasattr(f, "facial") else (None, (0.0, 0.0))
         )
         world_mats, skin_mats = model.compute_skin_matrices(
             (f.x, f.y, f.z), f.yaw * (180.0 / math.pi), pose, root_offset=root_off
@@ -463,11 +502,12 @@ class SoftwareRenderer:
         skin_mats_np = _np.array(skin_mats, dtype=_np.float32).reshape(-1, 4, 4) if HAS_NUMPY else None
         for part in model.parts:
             part_cols = self._get_part_colors(f.palette_idx, part, pal, char_id=char_id)
+            fw_arg = facial_weights if (part.name == "M_head" and facial_weights) else None
             if HAS_NUMPY:
-                wv, _ = model.skin_submesh_np(part, skin_mats_np)
+                wv, _ = model.skin_submesh_np(part, skin_mats_np, facial_weights=fw_arg, facial_gaze=facial_gaze)
                 wv_list = wv.tolist()
             else:
-                wv_list, _ = model.skin_submesh_py(part, skin_mats)
+                wv_list, _ = model.skin_submesh_py(part, skin_mats, facial_weights=fw_arg, facial_gaze=facial_gaze)
 
             proj = [None] * len(wv_list)
             for i, (vx, vy, vz) in enumerate(wv_list):
@@ -530,7 +570,7 @@ class SoftwareRenderer:
 
         # Crisp 3D-projected anime facial features right on Mireille's head!
         head_idx = model.bone_index["Head"]
-        self._enqueue_face_features(world_mats[head_idx], camera, poly_queue, pal, flash)
+        self._enqueue_face_features(world_mats[head_idx], camera, poly_queue, pal, flash, char_id=char_id, facial_weights=facial_weights, facial_gaze=facial_gaze)
 
         # Sculpted Baroque Cathedral Zweihander ('Carillon') attached to R_Hand (ZERO wireframe outlines!)
         r_hand_idx = model.bone_index["R_Hand"]

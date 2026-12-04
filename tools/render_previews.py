@@ -28,7 +28,7 @@ from engine.roster import CHARACTER_IDS, NEW_CHARACTER_IDS
 from engine.stages import STAGE_IDS
 
 MAT_SPEC = {
-    "M_head":        ((0.08, 0.07, 0.08), 12.0),
+    "M_head":        ((0.04, 0.035, 0.04), 10.0),
     "M_hair":        ((0.36, 0.36, 0.56), 36.0),
     "M_body":        ((0.20, 0.18, 0.25), 20.0),
     "M_skirt":       ((0.10, 0.08, 0.11), 12.0),
@@ -407,7 +407,8 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
 
 
 def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.122),
-                         eye=None, target=None, fov=31.0, pose=None, yaw_deg=0.0):
+                         eye=None, target=None, fov=31.0, pose=None, yaw_deg=0.0,
+                         facial_weights=None, facial_gaze=(0.0, 0.0)):
     """Exact OpenGL 1.1 fixed-function textured Z-buffered rasterizer (perspective-correct)."""
     verts_all = [v for p in model.parts for v in p.pos]
     ymin, ymax = min(v[1] for v in verts_all), max(v[1] for v in verts_all)
@@ -450,7 +451,8 @@ def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.1
         sp_rgb, sp_shin = MAT_SPEC.get(part.name, ((0.18, 0.18, 0.24), 16.0))
         sp_col = np.array(sp_rgb, dtype=np.float64)
 
-        wv, wn = model.skin_submesh_np(part, skin_mats_np)
+        is_hd = (part.name == "M_head")
+        wv, wn = model.skin_submesh_np(part, skin_mats_np, facial_weights=(facial_weights if is_hd else None), facial_gaze=(facial_gaze if is_hd else (0.0, 0.0)))
         wv64 = wv.astype(np.float64)
         wn64 = wn.astype(np.float64)
 
@@ -479,7 +481,10 @@ def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.1
 
         diff_f, spec_f = shade_for_normals(wn64)
         diff_b, spec_b = shade_for_normals(-wn64) if part.double_sided else (diff_f, spec_f)
-        uv = part.np_uv
+        if is_hd and part.np_iris_idx is not None and facial_gaze and (abs(facial_gaze[0]) > 1e-4 or abs(facial_gaze[1]) > 1e-4):
+            _, uv = model.evaluate_morphs_np(part, None, facial_gaze)
+        else:
+            uv = part.np_uv
 
         for ia, ib, ic in part.tris:
             x0, y0, z0, w0 = sx[ia], sy[ia], ndc_z[ia], inv_w[ia]
