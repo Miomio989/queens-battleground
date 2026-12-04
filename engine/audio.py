@@ -56,6 +56,10 @@ class AudioEngine:
         "battle_astral":     "ost_battle_astral_hyperdrive.ogg",
         "climax":            "ost_battle_climax.ogg",
         "victory":           "ost_victory_afterglow.ogg",
+        "battle_abyssal":    "ost_battle_abyssal_pulse.ogg",
+        "battle_requiem":    "ost_battle_iron_requiem.ogg",
+        "battle_blacksun":   "ost_battle_black_sun_trance.ogg",
+        "battle_dusk":       "ost_battle_dusk_circuit.ogg",
     }
 
     TRACK_VOLUMES = {
@@ -75,6 +79,10 @@ class AudioEngine:
         "battle_astral":     0.66,
         "climax":            0.68,
         "victory":           0.60,
+        "battle_abyssal":    0.66,
+        "battle_requiem":    0.66,
+        "battle_blacksun":   0.66,
+        "battle_dusk":       0.66,
     }
 
     TRACK_TITLES = {
@@ -94,6 +102,10 @@ class AudioEngine:
         "battle_astral":     "ASTRAL HYPERDRIVE (154 BPM)",
         "climax":            "SOVEREIGN OVERDRIVE (156 BPM)",
         "victory":           "SANCTUARY PULSE (132 BPM)",
+        "battle_abyssal":    "ABYSSAL PULSE (150 BPM)",
+        "battle_requiem":    "IRON REQUIEM (138 BPM)",
+        "battle_blacksun":   "BLACK SUN TRANCE (142 BPM)",
+        "battle_dusk":       "DUSK CIRCUIT (122 BPM)",
     }
 
     BATTLE_TRACKS = (
@@ -109,6 +121,10 @@ class AudioEngine:
         "battle_darksynth",
         "battle_maelstrom",
         "battle_astral",
+        "battle_abyssal",
+        "battle_requiem",
+        "battle_blacksun",
+        "battle_dusk",
         "climax",
     )
 
@@ -116,14 +132,14 @@ class AudioEngine:
     STAGE_TRACKS = {
         "saint_veronikas_belfry": "battle_cathedral",
         "obsidian_orangerie":     "battle_sonata",
-        "ossuary_catacombs":      "battle_industrial",
+        "ossuary_catacombs":      "battle_requiem",
         "boreal_abbey":           "battle_psy",
         "celestial_throne":       "battle_starfall",
-        "weeping_necropolis":     "battle_darksynth",
+        "weeping_necropolis":     "battle_abyssal",
         "maelstrom_brigantine":   "battle_maelstrom",
         "tidewater_pier":         "battle_dynasty",
-        "astral_bastion":         "battle_astral",
-        "sylvan_nave":            "battle_dynasty",
+        "astral_bastion":         "battle_blacksun",
+        "sylvan_nave":            "battle_dusk",
     }
 
     # Fighter signature theme mapping (used as fallback or character-themed battle selection)
@@ -131,10 +147,10 @@ class AudioEngine:
         "mireille":  "battle_cathedral",
         "lisette":   "battle_acid",
         "isolde":    "battle_psy",
-        "akane":     "battle_dynasty",
-        "seraphine": "battle_starfall",
-        "nyx":       "battle_sonata",
-        "vesper":    "battle_darksynth",
+        "akane":     "battle_abyssal",
+        "seraphine": "battle_blacksun",
+        "nyx":       "battle_requiem",
+        "vesper":    "battle_dusk",
     }
 
     # 4 seamless circular-looping environmental ambience beds covering all 10 arenas

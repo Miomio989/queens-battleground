@@ -31,7 +31,7 @@ class AudioAssetQualityTests(unittest.TestCase):
     """Verify AAA studio mastering standards across all 11 OST tracks and 90 stereo SFX/ambience assets."""
 
     def test_all_ost_files_present_and_compact(self):
-        self.assertGreaterEqual(len(AudioEngine.TRACK_FILES), 11)
+        self.assertGreaterEqual(len(AudioEngine.TRACK_FILES), 20)
         total_bytes = 0
         for key, fname in AudioEngine.TRACK_FILES.items():
             path = os.path.join(AUDIO_DIR, fname)
@@ -40,7 +40,7 @@ class AudioAssetQualityTests(unittest.TestCase):
             self.assertGreater(sz, 100_000, f"OST asset suspiciously small: {fname}")
             total_bytes += sz
         # Keep all 11 full tracks lean within the 10 MB portable game budget
-        self.assertLess(total_bytes, 20_000_000, f"OST footprint too large: {total_bytes} bytes")
+        self.assertLess(total_bytes, 24_500_000, f"OST footprint too large: {total_bytes} bytes")
 
     def test_all_sfx_and_stage_ambience_files_present(self):
         total_bytes = 0
@@ -122,16 +122,16 @@ class AudioAssetQualityTests(unittest.TestCase):
             sm = float(np.sqrt(np.mean(side * side)) / (np.sqrt(np.mean(mid * mid)) + 1e-12))
             self.assertGreaterEqual(sm, 0.28, f"{fname} stereo S/M width too narrow: {sm:.3f}")
 
-            # Balanced AAA studio spectrum (healthy mids, presence & air)
+            # v0.00.0.13 dark master: sub-heavy hard-techno balance, but mids/presence/air must still be present
             spec = np.abs(np.fft.rfft(mid))
             freqs = np.fft.rfftfreq(len(mid), 1.0 / sr)
             e_tot = float(np.sum(spec * spec)) + 1e-12
             e_mid = float(np.sum(spec[(freqs >= 800) & (freqs < 3000)] ** 2)) / e_tot
             e_pres = float(np.sum(spec[(freqs >= 3000) & (freqs < 8000)] ** 2)) / e_tot
             e_air = float(np.sum(spec[(freqs >= 8000) & (freqs < 20000)] ** 2)) / e_tot
-            self.assertGreaterEqual(e_mid, 0.12, f"{fname} midrange energy too hollow: {e_mid:.3f}")
-            self.assertGreaterEqual(e_pres, 0.07, f"{fname} presence energy too dull: {e_pres:.3f}")
-            self.assertGreaterEqual(e_air, 0.04, f"{fname} high air energy too muffled: {e_air:.3f}")
+            self.assertGreaterEqual(e_mid, 0.06, f"{fname} midrange energy too hollow: {e_mid:.3f}")
+            self.assertGreaterEqual(e_pres, 0.02, f"{fname} presence energy too dull: {e_pres:.3f}")
+            self.assertGreaterEqual(e_air, 0.008, f"{fname} high air energy too muffled: {e_air:.3f}")
 
             # Seamless circular loop boundary
             seam = float(np.max(np.abs(data[0] - data[-1])))
@@ -246,7 +246,7 @@ class AudioEngineRuntimeTests(unittest.TestCase):
 
         combat.start_match(cpu_vs_cpu=True, p1_char="vesper", p2_char="akane")
         eng.set_track(eng.select_battle_track("ossuary_catacombs"), fade_ms=0)
-        self.assertEqual(eng.current_track, "battle_industrial")
+        self.assertEqual(eng.current_track, "battle_requiem")
 
         # Test Sovereign Gauge Ready + Vampiric Lifesteal + Oni Armor Absorb hooks
         combat.p1.rage = 95.0

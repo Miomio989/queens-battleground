@@ -155,7 +155,8 @@ def save_albedo(arr, path, size=None, grade=1.0):
     im = Image.fromarray((a * 255 + 0.5).astype(np.uint8), "RGB")
     if size and im.size[0] != size:
         im = im.resize((size, size), Image.Resampling.LANCZOS)
-    im.save(path, optimize=True)
+    # 256-colour error-diffused palette keeps the portable build small (dark, low-key images quantise very well)
+    im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(path, optimize=True)
 
 
 def save_normal(height, path, strength, wrap=True, size=None):
@@ -195,7 +196,7 @@ def build_belfry_normals():
     for name, strength in (("arena_floor", 2.6), ("arena_gothic", 3.2), ("arena_bronze", 2.4)):
         rgb = np.asarray(Image.open(TEX / f"{name}.png").convert("RGB"))
         h = dm.luminance_height(rgb, 0.9, wrap=(name != "arena_floor"))
-        save_normal(h, TEX / f"{name}_n.png", strength, wrap=(name != "arena_floor"))
+        save_normal(h, TEX / f"{name}_n.png", strength, wrap=(name != "arena_floor"), size=256)
     print("built belfry normals")
 
 

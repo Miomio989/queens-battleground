@@ -780,8 +780,8 @@ def render_all_previews(stages_only=False):
         for sid in STAGE_IDS:
             arena.set_stage(sid)
             im = render_stage_gl11_sw(arena, 1280, 720, time_now=2.0)
-            path = out / f"{sid}.png"
-            im.save(path, optimize=True)
+            path = out / f"{sid}.jpg"
+            im.save(path, quality=93, subsampling=0, optimize=True)
             print("Rendered (GL11-SW)", path.name, im.size, path.stat().st_size, "bytes")
         if not stages_only:
             for cid in CHARACTER_IDS:
@@ -791,8 +791,8 @@ def render_all_previews(stages_only=False):
                 m = RiggedModel(qbm)
                 acc_c = tuple(c / 255.0 for c in ROSTER[cid]["color"])
                 im = render_model_gl11_sw(m, 960, 960, accent=acc_c)
-                path = out / f"{cid}_tpose.png"
-                im.save(path, optimize=True)
+                path = out / f"{cid}_tpose.jpg"
+                im.save(path, quality=93, subsampling=0, optimize=True)
                 print("Rendered (GL11-SW)", path.name, im.size, path.stat().st_size, "bytes")
 
 

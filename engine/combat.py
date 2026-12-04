@@ -373,6 +373,7 @@ class Fighter:
         self.armor_flash = 0.0
         self.queued_chain = None
         self.guard_press_frames = 0
+        self.riposte_open = False
         self.invuln_frames = 0
         self.dash_cooldown = 0
         self.wave_cooldown = 0
@@ -991,6 +992,7 @@ class CombatEngine:
                 att.state = "guard_crush"
                 att.state_frames = 0
                 att.state_total = 28
+                att.riposte_open = True      # Souls-style: the repelled attacker is open to a critical riposte
                 att.vx = -math.sin(push_ang) * 4.2
                 att.vz = -math.cos(push_ang) * 4.2
                 self.hitstop_frames = 10
@@ -1005,6 +1007,7 @@ class CombatEngine:
             # Valkyrie Kick / Guard Break SHATTERS standing guard!
             if md["guard_break"] or dfn.guard_gauge <= md["guard_dmg"]:
                 dfn.guard_gauge = 0.0
+                dfn.riposte_open = False
                 dfn.state = "guard_crush"
                 dfn.state_frames = 0
                 dfn.state_total = 32
@@ -1052,6 +1055,26 @@ class CombatEngine:
         dmg = md["damage"] * (1.20 if counter else 1.0) * rage_bonus * combo_scale
         if dfn_armored:
             dmg *= 0.60
+
+        # --- Souls-style criticals -------------------------------------------------------------
+        crit_tag = None
+        if getattr(dfn, "riposte_open", False) and dfn.state == "guard_crush" and dfn.state_frames <= 24:
+            dmg *= 1.60                      # RIPOSTE: punishing a fighter staggered by an Iron Repel parry
+            dfn.riposte_open = False
+            crit_tag = "RIPOSTE!"
+        elif not dfn_armored and dfn.state in ("idle", "jump", "guard_crush", "hitstun") or (dfn.is_attacking() and not dfn_armored):
+            to_att = math.atan2(att.x - dfn.x, att.z - dfn.z)
+            diff = abs((dfn.yaw - to_att + math.pi) % (2.0 * math.pi) - math.pi)
+            if diff > 2.2 and not md.get("multi_hits"):   # attacker is behind the defender (> ~126 deg off facing)
+                dmg *= 1.35
+                crit_tag = "BACKSTAB!"
+        if crit_tag:
+            att.banner_text = crit_tag
+            att.banner_timer = 0.85
+            self.hitstop_frames = max(getattr(self, "hitstop_frames", 0), 9)
+            camera.trigger_shake(0.20, 0.20)
+            camera.trigger_cinematic_punch(fov_delta=-3.6, roll_deg=2.4 if att.slot_id == 0 else -2.4, duration=0.30)
+            self.spawn_ring(hit_pt, (255, 70, 90), max_rad=2.3, life=0.32, horizontal=False)
 
         dfn.hp = max(0.0, dfn.hp - dmg)
         dfn.flash_white = 1.0

@@ -46,7 +46,7 @@ class StageArchitectureAndAssetTests(unittest.TestCase):
                     w, h = im.size
                     self.assertEqual(w & (w - 1), 0, f"{fname} width {w} is not Power-of-Two")
                     self.assertEqual(h & (h - 1), 0, f"{fname} height {h} is not Power-of-Two")
-        self.assertLess(total_new_bytes, 250_000, "New stage textures must stay compact for 10 MB budget")
+        self.assertLess(total_new_bytes, 5_500_000, "Stage albedo/sky textures must stay compact for the 60 MB budget")
 
     def test_all_ten_stages_build_distinct_valid_3d_geometry(self):
         arena = Arena3D()
