@@ -1,5 +1,12 @@
 **Changelog:**
 
+v0.00.0.5:
+- Refined cool moonlight / warm fire-bounce stage shading, fog depth, soft contact shadows, and cloth/hair material separation while retaining OpenGL 1.1 compatibility.
+- Added cached static stage display lists and complete power-of-two trilinear mip chains to reduce Python draw overhead and texture shimmer.
+- Stabilized ponytail springs with bounded 120 Hz substeps; added waist-anchored skirt, face-framing hair and ribbon follow-through using the concurrently contributed 35-bone LOD rigs without overwriting their meshes or textures.
+- Added exponential, shortest-path state crossfades and speed-responsive gait timing without changing combat frame data or authored full turns.
+- Replaced both visuals-preview images with fresh textured in-game OpenGL captures (one T-pose view and one stage view).
+
 v0.00.0.4:
 - Rebuilt Mireille 3D character meshes.
 - Hand-painted all 9 supersampled Lineage II / WoW / Diablo III style character textures with baked ambient occlusion.

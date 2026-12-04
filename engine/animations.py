@@ -713,7 +713,7 @@ ANIM_TRACKS = {
 }
 
 
-def blend_poses(pose_a, pose_b, t):
+def blend_poses(pose_a, pose_b, t, shortest=False):
     """Smoothly interpolate two bone rotation dictionaries."""
     t = clamp(t, 0.0, 1.0)
     keys = set(pose_a.keys()) | set(pose_b.keys())
@@ -721,7 +721,9 @@ def blend_poses(pose_a, pose_b, t):
     for k in keys:
         a = pose_a.get(k, NEUTRAL_ZERO)
         b = pose_b.get(k, NEUTRAL_ZERO)
-        out[k] = (lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t))
+        if shortest:
+            b = tuple(a[j] + (b[j] - a[j] + 180.0) % 360.0 - 180.0 for j in range(3))
+        out[k] = tuple(lerp(a[j], b[j], t) for j in range(3))
     return out
 
 
@@ -754,24 +756,29 @@ class PonytailDynamics:
         self.vyaw = [0.0, 0.0, 0.0, 0.0]
 
     def update(self, dt, forward_speed, side_speed, vy, yaw_vel, time_now):
-        breeze = math.sin(time_now * 2.2) * 5.8
-        breeze_s = math.cos(time_now * 1.7) * 4.6
-        target_pitch = clamp(-forward_speed * 5.0 + vy * 7.2 + breeze, -40.0, 46.0)
-        target_yaw = clamp(-side_speed * 5.8 - yaw_vel * 0.24 + breeze_s, -44.0, 44.0)
-
-        stiff = 26.0
-        damp = 6.4
-        dt_c = min(0.033, dt)
-        for i in range(4):
-            lag = 0.55 + i * 0.34
-            tp = target_pitch * lag + math.sin(time_now * 3.1 - i * 0.85) * (2.6 + i * 1.2)
-            ty = target_yaw * lag + math.cos(time_now * 2.5 - i * 0.75) * (2.2 + i * 1.0)
-            ap = (tp - self.pitch[i]) * stiff - self.vpitch[i] * damp
-            ay = (ty - self.yaw[i]) * stiff - self.vyaw[i] * damp
-            self.vpitch[i] += ap * dt_c
-            self.vyaw[i] += ay * dt_c
-            self.pitch[i] = clamp(self.pitch[i] + self.vpitch[i] * dt_c, -48.0, 48.0)
-            self.yaw[i] = clamp(self.yaw[i] + self.vyaw[i] * dt_c, -48.0, 48.0)
+        # Fixed upper bound and <= 1/120s substeps prevent explosions on stalls.
+        # Propagate motion down the chain instead of driving every joint in phase.
+        dt = clamp(dt, 0.0, 0.1)
+        if dt <= 0.0:
+            return
+        steps = max(1, int(math.ceil(dt * 120.0)))
+        h = dt / steps
+        for step in range(steps):
+            t = time_now - dt + (step + 1) * h
+            pitch_target = clamp(-forward_speed * 3.5 + vy * 3.8 + math.sin(t * 1.6) * 2.0, -24.0, 30.0)
+            yaw_target = clamp(-side_speed * 3.8 - yaw_vel * 0.18 + math.cos(t * 1.3) * 1.6, -26.0, 26.0)
+            prev_pitch, prev_yaw = self.pitch[:], self.yaw[:]
+            for i in range(4):
+                stiffness = 48.0 - i * 6.0
+                damping = 2.0 * math.sqrt(stiffness) * 0.78
+                tp = pitch_target * 0.62 if i == 0 else prev_pitch[i - 1] * 0.82 + pitch_target * 0.22
+                ty = yaw_target * 0.62 if i == 0 else prev_yaw[i - 1] * 0.82 + yaw_target * 0.22
+                for positions, velocities, target in ((self.pitch, self.vpitch, tp), (self.yaw, self.vyaw, ty)):
+                    velocities[i] += ((target - positions[i]) * stiffness - velocities[i] * damping) * h
+                    candidate = positions[i] + velocities[i] * h
+                    positions[i] = clamp(candidate, -32.0, 32.0)
+                    if candidate != positions[i]:
+                        velocities[i] = 0.0
 
     def apply(self, pose):
         pose["Ponytail_1"] = (self.pitch[0] * 0.45, self.yaw[0] * 0.45, 0.0)
@@ -785,6 +792,9 @@ class Animator:
 
     def __init__(self):
         self.ponytail = PonytailDynamics()
+        self.cloth_pitch = self.cloth_roll = 0.0
+        self.cloth_vpitch = self.cloth_vroll = 0.0
+        self.walk_phase = 0.0
         self.current_pose = dict(BATTLE_IDLE_A)
         self.current_offset = (0.0, -0.05, 0.0)
 
@@ -798,9 +808,10 @@ class Animator:
             target_pose, target_off = sample_track(state, state_norm)
             blend_rate = 24.0
         elif state == "walk":
-            w = 0.5 + 0.5 * math.sin(time_now * 11.5)
+            self.walk_phase += max(0.0, dt) * clamp(abs(move_speed) * 4.2 + abs(side_speed) * 2.2, 2.0, 12.0)
+            w = 0.5 + 0.5 * math.sin(self.walk_phase)
             target_pose = blend_poses(WALK_FWD_1, WALK_FWD_2, w)
-            target_off = (0.0, -0.06 + abs(math.sin(time_now * 11.5)) * 0.04, 0.0)
+            target_off = (math.sin(self.walk_phase) * 0.008, -0.06 + (1.0 - math.cos(self.walk_phase * 2.0)) * 0.010, 0.0)
             blend_rate = 14.0
         elif state == "dash":
             target_pose = DASH_POSE
@@ -845,8 +856,10 @@ class Animator:
             target_off = (0.0, -0.05 + b * 0.012, 0.0)
             blend_rate = 12.0
 
-        alpha = clamp(dt * blend_rate, 0.0, 1.0)
-        self.current_pose = blend_poses(self.current_pose, target_pose, alpha)
+        alpha = -math.expm1(-max(0.0, dt) * blend_rate)
+        # Track interpolation stays unwrapped, preserving intentional full turns.
+        # Only state crossfades choose the nearest equivalent joint angle.
+        self.current_pose = blend_poses(self.current_pose, target_pose, alpha, shortest=True)
         self.current_offset = (
             lerp(self.current_offset[0], target_off[0], alpha),
             lerp(self.current_offset[1], target_off[1], alpha),
@@ -856,4 +869,32 @@ class Animator:
         self.ponytail.update(dt, move_speed, side_speed, vy, yaw_vel, time_now)
         out_pose = dict(self.current_pose)
         self.ponytail.apply(out_pose)
+        # Soft waist-anchored secondary motion shared by both LODs/renderers.
+        cloth_dt = clamp(dt, 0.0, 0.1)
+        steps = max(1, int(math.ceil(cloth_dt * 120.0)))
+        h = cloth_dt / steps
+        target_pitch = clamp(-move_speed * 1.5 + vy * 0.6, -7.0, 7.0)
+        target_roll = clamp(side_speed * 1.4 + yaw_vel * 0.06, -6.0, 6.0)
+        for _ in range(steps):
+            self.cloth_vpitch += ((target_pitch - self.cloth_pitch) * 64.0 - self.cloth_vpitch * 13.0) * h
+            self.cloth_vroll += ((target_roll - self.cloth_roll) * 64.0 - self.cloth_vroll * 13.0) * h
+            self.cloth_pitch = clamp(self.cloth_pitch + self.cloth_vpitch * h, -8.0, 8.0)
+            self.cloth_roll = clamp(self.cloth_roll + self.cloth_vroll * h, -7.0, 7.0)
+        out_pose["Skirt_Flow"] = (self.cloth_pitch, 0.0, self.cloth_roll)
+        # Respect the contributor-authored 35-bone rig and its original weights.
+        # Small pose-aware lift provides clearance; this is not cloth collision.
+        left_leg = out_pose.get("L_UpperLeg", NEUTRAL_ZERO)[0]
+        right_leg = out_pose.get("R_UpperLeg", NEUTRAL_ZERO)[0]
+        front_l = clamp(-left_leg * 0.24, 0.0, 14.0)
+        front_r = clamp(-right_leg * 0.24, 0.0, 14.0)
+        back_l = clamp(left_leg * 0.20, 0.0, 10.0)
+        back_r = clamp(right_leg * 0.20, 0.0, 10.0)
+        for name, lift in (("Skirt_F", -max(front_l, front_r)), ("Skirt_FL", -front_l),
+                           ("Skirt_FR", -front_r), ("Skirt_B", max(back_l, back_r)),
+                           ("Skirt_BL", back_l), ("Skirt_BR", back_r)):
+            out_pose[name] = (self.cloth_pitch + lift, 0.0, self.cloth_roll * 0.75)
+        for name in ("Hair_L", "Hair_R"):
+            out_pose[name] = (self.ponytail.pitch[0] * 0.12, self.ponytail.yaw[0] * 0.12, 0.0)
+        out_pose["Ribbon_L"] = (self.cloth_pitch * 0.8, self.cloth_roll * 0.6, 0.0)
+        out_pose["Ribbon_R"] = (self.cloth_pitch * 0.7, self.cloth_roll * 0.5, 0.0)
         return out_pose, self.current_offset

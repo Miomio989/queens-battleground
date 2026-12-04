@@ -41,6 +41,8 @@ GL_TEXTURE_MAG_FILTER = 0x2800
 GL_TEXTURE_WRAP_S = 0x2802
 GL_TEXTURE_WRAP_T = 0x2803
 GL_LINEAR = 0x2601
+GL_LINEAR_MIPMAP_LINEAR = 0x2703
+GL_COMPILE = 0x1300
 GL_REPEAT = 0x2901
 GL_CLAMP = 0x2900
 GL_MODELVIEW = 0x1700
@@ -95,6 +97,11 @@ def _load_gl_library():
     pu = ctypes.POINTER(c_u)
 
     sigs = {
+        "glGenLists": ([c_i], c_u),
+        "glNewList": ([c_u, c_u], None),
+        "glEndList": ([], None),
+        "glCallList": ([c_u], None),
+        "glDeleteLists": ([c_u, c_i], None),
         "glViewport": ([c_i, c_i, c_i, c_i], None),
         "glMatrixMode": ([c_u], None),
         "glLoadIdentity": ([], None),
@@ -180,6 +187,7 @@ class OpenGLRenderer:
         self.tex_ids = {}
         self.base_tex_surfs = {}
         self.part_gl_buffers = {}
+        self._arena_lists = {}
         self.hud_surf = None
         self.hud_tex = 0
         self.hud_tw = 0
@@ -192,6 +200,9 @@ class OpenGLRenderer:
         self._rebuild_screen_textures()
 
     def resize(self, width, height):
+        for display_list in self._arena_lists.values():
+            self.gl.glDeleteLists(display_list, 1)
+        self._arena_lists.clear()
         self.width = width
         self.height = height
         self.screen = pygame.display.set_mode((width, height), pygame.OPENGL | pygame.DOUBLEBUF)
@@ -215,22 +226,22 @@ class OpenGLRenderer:
         gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
 
         # Balanced PS3-era silver-moonlight key + warm brazier-crimson rim (rich shading, zero blown-out skin!)
-        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(0.28, 0.26, 0.34, 1.0))
+        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(0.20, 0.22, 0.29, 1.0))
 
         gl.glEnable(GL_LIGHT0)
         gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(0.08, 0.08, 0.12, 1.0))
-        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.74, 0.72, 0.78, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.75, 0.79, 0.88, 1.0))
         gl.glLightfv(GL_LIGHT0, GL_SPECULAR, (ctypes.c_float * 4)(0.54, 0.58, 0.68, 1.0))
 
         gl.glEnable(GL_LIGHT1)
         gl.glLightfv(GL_LIGHT1, GL_AMBIENT, (ctypes.c_float * 4)(0.03, 0.01, 0.01, 1.0))
-        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.54, 0.22, 0.18, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.46, 0.28, 0.16, 1.0))
         gl.glLightfv(GL_LIGHT1, GL_SPECULAR, (ctypes.c_float * 4)(0.36, 0.15, 0.12, 1.0))
 
         gl.glFogi(GL_FOG_MODE, GL_LINEAR_FOG)
-        gl.glFogf(GL_FOG_START, 15.0)
-        gl.glFogf(GL_FOG_END, 44.0)
-        gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(0.07, 0.05, 0.11, 1.0))
+        gl.glFogf(GL_FOG_START, 10.0)
+        gl.glFogf(GL_FOG_END, 37.0)
+        gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(0.045, 0.055, 0.085, 1.0))
 
     def _prepare_static_mesh_buffers(self):
         for part in self.model.parts:
@@ -240,20 +251,30 @@ class OpenGLRenderer:
             idx_buf = (ctypes.c_ushort * len(idx_flat))(*idx_flat)
             self.part_gl_buffers[part.name] = (uv_buf, idx_buf, len(idx_flat))
 
-    def _upload_surface_texture(self, surf, repeat=True):
+    def _upload_surface_texture(self, surf, repeat=True, mipmaps=True):
         gl = self.gl
         tex_id = ctypes.c_uint(0)
         gl.glGenTextures(1, ctypes.byref(tex_id))
         tid = tex_id.value
         gl.glBindTexture(GL_TEXTURE_2D, tid)
         wrap = GL_REPEAT if repeat else GL_CLAMP
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR if mipmaps else GL_LINEAR)
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap)
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap)
         w, h = surf.get_size()
-        raw = _surf_to_rgba_bytes(surf)
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, raw)
+        if (w & (w - 1)) or (h & (h - 1)):
+            surf = pygame.transform.smoothscale(surf, (_next_pot(w), _next_pot(h)))
+            w, h = surf.get_size()
+        level = 0
+        while True:
+            raw = _surf_to_rgba_bytes(surf)
+            gl.glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, raw)
+            if not mipmaps or (w == 1 and h == 1):
+                break
+            w, h = max(1, w // 2), max(1, h // 2)
+            surf = pygame.transform.smoothscale(surf, (w, h))
+            level += 1
         return tid
 
     @staticmethod
@@ -412,6 +433,38 @@ class OpenGLRenderer:
         self._composite_hud_overlay()
         pygame.display.flip()
 
+    def _draw_cached_stage(self, key, groups):
+        gl = self.gl
+        display_list = self._arena_lists.get(key)
+        if display_list:
+            gl.glCallList(display_list)
+            return
+        display_list = gl.glGenLists(1)
+        if display_list:
+            gl.glNewList(display_list, GL_COMPILE)
+        gl.glBegin(GL_TRIANGLES)
+        for group in groups:
+            for v0, v1, v2, uv0, uv1, uv2, rgb in group:
+                ax, ay, az = (v1[i] - v0[i] for i in range(3))
+                bx, by, bz = (v2[i] - v0[i] for i in range(3))
+                nx, ny, nz = ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx
+                length = max(1e-8, math.sqrt(nx*nx+ny*ny+nz*nz))
+                key_light = max(0.0, (nx*0.36+ny*0.79+nz*0.49)/length)
+                for vertex, uv in ((v0, uv0), (v1, uv1), (v2, uv2)):
+                    # Stable local fire bounce + cool moonlight, baked only once.
+                    bounce = max((max(0.0, 1.0-math.dist(vertex, p)/3.8) for p in self.arena.braziers), default=0.0)
+                    ao = 0.88 + 0.12 * clamp(vertex[1]/1.2, 0.0, 1.0) if key != "floor" else 1.0
+                    gl.glColor4f(min(1.10, (0.55+key_light*0.36+bounce*0.27)*ao),
+                                 min(1.10, (0.57+key_light*0.38+bounce*0.10)*ao),
+                                 min(1.16, (0.65+key_light*0.44)*ao), 1.0)
+                    gl.glTexCoord2f(*uv)
+                    gl.glVertex3f(*vertex)
+        gl.glEnd()
+        if display_list:
+            gl.glEndList()
+            self._arena_lists[key] = display_list
+            gl.glCallList(display_list)
+
     def _draw_arena_3d(self, time_now):
         gl = self.gl
         gl.glEnable(GL_FOG)
@@ -419,43 +472,19 @@ class OpenGLRenderer:
         gl.glDisable(GL_CULL_FACE)
         gl.glEnable(GL_TEXTURE_2D)
 
-        # Textured carved basalt flagstones & inlaid brass/crimson compass floor
+        # Static geometry is compiled once: no per-triangle Python/ctypes work
+        # during subsequent frames, while remaining strictly OpenGL 1.1.
         gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_floor"])
-        gl.glColor4f(1.0, 1.0, 1.0, 1.0)
-        gl.glBegin(GL_TRIANGLES)
-        for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.floor_tris:
-            gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
-            gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
-            gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        gl.glEnd()
-
-        # Textured gothic ashlar stone piers, curved pointed arches, balustrades, stained glass & bronze belfry bell
+        self._draw_cached_stage("floor", (self.arena.floor_tris,))
         gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_gothic"])
-        gl.glBegin(GL_TRIANGLES)
-        for tri_group in (self.arena.rim_tris, self.arena.pillar_tris):
-            for v0, v1, v2, uv0, uv1, uv2, rgb in tri_group:
-                # Subtle architectural facet shading baked per polygon for crisp 3D depth!
-                s_r = clamp(0.55 + rgb[0] / 90.0, 0.48, 1.15)
-                s_g = clamp(0.53 + rgb[1] / 92.0, 0.46, 1.10)
-                s_b = clamp(0.60 + rgb[2] / 92.0, 0.54, 1.18)
-                gl.glColor4f(s_r, s_g, s_b, 1.0)
-                gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
-                gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
-                gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        pulse = 0.96 + 0.10 * math.sin(time_now * 2.2)
+        self._draw_cached_stage("stone", (self.arena.rim_tris, self.arena.pillar_tris, self.arena.spire_tris))
+        pulse = 0.89 + 0.035 * math.sin(time_now * 1.1)
         gl.glColor4f(pulse, pulse * 0.90, pulse * 0.94, 1.0)
+        gl.glBegin(GL_TRIANGLES)
         for v0, v1, v2, uv0, uv1, uv2, _ in self.arena.glass_tris:
-            gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
-            gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
-            gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
-        for v0, v1, v2, uv0, uv1, uv2, rgb in self.arena.spire_tris:
-            s_r = clamp(0.42 + rgb[0] / 115.0, 0.36, 1.08)
-            s_g = clamp(0.38 + rgb[1] / 115.0, 0.34, 0.98)
-            s_b = clamp(0.44 + rgb[2] / 115.0, 0.38, 1.04)
-            gl.glColor4f(s_r, s_g, s_b, 1.0)
-            gl.glTexCoord2f(uv0[0], uv0[1]); gl.glVertex3f(v0[0], v0[1], v0[2])
-            gl.glTexCoord2f(uv1[0], uv1[1]); gl.glVertex3f(v1[0], v1[1], v1[2])
-            gl.glTexCoord2f(uv2[0], uv2[1]); gl.glVertex3f(v2[0], v2[1], v2[2])
+            for vertex, uv in ((v0, uv0), (v1, uv1), (v2, uv2)):
+                gl.glTexCoord2f(*uv)
+                gl.glVertex3f(*vertex)
         gl.glEnd()
 
         # Glowing molten brazier ember cores & warm amber firelight pools on perimeter flagstones!
@@ -502,12 +531,17 @@ class OpenGLRenderer:
         gl.glDisable(GL_LIGHTING)
         gl.glEnable(GL_BLEND)
         gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-        gl.glColor4f(0.02, 0.01, 0.05, 0.65)
-        gl.glBegin(GL_POLYGON)
-        for k in range(14):
-            a = k * math.pi * 2.0 / 14.0
-            gl.glVertex3f(cx + math.cos(a) * rad, 0.02, cz + math.sin(a) * rad)
+        gl.glDepthMask(0)
+        gl.glBegin(GL_TRIANGLES)
+        for k in range(32):
+            a0, a1 = k * math.tau / 32, (k + 1) * math.tau / 32
+            gl.glColor4f(0.018, 0.022, 0.035, 0.58)
+            gl.glVertex3f(cx, 0.02, cz)
+            gl.glColor4f(0.018, 0.022, 0.035, 0.0)
+            gl.glVertex3f(cx + math.cos(a0) * rad, 0.02, cz + math.sin(a0) * rad * 0.78)
+            gl.glVertex3f(cx + math.cos(a1) * rad, 0.02, cz + math.sin(a1) * rad * 0.78)
         gl.glEnd()
+        gl.glDepthMask(1)
         gl.glDisable(GL_BLEND)
 
     def _draw_fighter_3d(self, f, title_mode, time_now, dt):
@@ -542,10 +576,10 @@ class OpenGLRenderer:
 
         mat_spec = {
             "M_head":        ((0.06, 0.05, 0.06, 1.0), 10.0),
-            "M_hair":        ((0.35, 0.36, 0.52, 1.0), 28.0),
+            "M_hair":        ((0.26, 0.29, 0.38, 1.0), 38.0),
             "M_body":        ((0.18, 0.16, 0.22, 1.0), 18.0),
-            "M_skirt":       ((0.14, 0.12, 0.16, 1.0), 14.0),
-            "M_lace":        ((0.08, 0.08, 0.10, 1.0), 10.0),
+            "M_skirt":       ((0.045, 0.035, 0.045, 1.0), 8.0),
+            "M_lace":        ((0.025, 0.025, 0.03, 1.0), 6.0),
             "M_arm":         ((0.16, 0.15, 0.20, 1.0), 18.0),
             "M_legs":        ((0.12, 0.10, 0.16, 1.0), 14.0),
             "M_boots":       ((0.36, 0.34, 0.44, 1.0), 32.0),
