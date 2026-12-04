@@ -24,7 +24,9 @@ from engine.arena import Arena3D, compute_tri_normal
 from engine.config import MODELS_DIR, TEXTURES_DIR
 from engine.math3d import Camera3D, clamp, mat4_to_gl_colmajor
 from engine.mesh import RiggedModel
-from engine.roster import CHARACTER_IDS, NEW_CHARACTER_IDS
+from engine.normalmap import load_normal_array, triangle_tangent_frame
+from scipy import ndimage as _ndi
+from engine.roster import CHARACTER_IDS, NEW_CHARACTER_IDS, ROSTER
 from engine.stages import STAGE_IDS
 
 MAT_SPEC = {
@@ -70,6 +72,40 @@ def _sample_tex_bilinear(tex, u_p, v_p, repeat=True):
     return (c00 * (1.0 - dx) + c10 * dx) * (1.0 - dy) + (c01 * (1.0 - dx) + c11 * dx) * dy
 
 
+
+def dm_ss(a, b, x):
+    t = np.clip((x - a) / (b - a + 1e-9), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def cinematic_post(buf, art, seed=7):
+    """In-place filmic finishing pass shared by stage previews (matches the in-game post-fx intent)."""
+    h, w, _ = buf.shape
+    acc = np.array(art.get("accent_f", (0.6, 0.3, 0.5)), dtype=np.float32)
+    shd = np.array(art.get("shadow_tint", (0.03, 0.02, 0.06)), dtype=np.float32)
+    vig_k = art.get("vignette", 0.6)
+    # soft bloom on bright pixels (cheap separable blur of the highlights)
+    lum = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
+    hi = np.clip(lum - 0.70, 0, 1)[..., None] * buf
+    bloom = _ndi.gaussian_filter(hi, (6, 6, 0)) * 0.9 + _ndi.gaussian_filter(hi, (16, 16, 0)) * 0.8
+    buf += bloom
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xn, yn = xx / (w - 1) * 2 - 1, yy / (h - 1) * 2 - 1
+    r2 = np.clip((xn * xn * 0.85 + yn * yn * 1.0) / 1.6, 0, 1.4)
+    vig = (np.clip(r2 - 0.18, 0, 1) ** 1.35)[..., None]
+    buf[:] = buf * (1 - vig * vig_k * 0.95) + shd[None, None, :] * vig * vig_k * 0.6
+    ty = (yy / (h - 1))[..., None]
+    buf += np.array([0.04, 0.10, 0.22], np.float32) * np.clip(1 - ty / 0.45, 0, 1) * 0.12
+    buf += acc * np.clip((ty - 0.62) / 0.38, 0, 1) * 0.085
+    # filmic shoulder + contrast + subtle desaturation of the darks
+    buf[:] = np.clip(buf, 0, 4)
+    buf[:] = buf / (1.0 + 0.30 * buf) * 1.10
+    l2 = (buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32))[..., None]
+    buf[:] = l2 + (buf - l2) * 1.12
+    rng = np.random.default_rng(seed)
+    # (no grain in preview renders: keeps the committed PNGs compact; the in-game post has no grain either)
+    np.clip(buf, 0, 1, out=buf)
+
 def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
     """Exact OpenGL 1.1 fixed-function textured Z-buffered stage rasterizer."""
     spec = arena.stage_spec
@@ -108,6 +144,13 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
     tex_wall = load_tex(tmap["wall"])
     tex_trim = load_tex(tmap["trim"])
     tex_fx = load_tex("fx_atlas.png")
+
+    def load_nmap(fname):
+        p = os.path.join(TEXTURES_DIR, fname)
+        a = load_normal_array(p) if os.path.isfile(p) else None
+        return None if a is None else (a * 0.5 + 0.5).astype(np.float32)
+
+    nm_floor, nm_wall, nm_trim = load_nmap(tmap["floor"]), load_nmap(tmap["wall"]), load_nmap(tmap["trim"])
 
     # 2. 4-Light OpenGL 1.1 Rig parameters
     amb_global = np.array(lcfg["ambient"], dtype=np.float64) + np.array(lcfg["key_ambient"], dtype=np.float64)
@@ -156,7 +199,7 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
 
         return (diff * vcol_arr).astype(np.float32), spec.astype(np.float32), dist_eye[:, 0].astype(np.float32)
 
-    def rasterize_group(key, groups, tex, sp_rgb, sp_shin, smooth_normals=False, force_up=False, unlit_emissive=False):
+    def rasterize_group(key, groups, tex, sp_rgb, sp_shin, smooth_normals=False, force_up=False, unlit_emissive=False, nmap=None):
         tris = [t for g in groups for t in g]
         if not tris:
             return
@@ -273,6 +316,37 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
 
             d_interp = b0[..., None] * d_use[ia] + b1[..., None] * d_use[ib] + b2[..., None] * d_use[ic]
             s_interp = b0[..., None] * s_use[ia] + b1[..., None] * s_use[ib] + b2[..., None] * s_use[ic]
+            if nmap is not None and tex is not None and not unlit_emissive and not backface:
+                tri_n = (0.0, 1.0, 0.0) if force_up else compute_tri_normal(pos[ia], pos[ib], pos[ic])
+                fr = triangle_tangent_frame(pos[ia], pos[ib], pos[ic], uvs[ia], uvs[ib], uvs[ic], tri_n)
+                if fr is not None:
+                    T_v, B_v = np.array(fr[0]), np.array(fr[1])
+                    N_v = np.array(tri_n)
+                    nts = _sample_tex_bilinear(nmap, u_p, v_p, repeat=True)[..., :3] * 2.0 - 1.0
+                    nw = nts[..., 0:1] * T_v + nts[..., 1:2] * B_v + nts[..., 2:3] * N_v
+                    nw /= np.maximum(np.linalg.norm(nw, axis=-1, keepdims=True), 1e-6)
+                    wp = b0[..., None] * pos[ia] + b1[..., None] * pos[ib] + b2[..., None] * pos[ic]
+
+                    def lit_lum(nv):
+                        acc = amb_global[None, None, :] + np.maximum(0.0, nv @ l0_dir)[..., None] * l0_diff \
+                            + np.maximum(0.0, nv @ l3_dir)[..., None] * l3_diff
+                        for pl_pos, pl_diff, _pl_spec in point_lights:
+                            ld = pl_pos[None, None, :] - wp
+                            dd = np.maximum(np.linalg.norm(ld, axis=-1, keepdims=True), 1e-5)
+                            att = 1.0 / (0.85 + 0.09 * dd[..., 0] + 0.022 * dd[..., 0] ** 2)
+                            acc = acc + (np.maximum(0.0, np.sum(nv * ld / dd, axis=-1)) * att)[..., None] * pl_diff
+                        return acc.mean(-1)
+
+                    ratio = np.clip(lit_lum(nw) / np.maximum(lit_lum(np.broadcast_to(N_v, nw.shape)), 0.04), 0.35, 2.4)
+                    d_interp = d_interp * ratio[..., None]
+                    vd = eye_v[None, None, :] - wp
+                    vd /= np.maximum(np.linalg.norm(vd, axis=-1, keepdims=True), 1e-6)
+                    hv = l0_dir[None, None, :] + vd
+                    hv /= np.maximum(np.linalg.norm(hv, axis=-1, keepdims=True), 1e-6)
+                    sp_n = np.maximum(0.0, np.sum(nw * hv, axis=-1)) ** sp_shin
+                    sp_g = np.maximum(0.0, np.sum(N_v[None, None, :] * hv, axis=-1)) ** sp_shin
+                    s_interp = s_interp + (sp_n - sp_g)[..., None] * (l0_spec * np.array(sp_rgb, dtype=np.float64))[None, None, :]
+                    s_interp = np.maximum(s_interp, 0.0)
             shaded = np.clip(tcol * d_interp + s_interp, 0.0, 1.0)
 
             dist_interp = b0 * dist_e[ia] + b1 * dist_e[ib] + b2 * dist_e[ic]
@@ -284,10 +358,10 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
             sub_c[vis] = final_rgb[vis]
 
     # 3. Rasterize opaque stage geometry passes
-    rasterize_group("floor", (arena.floor_tris,), tex_floor, lcfg["floor_spec"], lcfg["floor_shininess"], force_up=True)
-    rasterize_group("stone", (arena.rim_tris, arena.pillar_tris, arena.spire_tris), tex_wall, lcfg["wall_spec"], lcfg["wall_shininess"])
+    rasterize_group("floor", (arena.floor_tris,), tex_floor, lcfg["floor_spec"], lcfg["floor_shininess"], force_up=True, nmap=nm_floor)
+    rasterize_group("stone", (arena.rim_tris, arena.pillar_tris, arena.spire_tris), tex_wall, lcfg["wall_spec"], lcfg["wall_shininess"], nmap=nm_wall)
     if arena.bell_tris:
-        rasterize_group("bronze", (arena.bell_tris,), tex_trim, lcfg["trim_spec"], lcfg["trim_shininess"], smooth_normals=True)
+        rasterize_group("bronze", (arena.bell_tris,), tex_trim, lcfg["trim_spec"], lcfg["trim_shininess"], smooth_normals=True, nmap=nm_trim)
     if arena.glass_tris:
         rasterize_group("glass", (arena.glass_tris,), tex_wall, (0, 0, 0), 1.0, unlit_emissive=True)
     if arena.ember_tris:
@@ -403,12 +477,15 @@ def render_stage_gl11_sw(arena, width=1280, height=720, time_now=2.0):
         sz = 0.052 * e[7]
         draw_billboard((e[0], e[1], e[2]), rx, 0, rz, 0, 1, 0, sz, sz, 0.02, 0.02, 0.48, 0.48, (ec[0], ec[1], ec[2], 0.88), True)
 
+    # 5. Cinematic post (mirrors OpenGLRenderer._draw_cinematic_post_fx): vignette, cold-top / accent-bottom split tone, bloom, grain
+    art = spec.get("art") or {}
+    cinematic_post(color_buf, art)
     return Image.fromarray(np.clip(color_buf * 255.0, 0, 255).astype(np.uint8), mode="RGB")
 
 
 def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.122),
                          eye=None, target=None, fov=31.0, pose=None, yaw_deg=0.0,
-                         facial_weights=None, facial_gaze=(0.0, 0.0)):
+                         facial_weights=None, facial_gaze=(0.0, 0.0), accent=(0.75, 0.3, 0.5)):
     """Exact OpenGL 1.1 fixed-function textured Z-buffered rasterizer (perspective-correct)."""
     verts_all = [v for p in model.parts for v in p.pos]
     ymin, ymax = min(v[1] for v in verts_all), max(v[1] for v in verts_all)
@@ -437,13 +514,21 @@ def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.1
     l3_diff = np.array((0.34, 0.34, 0.44), dtype=np.float64)
     amb_global = np.array((0.35, 0.35, 0.43), dtype=np.float64)
 
-    color_buf = np.empty((height, width, 3), dtype=np.float32)
-    color_buf[:, :, 0] = bg_rgb[0]
-    color_buf[:, :, 1] = bg_rgb[1]
-    color_buf[:, :, 2] = bg_rgb[2]
+    # dark studio backdrop: black-violet gradient, accent-coloured halo behind the fighter, floor glow
+    yy_b, xx_b = np.mgrid[0:height, 0:width].astype(np.float32)
+    xn_b, yn_b = xx_b / (width - 1) * 2 - 1, yy_b / (height - 1) * 2 - 1
+    acc_v = np.array(accent, dtype=np.float32)
+    halo = np.exp(-((xn_b * 1.1) ** 2 + (yn_b + 0.05) ** 2) / 0.32)[..., None]
+    floor_glow = np.exp(-((yn_b - 0.92) ** 2) / 0.012)[..., None] * np.exp(-(xn_b ** 2) / 0.55)[..., None]
+    color_buf = (np.array([0.012, 0.010, 0.022], np.float32)[None, None, :] * (1.4 - 0.6 * (yn_b[..., None] * 0.5 + 0.5))
+                 + acc_v * halo * 0.20 + acc_v * floor_glow * 0.35).astype(np.float32)
     z_buf = np.full((height, width), np.inf, dtype=np.float32)
+    id_buf = np.zeros((height, width), dtype=np.int16)
+    key_col = np.array([1.0, 0.93, 0.85], np.float64)
 
-    for part in model.parts:
+    for part_idx, part in enumerate(model.parts):
+        nm_arr = load_normal_array(os.path.join(TEXTURES_DIR, part.texture))
+        nmap = None if nm_arr is None else (nm_arr * 0.5 + 0.5).astype(np.float32)
         tex_path = os.path.join(TEXTURES_DIR, part.texture)
         tex_im = Image.open(tex_path).convert("RGBA")
         tex = np.asarray(tex_im, dtype=np.float32) / 255.0
@@ -536,11 +621,63 @@ def render_model_gl11_sw(model, width=960, height=960, bg_rgb=(0.102, 0.106, 0.1
             sp = spec_b if backface else spec_f
             d_interp = b0[..., None] * df[ia] + b1[..., None] * df[ib] + b2[..., None] * df[ic]
             s_interp = b0[..., None] * sp[ia] + b1[..., None] * sp[ib] + b2[..., None] * sp[ic]
-            shaded = np.clip(tcol[..., :3] * d_interp + s_interp, 0.0, 1.0)
+
+            # --- per-pixel normal mapping (tangent frame from UV derivatives) + rim ---
+            sgn = -1.0 if backface else 1.0
+            ng = sgn * (b0[..., None] * wn64[ia] + b1[..., None] * wn64[ib] + b2[..., None] * wn64[ic])
+            ng /= np.maximum(np.linalg.norm(ng, axis=-1, keepdims=True), 1e-6)
+            n_use = ng
+            if nmap is not None:
+                tri_n = ng.reshape(-1, 3).mean(0)
+                tri_n /= max(np.linalg.norm(tri_n), 1e-6)
+                fr = triangle_tangent_frame(wv64[ia], wv64[ib], wv64[ic], uv[ia], uv[ib], uv[ic], tuple(tri_n))
+                if fr is not None:
+                    T_v, B_v = np.array(fr[0]), np.array(fr[1])
+                    nts = _sample_tex_bilinear(nmap, u_p, v_p, repeat=True)[..., :3] * 2.0 - 1.0
+                    # frame is built around the mean tri normal; blend toward the smooth per-pixel normal
+                    n_use = nts[..., 0:1] * T_v + nts[..., 1:2] * B_v + nts[..., 2:3] * ng
+                    n_use /= np.maximum(np.linalg.norm(n_use, axis=-1, keepdims=True), 1e-6)
+            wpix = b0[..., None] * wv64[ia] + b1[..., None] * wv64[ib] + b2[..., None] * wv64[ic]
+            vdp = eye_v[None, None, :] - wpix
+            vdp /= np.maximum(np.linalg.norm(vdp, axis=-1, keepdims=True), 1e-6)
+            nd0 = np.maximum(0.0, n_use @ l0_dir)
+            nd1 = np.maximum(0.0, n_use @ l1_dir)
+            nd3 = np.maximum(0.0, n_use @ l3_dir)
+            dpix = amb_global[None, None, :] * 0.78 + nd0[..., None] * l0_diff * 1.05 + nd1[..., None] * l1_diff * 1.6 + nd3[..., None] * l3_diff
+            # cel bands: soft 3-step ramp keeps the painted texture readable while giving the toon "ink-and-paint" read
+            dl = dpix.mean(-1)
+            band = 0.36 + 0.34 * dm_ss(0.34, 0.40, dl) + 0.34 * dm_ss(0.80, 0.88, dl)
+            cel = dpix * (band / np.maximum(dl, 1e-4))[..., None]
+            dpix = dpix * 0.30 + cel * 0.70
+            shade_t = np.clip(1.0 - band / 0.7, 0, 1)[..., None]
+            dpix = dpix * (1.0 + shade_t * np.array([-0.10, -0.12, 0.14], np.float64))   # cool violet shadow hue shift
+            hv = l0_dir[None, None, :] + vdp
+            hv /= np.maximum(np.linalg.norm(hv, axis=-1, keepdims=True), 1e-6)
+            sp_hl = np.maximum(0.0, np.sum(n_use * hv, axis=-1)) ** sp_shin
+            sp_hl = dm_ss(0.45, 0.62, sp_hl) * 0.55 if part.name in ("M_hair", "M_boots", "M_accessories") else sp_hl
+            spix = sp_hl[..., None] * (l0_spec * sp_col)[None, None, :]
+            fres = np.clip(1.0 - np.sum(n_use * vdp, axis=-1), 0, 1) ** 3.0
+            rim = dm_ss(0.35, 0.65, fres) * (0.35 + 0.65 * np.clip(nd1 + nd3 * 0.5, 0, 1))
+            rim_col = np.array(accent, np.float64) * 0.95 + 0.15
+            shaded = np.clip(tcol[..., :3] * dpix * key_col + spix + rim[..., None] * rim_col * 0.55, 0.0, 1.0)
 
             sub_z[vis] = z[vis]
             sub_c = color_buf[min_y:max_y + 1, min_x:max_x + 1]
             sub_c[vis] = shaded[vis]
+            id_buf[min_y:max_y + 1, min_x:max_x + 1][vis] = part_idx + 1
+
+    # --- ink outline: silhouette + part/depth discontinuities, dark indigo, 1-2 px ---
+    covered = np.isfinite(z_buf)
+    sil = _ndi.binary_dilation(covered, iterations=2) & ~covered
+    zf = np.where(covered, z_buf, 1.0)
+    gz = np.hypot(*np.gradient(zf))
+    idge = (_ndi.maximum_filter(id_buf, 3) != _ndi.minimum_filter(id_buf, 3)) & covered
+    inner = covered & ((gz > 0.0022) | idge)
+    ink = (sil | _ndi.binary_dilation(inner, iterations=1))
+    ink_col = np.array([0.012, 0.006, 0.03], np.float32)
+    soft = _ndi.gaussian_filter(ink.astype(np.float32), 0.6)[..., None]
+    color_buf[:] = color_buf * (1 - soft * 0.92) + ink_col * soft * 0.92
+    cinematic_post(color_buf, {"vignette": 0.42, "shadow_tint": (0.02, 0.01, 0.05), "accent_f": accent})
 
     return Image.fromarray(np.clip(color_buf * 255.0, 0, 255).astype(np.uint8), mode="RGB")
 
@@ -647,12 +784,13 @@ def render_all_previews(stages_only=False):
             im.save(path, optimize=True)
             print("Rendered (GL11-SW)", path.name, im.size, path.stat().st_size, "bytes")
         if not stages_only:
-            for cid in NEW_CHARACTER_IDS:
+            for cid in CHARACTER_IDS:
                 qbm = os.path.join(MODELS_DIR, f"{cid}_lod0.qbm")
                 if not os.path.isfile(qbm):
                     continue
                 m = RiggedModel(qbm)
-                im = render_model_gl11_sw(m, 960, 960)
+                acc_c = tuple(c / 255.0 for c in ROSTER[cid]["color"])
+                im = render_model_gl11_sw(m, 960, 960, accent=acc_c)
                 path = out / f"{cid}_tpose.png"
                 im.save(path, optimize=True)
                 print("Rendered (GL11-SW)", path.name, im.size, path.stat().st_size, "bytes")

@@ -519,6 +519,11 @@ STAGES = {
     },
 }
 
+# Dark-cinematic grade (v0.00.0.13): low-key lighting, coloured accent rims, heavier fog.
+from engine.cinematic import apply_stage_grade  # noqa: E402
+for _sid, _spec in STAGES.items():
+    apply_stage_grade(_sid, _spec)
+
 STAGE_IDS = tuple(STAGES.keys())
 NEW_STAGE_IDS = STAGE_IDS[1:]
 

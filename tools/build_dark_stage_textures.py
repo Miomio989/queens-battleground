@@ -183,7 +183,7 @@ def build_stage(key, spec):
         save_normal(hh, TEX / f"stage_{key}_{role}_n.png", strength)
     # ---- sky
     sspec = dict(spec["sky"])
-    sspec["exposure"] = sspec.get("exposure", 1.0) * 0.74   # keep skies low-key so fighters and sigils pop
+    sspec["exposure"] = sspec.get("exposure", 1.0) * 0.50   # keep skies low-key so fighters and sigils pop
     sspec["fog_band"] = sspec.get("fog_band", 0.35) * 0.7
     sk = dm.sky(1024, 512, sspec, seed + 5)
     Image.fromarray((sk * 255 + 0.5).astype(np.uint8), "RGB").save(TEX / f"stage_{key}_sky.jpg", quality=84, optimize=True)

@@ -2,6 +2,8 @@
 
 v0.00.0.13 (in progress):
 - Work session: "Dark Cinematic" remaster. Goal: a darker, more oppressive and cinematic atmosphere in the spirit of Demon's Souls / Dark Souls / Legacy of Kain / Heretic, while keeping the vibrant anime stylisation. Steps are appended below as they land.
+- Visual step 1 (stages): all 10 stages re-textured with procedural, tileable dark-gothic materials (512px sigil floors, 256px walls/trim: brick, flagstone, planks, marble, bark, riveted metal) plus normal maps; 1024x512 layered skies with lit-window skylines; low-key lighting grade with one saturated accent colour per stage (coloured rim light, accent-tinted vignette/bloom haze). New: engine/cinematic.py, engine/normalmap.py, tools/dark_materials.py, tools/build_dark_stage_textures.py.
+- Visual step 2 (characters): dark-vibrant grade of all character textures, per-part normal maps (cloth, pleats, lace, hair strands, engraved metal), OpenGL 1.1-safe relief baking at load (no shaders/extensions needed), cel-banded preview shading with accent rim light and ink outline. visuals-preview renders (7 T-poses, 10 stages) regenerated from the new assets; obsolete renders removed.
 
 v0.00.0.12 (in progress):
 - Work session: studio-grade OST pass, anime character remodel pass, diversified movesets with physically-driven choreography, cinematic render pass. Details are appended below as each step lands.

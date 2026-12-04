@@ -20,6 +20,7 @@ import sys
 import pygame
 
 from engine.arena import compute_tri_normal
+from engine.normalmap import bake_relief
 from engine.config import PALETTES, TEXTURES_DIR, remap_rgb
 from engine.math3d import clamp, mat4_to_gl_colmajor
 from engine.mesh import load_character_asset
@@ -352,7 +353,10 @@ class OpenGLRenderer:
         ):
             p = os.path.join(TEXTURES_DIR, fname)
             if os.path.isfile(p):
-                self.tex_ids[key] = self._upload_surface_texture(self._load_rgba_surface(p), repeat=rep, mipmaps=mip)
+                surf0 = self._load_rgba_surface(p)
+                if key.startswith("arena_"):
+                    surf0 = bake_relief(surf0, p, 1.0)
+                self.tex_ids[key] = self._upload_surface_texture(surf0, repeat=rep, mipmaps=mip)
             elif key == "arena_bronze":
                 self.tex_ids[key] = self.tex_ids.get("arena_gothic", 0)
             else:
@@ -385,6 +389,8 @@ class OpenGLRenderer:
             p = os.path.join(TEXTURES_DIR, fname) if fname else ""
             if p and os.path.isfile(p):
                 surf = self._load_rgba_surface(p)
+                if role != "sky":
+                    surf = bake_relief(surf, p, 1.0)
                 pack[role] = self._upload_surface_texture(surf, repeat=rep, mipmaps=mip)
             else:
                 pack[role] = self.sky_tex if role == "sky" else self.tex_ids.get(default_key, 0)
@@ -483,7 +489,7 @@ class OpenGLRenderer:
                 p = os.path.join(TEXTURES_DIR, tf)
                 if not os.path.isfile(p):
                     p = os.path.join(TEXTURES_DIR, f"mireille_{part_name.replace('M_', '')}.png")
-                base_surf = self._load_rgba_surface(p)
+                base_surf = bake_relief(self._load_rgba_surface(p), p, 0.55 if part_name != "M_head" else 0.0)
             self.base_tex_surfs[base_key] = base_surf
         pal_obj = pal if pal is not None else PALETTES[palette_idx % len(PALETTES)]
         rule = pal_obj.get("mat_shift", {}).get(part_name)
@@ -1355,10 +1361,13 @@ class OpenGLRenderer:
 
         W, H = float(self.width), float(self.height)
         # Perimeter vignette ring (0% overdraw in center, subtle deep midnight-indigo lens falloff at edges!)
-        va = 0.52 if super_flash else 0.36
-        vc_r, vc_g, vc_b = (0.06, 0.01, 0.04) if super_flash else (0.02, 0.02, 0.06)
-        ix0, ix1 = W * 0.16, W * 0.84
-        iy0, iy1 = H * 0.15, H * 0.85
+        art = (getattr(self.arena, "stage_spec", None) or {}).get("art") or {}
+        acc = art.get("accent_f", (0.6, 0.3, 0.5))
+        shd = art.get("shadow_tint", (0.03, 0.02, 0.06))
+        va = 0.74 if super_flash else art.get("vignette", 0.6)
+        vc_r, vc_g, vc_b = (0.08, 0.0, 0.03) if super_flash else shd
+        ix0, ix1 = W * 0.10, W * 0.90
+        iy0, iy1 = H * 0.10, H * 0.90
         gl.glBegin(GL_QUADS)
         for (ox0, oy0, ox1, oy1, nx0, ny0, nx1, ny1) in (
             (0.0, 0.0, W, 0.0, ix1, iy0, ix0, iy0),   # Top edge
@@ -1374,13 +1383,13 @@ class OpenGLRenderer:
             gl.glVertex2f(nx1, ny1)
         gl.glEnd()
 
-        # Cinematic split-tone grade: cool teal-violet in the highlights, warm magenta in the shadows
-        # (two vertical gradient quads, no extra textures, ~0.1 ms)
+        # Stage-accent split-tone: cold desaturated top, accent-coloured bloom haze rising from the floor
+        # (two gradient quads, no extra textures)
         gl.glBegin(GL_QUADS)
-        gl.glColor4f(0.10, 0.28, 0.46, 0.085); gl.glVertex2f(0.0, 0.0); gl.glVertex2f(W, 0.0)
-        gl.glColor4f(0.10, 0.28, 0.46, 0.0);   gl.glVertex2f(W, H * 0.5); gl.glVertex2f(0.0, H * 0.5)
-        gl.glColor4f(0.62, 0.14, 0.30, 0.0);   gl.glVertex2f(0.0, H * 0.5); gl.glVertex2f(W, H * 0.5)
-        gl.glColor4f(0.62, 0.14, 0.30, 0.10);  gl.glVertex2f(W, H); gl.glVertex2f(0.0, H)
+        gl.glColor4f(0.04, 0.10, 0.22, 0.12); gl.glVertex2f(0.0, 0.0); gl.glVertex2f(W, 0.0)
+        gl.glColor4f(0.04, 0.10, 0.22, 0.0);  gl.glVertex2f(W, H * 0.45); gl.glVertex2f(0.0, H * 0.45)
+        gl.glColor4f(acc[0], acc[1], acc[2], 0.0);   gl.glVertex2f(0.0, H * 0.62); gl.glVertex2f(W, H * 0.62)
+        gl.glColor4f(acc[0], acc[1], acc[2], 0.085); gl.glVertex2f(W, H); gl.glVertex2f(0.0, H)
         gl.glEnd()
 
         # Smooth animated widescreen cinematic letterbox bars during Intro / Last Rites / KO Slow-Mo
