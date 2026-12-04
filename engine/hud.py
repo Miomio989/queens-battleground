@@ -33,7 +33,7 @@ class GothicHUD:
         return max(1, int(round(px * self.scale)))
 
     def _load_base_portrait(self):
-        p = os.path.join(UI_DIR, "portrait_vespera.png")
+        p = os.path.join(UI_DIR, "portrait_mireille.png")
         try:
             raw = pygame.image.load(p)
             rgb = pygame.Surface(raw.get_size(), 0, 24)

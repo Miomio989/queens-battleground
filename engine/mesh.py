@@ -347,7 +347,7 @@ class GothicSwordMesh:
 
 def load_character_models():
     """Load LOD0 (OpenGL) and LOD1 (Software) rigged Vespera models."""
-    lod0 = RiggedModel(os.path.join(MODELS_DIR, "vespera_lod0.qbm"))
-    lod1 = RiggedModel(os.path.join(MODELS_DIR, "vespera_lod1.qbm"))
+    lod0 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod0.qbm"))
+    lod1 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod1.qbm"))
     sword = GothicSwordMesh()
     return lod0, lod1, sword
