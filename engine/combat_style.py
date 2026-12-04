@@ -233,10 +233,44 @@ def _solve_leg(rig, p_hip, r_par, target, pole):
 NEUTRAL = (0.0, 0.0, 0.0)
 
 
+BALANCE_GAIN = (0.55, 0.45)      # (lateral, fore-aft) fraction of the centre-of-mass error removed
+BALANCE_LIMIT = (0.070, 0.050)   # metres; keeps authored travel/lunge distances readable
+
+
+def support_centre(rig, k):
+    """Centre of the support polygon on the floor plane (root frame): feet that are lifted carry little weight."""
+    fl, fr = k["fl"], k["fr"]
+    wl = max(0.06, 1.0 - min(1.0, max(0.0, fl[2]) / 0.10))
+    wr = max(0.06, 1.0 - min(1.0, max(0.0, fr[2]) / 0.10))
+    return ((wl * fl[0] + wr * fr[0]) * rig.w / (wl + wr), (wl * fl[1] + wr * fr[1]) / (wl + wr))
+
+
+def com_projection(rig, k):
+    """Floor projection of the body's centre of mass: pelvis offset plus the forward shift of the leaned torso."""
+    O = k["O"]
+    return (O[0], O[2] + 0.30 * rig.h * math.sin(0.55 * k["lean"] * D2R))
+
+
+def balance_shift(rig, k):
+    """Pelvis correction (dx, dz) that moves the COM projection toward the support centre.
+
+    Weight sits over the planted foot while the other leg kicks or steps, and travels with the lead foot on a lunge.
+    The feet are IK-planted in world space, so shifting the root changes only how the body is carried over them.
+    """
+    sx, sz = support_centre(rig, k)
+    cx, cz = com_projection(rig, k)
+    dx = max(-BALANCE_LIMIT[0], min(BALANCE_LIMIT[0], (sx - cx) * BALANCE_GAIN[0]))
+    dz = max(-BALANCE_LIMIT[1], min(BALANCE_LIMIT[1], (sz - cz) * BALANCE_GAIN[1]))
+    return dx, dz
+
+
 def solve_pose(rig, k):
     """Solve a full-body pose from one fully-specified channel dict. Returns (pose, root_offset)."""
     O = k["O"]
     yaw, tw, lean, roll = k["yaw"], k["tw"], k["lean"], k["roll"]
+    if not k.get("nobalance"):
+        bdx, bdz = balance_shift(rig, k)
+        O = (O[0] + bdx, O[1], O[2] + bdz)
     hp = k.get("hp", lean * 0.45)
     pose = {}
     r_h = euler(hp, yaw, k.get("hroll", 0.0))
