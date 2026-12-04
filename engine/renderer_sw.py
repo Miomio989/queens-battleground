@@ -44,11 +44,33 @@ class SoftwareRenderer:
         self._rebuild_caches()
 
     def _load_sky(self):
+        self._sky_stage_id = None
+        self._sky_cache = {}
         sky_path = os.path.join(TEXTURES_DIR, "arena_sky.jpg")
         try:
             self._sky_raw = pygame.image.load(sky_path).convert()
         except Exception:
             self._sky_raw = None
+
+    def _ensure_stage_sky(self):
+        stage_id = getattr(self.arena, "stage_id", "saint_veronikas_belfry")
+        if getattr(self, "_sky_stage_id", None) == stage_id and self._sky_surf is not None:
+            return
+        self._sky_stage_id = stage_id
+        W, H = self.width, self.height
+        cached = getattr(self, "_sky_cache", {}).get((stage_id, W, H))
+        if cached is not None:
+            self._sky_surf = cached
+            return
+        fname = getattr(self.arena, "stage_spec", {}).get("textures", {}).get("sky", "arena_sky.jpg")
+        p = os.path.join(TEXTURES_DIR, fname)
+        try:
+            raw = pygame.image.load(p).convert()
+            sw = int(W * 1.16)
+            self._sky_surf = pygame.transform.smoothscale(raw, (sw, H))
+            self._sky_cache[(stage_id, W, H)] = self._sky_surf
+        except Exception:
+            pass
 
     def resize(self, width, height):
         self.width = width
@@ -94,7 +116,8 @@ class SoftwareRenderer:
         W, H = self.width, self.height
         surf = self.screen
 
-        # 0. Draw painterly nocturnal gothic sky with smooth camera-azimuth parallax!
+        # 0. Draw painterly stage sky backdrop with smooth camera-azimuth parallax!
+        self._ensure_stage_sky()
         sw = self._sky_surf.get_width()
         if sw > W:
             az = math.atan2(camera.eye[0], max(0.01, camera.eye[2]))
@@ -162,6 +185,7 @@ class SoftwareRenderer:
                 combat.time_now, mode_tag,
                 p1_char=ui_state.get("p1_char", "mireille"),
                 p2_char=ui_state.get("p2_char", "isolde"),
+                stage_id=ui_state.get("stage", getattr(self.arena, "stage_id", "saint_veronikas_belfry")),
             )
         else:
             hud.draw_battle_hud(surf, combat, mode_tag, fps)
@@ -200,9 +224,10 @@ class SoftwareRenderer:
             zavg = (w0 + w1 + w2) * 0.3333
             # Atmospheric midnight-violet belfry distance fog
             fog = clamp((zavg - 11.0) / 34.0, 0.0, 0.72)
-            r = int(clamp(rgb[0] * shade_mul * (1.0 - fog) + 18.0 * fog, 0, 255))
-            g = int(clamp(rgb[1] * shade_mul * (1.0 - fog) + 14.0 * fog, 0, 255))
-            b = int(clamp(rgb[2] * shade_mul * (1.0 - fog) + 30.0 * fog, 0, 255))
+            fr, fg, fb = getattr(self.arena, 'stage_spec', {}).get('lighting', {}).get('sw_fog_rgb', (18, 14, 30))
+            r = int(clamp(rgb[0] * shade_mul * (1.0 - fog) + fr * fog, 0, 255))
+            g = int(clamp(rgb[1] * shade_mul * (1.0 - fog) + fg * fog, 0, 255))
+            b = int(clamp(rgb[2] * shade_mul * (1.0 - fog) + fb * fog, 0, 255))
             out_list.append((zavg, ((sx0, sy0), (sx1, sy1), (sx2, sy2)), (r, g, b)))
 
     def _draw_arena(self, surf, camera, time_now):

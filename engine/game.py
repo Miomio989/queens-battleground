@@ -13,6 +13,7 @@ from engine.hud import GothicHUD
 from engine.math3d import Camera3D
 from engine.mesh import load_all_character_assets, load_character_models
 from engine.roster import CHARACTER_IDS
+from engine.stages import STAGE_IDS
 from engine.renderer_gl import OpenGLRenderer
 from engine.renderer_sw import SoftwareRenderer
 
@@ -38,7 +39,10 @@ class QueensBattlegroundApp:
         # Load all 7 sculpted character models & bespoke 3D weapons, gothic arena, audio, combat, and AI
         self.char_assets = load_all_character_assets()
         self.model_lod0, self.model_lod1, self.sword = self.char_assets["mireille"]
-        self.arena = Arena3D()
+        st_id = self.cfg.get('stage', 'saint_veronikas_belfry')
+        if st_id not in STAGE_IDS:
+            st_id = 'saint_veronikas_belfry'
+        self.arena = Arena3D(stage_id=st_id)
         self.audio = AudioEngine(muted=self.cfg["muted"])
         self.combat = CombatEngine(audio=self.audio)
         self.camera = Camera3D()
@@ -62,6 +66,7 @@ class QueensBattlegroundApp:
             "p2_pal": int(self.cfg.get("p2_palette", 1)) % len(PALETTES),
             "p1_char": p1_c,
             "p2_char": p2_c,
+            "stage": st_id,
             "paused": False,
             "pause_sel": 0,
         }
@@ -70,6 +75,7 @@ class QueensBattlegroundApp:
         self.combat.p1.set_character(p1_c)
         self.combat.p2.set_character(p2_c)
         self.combat.p1.palette_idx = self.ui_state["p1_pal"]
+        self.combat.announcer_sub = self.arena.stage_name
 
         self.running = True
         self.clock = pygame.time.Clock()
@@ -132,6 +138,17 @@ class QueensBattlegroundApp:
         save_user_config(self.cfg)
         self.audio.play("ui_palette", 0.65)
 
+    def _cycle_stage(self, delta):
+        cur = self.ui_state.get("stage", self.arena.stage_id)
+        idx = STAGE_IDS.index(cur) if cur in STAGE_IDS else 0
+        nxt = STAGE_IDS[(idx + delta) % len(STAGE_IDS)]
+        self.ui_state["stage"] = nxt
+        self.cfg["stage"] = nxt
+        self.arena.set_stage(nxt)
+        self.combat.announcer_sub = self.arena.stage_name
+        save_user_config(self.cfg)
+        self.audio.play("ui_palette", 0.65)
+
     def _start_selected_mode(self):
         cpu_vs_cpu = (self.ui_state["menu_sel"] == 1)
         self.ui_state["screen"] = "BATTLE"
@@ -144,6 +161,7 @@ class QueensBattlegroundApp:
             p1_char=self.ui_state["p1_char"],
             p2_char=self.ui_state["p2_char"],
         )
+        self.combat.announcer_sub = self.arena.stage_name
         self.audio.play("ui_confirm", 0.72)
         self.audio.set_track("battle", fade_ms=260)
 
@@ -194,6 +212,10 @@ class QueensBattlegroundApp:
                         self._cycle_character(1, 1)
                     elif k in (pygame.K_c, pygame.K_l, pygame.K_TAB):
                         self._cycle_palette(1)
+                    elif k in (pygame.K_v, pygame.K_PAGEUP):
+                        self._cycle_stage(-1)
+                    elif k in (pygame.K_b, pygame.K_PAGEDOWN):
+                        self._cycle_stage(1)
                     elif k in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
                         self._start_selected_mode()
                     elif k == pygame.K_ESCAPE:

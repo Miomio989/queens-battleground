@@ -355,6 +355,39 @@ class OpenGLRenderer:
             else:
                 self.tex_ids[key] = 0
 
+    def _get_stage_textures(self):
+        stage_id = getattr(self.arena, "stage_id", "saint_veronikas_belfry")
+        cached = self.tex_ids.get(("stage_pack", stage_id))
+        if cached is not None:
+            return cached
+        spec = getattr(self.arena, "stage_spec", None) or {}
+        tmap = spec.get("textures", {})
+        if stage_id == "saint_veronikas_belfry":
+            pack = {
+                "floor": self.tex_ids.get("arena_floor", 0),
+                "wall": self.tex_ids.get("arena_gothic", 0),
+                "trim": self.tex_ids.get("arena_bronze", self.tex_ids.get("arena_gothic", 0)),
+                "sky": self.sky_tex,
+            }
+            self.tex_ids[("stage_pack", stage_id)] = pack
+            return pack
+        pack = {}
+        for role, default_key, rep, mip in (
+            ("floor", "arena_floor", True, True),
+            ("wall", "arena_gothic", True, True),
+            ("trim", "arena_bronze", True, True),
+            ("sky", None, False, False),
+        ):
+            fname = tmap.get(role, "")
+            p = os.path.join(TEXTURES_DIR, fname) if fname else ""
+            if p and os.path.isfile(p):
+                surf = self._load_rgba_surface(p)
+                pack[role] = self._upload_surface_texture(surf, repeat=rep, mipmaps=mip)
+            else:
+                pack[role] = self.sky_tex if role == "sky" else self.tex_ids.get(default_key, 0)
+        self.tex_ids[("stage_pack", stage_id)] = pack
+        return pack
+
         for part in self.model.parts:
             p = os.path.join(TEXTURES_DIR, part.texture)
             surf = self._load_rgba_surface(p)
@@ -507,7 +540,7 @@ class OpenGLRenderer:
         gl.glDisable(GL_FOG)
         gl.glDisable(GL_CULL_FACE)
         gl.glEnable(GL_TEXTURE_2D)
-        gl.glBindTexture(GL_TEXTURE_2D, self.sky_tex)
+        gl.glBindTexture(GL_TEXTURE_2D, self._get_stage_textures()["sky"])
         if super_flash:
             gl.glColor4f(0.42, 0.14, 0.22, 1.0)
         else:
@@ -526,20 +559,38 @@ class OpenGLRenderer:
         gl.glEnable(GL_DEPTH_TEST)
 
     def _update_dynamic_lights(self, time_now):
-        """Position 4-light rig with real flickering brazier point lights in world space."""
+        """Position stage-specific 4-light rig with flickering positional point lights & linear fog."""
         gl = self.gl
-        # Cool moonlight directional key (casts wet specular reflection across flagstones & sculpts Mireille!)
-        gl.glLightfv(GL_LIGHT0, GL_POSITION, (ctypes.c_float * 4)(3.6, 8.6, 5.4, 0.0))
-        gl.glLightfv(GL_LIGHT3, GL_POSITION, (ctypes.c_float * 4)(-2.2, 4.2, 7.5, 0.0))
+        lcfg = getattr(self.arena, "stage_spec", {}).get("lighting", {})
+        amb = lcfg.get("ambient", (0.22, 0.22, 0.31))
+        kpos = lcfg.get("key_pos", (3.6, 8.6, 5.4, 0.0))
+        kamb = lcfg.get("key_ambient", (0.07, 0.08, 0.12))
+        kdif = lcfg.get("key_diffuse", (0.74, 0.77, 0.88))
+        kspc = lcfg.get("key_specular", (0.72, 0.76, 0.88))
+        pdif = lcfg.get("point_diffuse", (1.26, 0.50, 0.18))
+        pspc = lcfg.get("point_specular", (0.94, 0.42, 0.16))
+        rpos = lcfg.get("rim_pos", (-2.2, 4.2, 7.5, 0.0))
+        rdif = lcfg.get("rim_diffuse", (0.30, 0.30, 0.42))
+        fogc = lcfg.get("fog_color", (0.055, 0.048, 0.105))
 
-        # Live flickering positional warm firelight at the two rear cathedral braziers
+        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(amb[0], amb[1], amb[2], 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_POSITION, (ctypes.c_float * 4)(*kpos))
+        gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(kamb[0], kamb[1], kamb[2], 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(kdif[0], kdif[1], kdif[2], 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_SPECULAR, (ctypes.c_float * 4)(kspc[0], kspc[1], kspc[2], 1.0))
+        gl.glLightfv(GL_LIGHT3, GL_POSITION, (ctypes.c_float * 4)(*rpos))
+        gl.glLightfv(GL_LIGHT3, GL_DIFFUSE, (ctypes.c_float * 4)(rdif[0], rdif[1], rdif[2], 1.0))
+        gl.glFogf(GL_FOG_START, float(lcfg.get("fog_start", 14.0)))
+        gl.glFogf(GL_FOG_END, float(lcfg.get("fog_end", 40.0)))
+        gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(fogc[0], fogc[1], fogc[2], 1.0))
+
         if len(self.arena.braziers) >= 2:
             for idx, lid in ((0, GL_LIGHT1), (1, GL_LIGHT2)):
                 bx, by, bz = self.arena.braziers[idx]
                 flk = 0.90 + 0.14 * math.sin(time_now * 10.7 + idx * 2.1) + 0.06 * math.cos(time_now * 17.9 + idx)
                 gl.glLightfv(lid, GL_POSITION, (ctypes.c_float * 4)(bx, by + 0.72, bz, 1.0))
-                gl.glLightfv(lid, GL_DIFFUSE, (ctypes.c_float * 4)(1.28 * flk, 0.50 * flk, 0.18 * flk, 1.0))
-                gl.glLightfv(lid, GL_SPECULAR, (ctypes.c_float * 4)(0.96 * flk, 0.42 * flk, 0.16 * flk, 1.0))
+                gl.glLightfv(lid, GL_DIFFUSE, (ctypes.c_float * 4)(pdif[0] * flk, pdif[1] * flk, pdif[2] * flk, 1.0))
+                gl.glLightfv(lid, GL_SPECULAR, (ctypes.c_float * 4)(pspc[0] * flk, pspc[1] * flk, pspc[2] * flk, 1.0))
         else:
             gl.glLightfv(GL_LIGHT1, GL_POSITION, (ctypes.c_float * 4)(-4.0, 3.8, -7.5, 0.0))
             gl.glLightfv(GL_LIGHT2, GL_POSITION, (ctypes.c_float * 4)(4.0, 3.8, -7.5, 0.0))
@@ -586,6 +637,7 @@ class OpenGLRenderer:
                 combat.time_now, mode_tag,
                 p1_char=ui_state.get("p1_char", "mireille"),
                 p2_char=ui_state.get("p2_char", "isolde"),
+                stage_id=ui_state.get("stage", getattr(self.arena, "stage_id", "saint_veronikas_belfry")),
             )
         else:
             hud.draw_battle_hud(self.hud_surf, combat, mode_tag, fps)
@@ -598,7 +650,8 @@ class OpenGLRenderer:
     def _draw_cached_stage(self, key, groups, smooth_normals=False, force_up=False):
         """Compile static arena geometry ONCE into an OpenGL 1.1 display list with real vertex normals!"""
         gl = self.gl
-        display_list = self._arena_lists.get(key)
+        cache_key = (getattr(self.arena, 'stage_id', 'saint_veronikas_belfry'), key)
+        display_list = self._arena_lists.get(cache_key)
         if display_list:
             gl.glCallList(display_list)
             return
@@ -653,7 +706,7 @@ class OpenGLRenderer:
         gl.glEnd()
         if display_list:
             gl.glEndList()
-            self._arena_lists[key] = display_list
+            self._arena_lists[cache_key] = display_list
             gl.glCallList(display_list)
 
     def _draw_quad_fx(self, center, rx, ry, rz, ux, uy, uz, hw, hh, u0, v0, u1, v1, r, g, b, a):
@@ -673,28 +726,34 @@ class OpenGLRenderer:
         gl.glDisable(GL_CULL_FACE)
         gl.glEnable(GL_TEXTURE_2D)
 
-        # 1. Rain-slicked Basalt Flagstone Floor (wet stone moonlight & brazier specular sheen!)
-        gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_floor"])
-        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.68, 0.72, 0.84, 1.0))
-        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 24.0)
+        st_tex = self._get_stage_textures()
+        lcfg = getattr(self.arena, "stage_spec", {}).get("lighting", {})
+        f_sp = lcfg.get("floor_spec", (0.68, 0.72, 0.84))
+        w_sp = lcfg.get("wall_spec", (0.26, 0.25, 0.34))
+        t_sp = lcfg.get("trim_spec", (0.86, 0.70, 0.42))
+
+        # 1. Stage Floor Deck (hardware-lit display list with specular sheen)
+        gl.glBindTexture(GL_TEXTURE_2D, st_tex["floor"])
+        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(f_sp[0], f_sp[1], f_sp[2], 1.0))
+        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, float(lcfg.get("floor_shininess", 24.0)))
         self._draw_cached_stage("floor", (self.arena.floor_tris,), force_up=True)
 
-        # 2. Carved Gothic Stone Piers, Arches, Balustrade & Spires
-        gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_gothic"])
-        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.26, 0.25, 0.34, 1.0))
-        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 16.0)
+        # 2. Stage Perimeter Architecture, Piers, Arches, Balustrades & Spires
+        gl.glBindTexture(GL_TEXTURE_2D, st_tex["wall"])
+        gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(w_sp[0], w_sp[1], w_sp[2], 1.0))
+        gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, float(lcfg.get("wall_shininess", 16.0)))
         self._draw_cached_stage("stone", (self.arena.rim_tris, self.arena.pillar_tris, self.arena.spire_tris))
 
-        # 3. Patinated Antique Verdigris-Bronze Cathedral Bell & Wrought-Iron Braziers (smoothed curved normals!)
+        # 3. Sculpted Stage Centerpiece Landmarks (Bell, Skull, Sails/Helm, Angels, Throne/Crowns, World-Tree, Black Roses, Skiffs)
         if getattr(self.arena, "bell_tris", None):
-            gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids.get("arena_bronze", self.tex_ids["arena_gothic"]))
-            gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.86, 0.70, 0.42, 1.0))
-            gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 38.0)
+            gl.glBindTexture(GL_TEXTURE_2D, st_tex["trim"])
+            gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(t_sp[0], t_sp[1], t_sp[2], 1.0))
+            gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, float(lcfg.get("trim_shininess", 38.0)))
             self._draw_cached_stage("bronze", (self.arena.bell_tris,), smooth_normals=True)
 
-        # 4. Emissive Luminous Stained-Glass Cathedral Lancet Windows
+        # 4. Emissive Luminous Stained-Glass Windows & Reliquaries
         gl.glDisable(GL_LIGHTING)
-        gl.glBindTexture(GL_TEXTURE_2D, self.tex_ids["arena_gothic"])
+        gl.glBindTexture(GL_TEXTURE_2D, st_tex["wall"])
         pulse = 0.96 + 0.045 * math.sin(time_now * 1.4)
         gl.glColor4f(pulse, pulse * 0.90, pulse * 0.94, 1.0)
         gl.glBegin(GL_TRIANGLES)
@@ -731,8 +790,9 @@ class OpenGLRenderer:
                 bl = max(1e-4, math.hypot(bx, bz))
                 px, pz = bx * (self.arena.radius - 0.55) / bl, bz * (self.arena.radius - 0.55) / bl
                 flk = 0.86 + 0.14 * math.sin(time_now * 10.5 + idx * 1.7)
+                pb_c = getattr(self.arena, 'stage_spec', {}).get('weather', {}).get('pool_brazier', (1.0, 0.40, 0.11, 0.36))
                 self._draw_quad_fx((px, 0.026, pz), 1, 0, 0, 0, 0, 1, 2.75, 2.75,
-                                   0.02, 0.02, 0.48, 0.48, 1.0, 0.40, 0.11, 0.36 * flk)
+                                   0.02, 0.02, 0.48, 0.48, pb_c[0], pb_c[1], pb_c[2], pb_c[3] * flk)
             for cx_p, cz_p, r_p, rgba_p in getattr(self.arena, "glass_pools", ()):
                 self._draw_quad_fx((cx_p, 0.022, cz_p), 1, 0, 0, 0, 0, 1, r_p, r_p,
                                    0.02, 0.02, 0.48, 0.48, rgba_p[0], rgba_p[1], rgba_p[2], rgba_p[3])
@@ -920,19 +980,20 @@ class OpenGLRenderer:
                 gl.glTexCoord2f(0.98, 0.98); gl.glVertex3f(*p_br)
                 gl.glTexCoord2f(0.52, 0.98); gl.glVertex3f(*p_bl)
 
-            # 3. Organic Billowing Multi-Layer Volumetric Brazier Flames + Amber Bloom Halos (fx_atlas TR/TL!)
+            # 3. Organic Billowing Multi-Layer Volumetric Brazier Flames + Stage-Tinted Bloom Halos (fx_atlas TR/TL!)
+            wcfg = getattr(self.arena, "stage_spec", {}).get("weather", {})
+            fm = wcfg.get("flame_main", (1.00, 0.38, 0.10))
+            fc = wcfg.get("flame_core", (1.00, 0.88, 0.48))
             for idx, (bx, by, bz) in enumerate(self.arena.braziers):
                 flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.14 + math.cos(tnow * 17.3 + idx * 2.7) * 0.08
                 sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.09
-                # Soft warm bloom halo
                 self._draw_quad_fx((bx, by + 0.62, bz), rx, 0, rz, 0, 1, 0, 1.85, 1.85,
-                                   0.02, 0.02, 0.48, 0.48, 1.0, 0.38, 0.10, 0.30 + flk * 0.18)
-                # Multi-lobe turbulent fire plumes
+                                   0.02, 0.02, 0.48, 0.48, fm[0], fm[1], fm[2], 0.30 + flk * 0.18)
                 for off_x, off_y, hw, hh, rc, gc, bc, ac in (
-                    ( 0.00 + sway * 0.5, 0.66 + flk * 0.25, 0.54, 0.82 + flk * 0.3, 1.00, 0.34, 0.09, 0.80),
-                    (-0.14 - sway * 0.4, 0.54 - flk * 0.20, 0.35, 0.62 - flk * 0.2, 1.00, 0.54, 0.15, 0.72),
-                    ( 0.15 + sway * 0.4, 0.52 + flk * 0.18, 0.33, 0.58 + flk * 0.2, 1.00, 0.50, 0.14, 0.70),
-                    ( 0.01 + sway * 0.2, 0.42 + flk * 0.10, 0.28, 0.50,             1.00, 0.88, 0.48, 0.92),
+                    ( 0.00 + sway * 0.5, 0.66 + flk * 0.25, 0.54, 0.82 + flk * 0.3, fm[0], fm[1], fm[2], 0.80),
+                    (-0.14 - sway * 0.4, 0.54 - flk * 0.20, 0.35, 0.62 - flk * 0.2, fm[0], min(1.0, fm[1] * 1.25), min(1.0, fm[2] * 1.25), 0.72),
+                    ( 0.15 + sway * 0.4, 0.52 + flk * 0.18, 0.33, 0.58 + flk * 0.2, fm[0], min(1.0, fm[1] * 1.18), min(1.0, fm[2] * 1.18), 0.70),
+                    ( 0.01 + sway * 0.2, 0.42 + flk * 0.10, 0.28, 0.50,             fc[0], fc[1], fc[2], 0.92),
                 ):
                     self._draw_quad_fx((bx + rx * off_x, by + off_y, bz + rz * off_x), rx, 0, rz, 0, 1, 0,
                                        hw, hh, 0.52, 0.02, 0.98, 0.48, rc, gc, bc, ac)
@@ -1152,7 +1213,8 @@ class OpenGLRenderer:
             px, py, pz = pt[0], pt[1], pt[2]
             ca, sa = math.cos(pt[6]), math.sin(pt[6])
             sz = 0.085
-            gl.glColor4f(0.74, 0.11, 0.20, 0.88)
+            pt_c = getattr(self.arena, 'stage_spec', {}).get('weather', {}).get('petal_color', (0.74, 0.11, 0.20))
+            gl.glColor4f(pt_c[0], pt_c[1], pt_c[2], 0.88)
             gl.glVertex3f(px - rx * sz * ca, py + sz * 0.5 * sa, pz - rz * sz * ca)
             gl.glVertex3f(px + rx * sz * 0.35 * sa, py + sz * 0.6 * ca, pz + rz * sz * 0.35 * sa)
             gl.glVertex3f(px + rx * sz * ca, py - sz * 0.5 * sa, pz + rz * sz * ca)

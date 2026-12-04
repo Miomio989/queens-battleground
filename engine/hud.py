@@ -13,6 +13,7 @@ from engine.config import (
 )
 from engine.math3d import clamp
 from engine.roster import CHARACTER_IDS, ROSTER, character
+from engine.stages import get_stage_spec
 
 GOLD_LIGHT = (232, 202, 142)
 GOLD_MID = (182, 148, 92)
@@ -175,7 +176,8 @@ class GothicHUD:
     # --------------------------------------------------------------------------
     # TITLE / MAIN MENU (STRICTLY TWO OPTIONS: PLAYER VS CPU & CPU VS CPU)
     # --------------------------------------------------------------------------
-    def draw_title_menu(self, surf, selected_idx, p1_pal_idx, p2_pal_idx, time_now, mode_tag, p1_char="mireille", p2_char="isolde"):
+    def draw_title_menu(self, surf, selected_idx, p1_pal_idx, p2_pal_idx, time_now, mode_tag, p1_char="mireille", p2_char="isolde", stage_id="saint_veronikas_belfry"):
+        st_spec = get_stage_spec(stage_id)
         W, H = self.width, self.height
 
         # Atmospheric dark nocturnal vignette scrim on left for ultra-clean typography
@@ -213,7 +215,7 @@ class GothicHUD:
 
         self._draw_outlined_text(
             surf, self.fonts["title_sub"],
-            f"{ARENA_NAME}  |  v{VERSION}",
+            f"{st_spec['name']}  |  v{VERSION}",
             (mx, div_y + self._s(11)), GOLD_LIGHT, thickness=1
         )
         p1_spec = character(p1_char)
@@ -278,7 +280,7 @@ class GothicHUD:
         surf.blit(pbar, (mx, ros_y))
 
         self._draw_outlined_text(
-            surf, self.fonts["hud_small"], "ROSTER SELECT   [LEFT/RIGHT: 1P]   [Q/E: 2P]   [C: LIVERY]",
+            surf, self.fonts["hud_small"], f"ROSTER & STAGE   [L/R: 1P]  [Q/E: 2P]  [V/B: {st_spec['short']}]",
             (mx + self._s(12), ros_y + self._s(8)), GOLD_LIGHT, thickness=1
         )
 
@@ -334,7 +336,7 @@ class GothicHUD:
         pygame.draw.line(fbar, (*GOLD_MID, 185), (0, 0), (W, 0), 1)
         surf.blit(fbar, (0, H - foot_h))
 
-        controls_txt = "UP/DOWN: Mode   ENTER/J: Fight   LEFT/RIGHT: 1P   Q/E: 2P   C: Livery   F2: 480p/720p   F3: GL/SW   M: Mute"
+        controls_txt = "UP/DOWN: Mode   ENTER/J: Fight   L/R: 1P   Q/E: 2P   V/B: Stage   C: Livery   F2: 480p/720p   F3: GL/SW   M: Mute"
         self._draw_outlined_text(
             surf, self.fonts["footer"], controls_txt,
             (self._s(20), H - self._s(24)), (214, 204, 222), thickness=1
