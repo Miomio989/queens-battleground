@@ -4,10 +4,10 @@ import os
 
 VERSION = "0.00.0.8"
 GAME_TITLE = "Queen's Battleground"
-FIGHTER_NAME = "MIREILLE"
-FIGHTER_TITLE = "THE PALE CONFESSOR"
+FIGHTER_NAME = "VELIRA"
+FIGHTER_TITLE = "THE TOLLING PENITENT"
 ARENA_NAME = "SAINT VERONIKA'S BELFRY"
-WEAPON_NAME = "CARILLON"
+WEAPON_NAME = "TOLLBRAND"
 
 # Portable directory resolution (strictly inside repository folder)
 ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))

@@ -7,13 +7,13 @@ All timings are integer 60 Hz simulation frames. No new runtime dependencies.
 from copy import deepcopy
 
 ROSTER = {
-    "mireille": dict(name="MIREILLE", title="THE PALE CONFESSOR", weapon="Carillon", style="All-rounder", concept=0, speed=1.0, damage=1.0, tempo=1.0, reach=1.0, color=(205, 36, 58), hair=(56, 40, 70), cloth=(42, 23, 46), trim=(188, 148, 95)),
-    "lisette": dict(name="LISETTE", title="THE SILKEN BLADE", weapon="Silver Seam", style="Rushdown", concept=1, speed=1.16, damage=.80, tempo=.78, reach=.79, color=(128, 225, 174), hair=(105, 194, 154), cloth=(24, 29, 35), trim=(231, 229, 215)),
-    "isolde": dict(name="ISOLDE", title="THE FROST SOVEREIGN", weapon="Winter's Edge", style="Zoner", concept=2, speed=.94, damage=.96, tempo=1.08, reach=1.12, color=(122, 209, 250), hair=(159, 218, 237), cloth=(35, 87, 158), trim=(193, 217, 232)),
-    "akane": dict(name="AKANE", title="THE EMBER ONI", weapon="Cinderfall", style="Power", concept=3, speed=.83, damage=1.20, tempo=1.24, reach=1.04, color=(248, 129, 51), hair=(213, 197, 184), cloth=(160, 27, 39), trim=(209, 166, 70)),
-    "seraphine": dict(name="SERAPHINE", title="THE FALLEN DAWN", weapon="Daybreak", style="All-rounder", concept=4, speed=1.05, damage=.94, tempo=.96, reach=1.02, color=(247, 218, 132), hair=(211, 180, 94), cloth=(222, 218, 196), trim=(182, 139, 59)),
-    "nyx": dict(name="NYX", title="THE PALE REAPER", weapon="Mourning Star", style="Zoner", concept=5, speed=.91, damage=.94, tempo=1.12, reach=1.22, color=(188, 112, 245), hair=(224, 220, 237), cloth=(26, 24, 40), trim=(132, 107, 175)),
-    "vesper": dict(name="VESPER", title="THE CRIMSON COUNTESS", weapon="Rosethorn", style="Duelist", concept=6, speed=1.10, damage=.90, tempo=.86, reach=.96, color=(230, 69, 109), hair=(36, 28, 48), cloth=(100, 19, 44), trim=(179, 73, 100)),
+    "mireille": dict(name="VELIRA", title="THE TOLLING PENITENT", weapon="Tollbrand", style="All-rounder", concept=0, speed=1.0, damage=1.0, tempo=1.0, reach=1.0, color=(205, 36, 58), hair=(56, 40, 70), cloth=(42, 23, 46), trim=(188, 148, 95)),
+    "lisette": dict(name="SELVEDGE", title="THE UNRAVELLING SEAMSTRESS", weapon="Gossamer Shears", style="Rushdown", concept=1, speed=1.16, damage=.80, tempo=.78, reach=.79, color=(128, 225, 174), hair=(105, 194, 154), cloth=(24, 29, 35), trim=(231, 229, 215)),
+    "isolde": dict(name="NIVARELLE", title="THE HOARFROST REGENT", weapon="Rimefang", style="Zoner", concept=2, speed=.94, damage=.96, tempo=1.08, reach=1.12, color=(122, 209, 250), hair=(159, 218, 237), cloth=(35, 87, 158), trim=(193, 217, 232)),
+    "akane": dict(name="HOZUKI", title="THE CINDER-HORNED", weapon="Kilnbreaker", style="Power", concept=3, speed=.83, damage=1.20, tempo=1.24, reach=1.04, color=(248, 129, 51), hair=(213, 197, 184), cloth=(160, 27, 39), trim=(209, 166, 70)),
+    "seraphine": dict(name="EOSYNE", title="THE UNSET DAWN", weapon="Dawnscar", style="All-rounder", concept=4, speed=1.05, damage=.94, tempo=.96, reach=1.02, color=(247, 218, 132), hair=(211, 180, 94), cloth=(222, 218, 196), trim=(182, 139, 59)),
+    "nyx": dict(name="LETHEA", title="THE HOLLOW HARVEST", weapon="Gravewhisper", style="Zoner", concept=5, speed=.91, damage=.94, tempo=1.12, reach=1.22, color=(188, 112, 245), hair=(224, 220, 237), cloth=(26, 24, 40), trim=(132, 107, 175)),
+    "vesper": dict(name="ISAURE", title="THE BLEEDING ROSE", weapon="Briarneedle", style="Duelist", concept=6, speed=1.10, damage=.90, tempo=.86, reach=.96, color=(230, 69, 109), hair=(36, 28, 48), cloth=(100, 19, 44), trim=(179, 73, 100)),
 }
 CHARACTER_IDS = tuple(ROSTER)
 NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
