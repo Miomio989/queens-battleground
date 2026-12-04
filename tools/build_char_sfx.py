@@ -1,216 +1,339 @@
-"""Studio 64-bit DSP synthesizer & mastering builder for the 6 new fighters' signature SFX.
+"""AAA Studio 64-bit DSP Synthesizer for All 7 Fighters' Weapons, Supers & Elemental Projectiles.
 
-Generates 12 compact stereo 44.1 kHz OGG Vorbis assets in data/audio/sfx/ matching engine/roster.py:
-  - lisette_swing.ogg / lisette_super.ogg     (metallic tailoring shears snip & golden thread flurry)
-  - isolde_swing.ogg / isolde_super.ogg       (glacial estoc whistle, frost chimes & ice spire eruption)
-  - akane_swing.ogg / akane_super.ogg         (heavy iron war-maul sweep, fire roar & tectonic slam)
-  - seraphine_swing.ogg / seraphine_super.ogg (angelic wing-gust, solar blade & celestial judgment)
-  - nyx_swing.ogg / nyx_super.ogg             (curved spectral scythe reap & amethyst skull requiem)
-  - vesper_swing.ogg / vesper_super.ogg       (aristocratic rapier fleche & crimson rose maelstrom)
+Generates 29 studio-mastered stereo 44.1 kHz OGG Vorbis assets in data/audio/sfx/:
+  - Multi-take weapon swings (anti-repetition round-robin for every fighter):
+      mireille_swing_0/1, lisette_swing (+ _1), isolde_swing (+ _1), akane_swing (+ _1),
+      seraphine_swing (+ _1), nyx_swing (+ _1), vesper_swing (+ _1)
+  - Cinematic FDN-reverbed Sovereign Art super unleashes for all 7 fighters:
+      mireille_super, lisette_super, isolde_super, akane_super, seraphine_super, nyx_super, vesper_super
+  - Bespoke elemental projectile launch cues + arcane detonation:
+      proj_mireille, proj_lisette, proj_isolde, proj_akane, proj_seraphine, proj_nyx, proj_vesper, proj_impact
 """
 import math
 import os
 import sys
+import time
 import numpy as np
-from scipy.signal import butter, sosfilt
-import soundfile as sf
+from scipy import signal
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools import synth_studio as ss
+
 SFX_DIR = os.path.join(ROOT, "data", "audio", "sfx")
-SR = 44100
+SR = ss.SR
+CHAR_SFX_Q = 0.58
 
 
 def _bp(x, lo, hi, order=2):
-    sos = butter(order, [max(20.0, lo) / (SR * 0.5), min(SR * 0.48, hi) / (SR * 0.5)], btype="band", output="sos")
-    return sosfilt(sos, x)
-
-
-def _lp(x, cutoff, order=2):
-    sos = butter(order, min(SR * 0.48, cutoff) / (SR * 0.5), btype="low", output="sos")
-    return sosfilt(sos, x)
+    sos = signal.butter(order, [max(20.0, lo), min(SR * 0.46, hi)], btype="band", fs=SR, output="sos")
+    return signal.sosfilt(sos, x)
 
 
 def _hp(x, cutoff, order=2):
-    sos = butter(order, max(20.0, cutoff) / (SR * 0.5), btype="high", output="sos")
-    return sosfilt(sos, x)
+    sos = signal.butter(order, max(20.0, cutoff), btype="high", fs=SR, output="sos")
+    return signal.sosfilt(sos, x)
 
 
-def _stereo_pan(mono, pan=0.0):
-    a = (pan + 1.0) * math.pi * 0.25
-    return np.stack([mono * math.cos(a), mono * math.sin(a)], axis=1)
-
-
-def _master_and_save(st, fname, target_peak=0.78):
-    # High-pass sub-25 Hz to eliminate DC drift
-    st = np.stack([_hp(st[:, 0], 26.0, 2), _hp(st[:, 1], 26.0, 2)], axis=1)
-    # Soft analog saturation glue
-    st = np.tanh(st * 1.18) / math.tanh(1.18)
-    # Clean fade-in (3 ms) & fade-out (25 ms) for zero click
-    fi = min(len(st) // 4, int(SR * 0.003))
-    fo = min(len(st) // 3, int(SR * 0.028))
+def _master_and_save(st, fname, peak_db=-1.5, room_wet=0.22, room_rt60=0.82):
+    x = st.astype(np.float64, copy=True)
+    if room_wet > 0.0:
+        x = x + ss.fx_reverb_stereo(x, rt60=room_rt60, damp=0.38, predelay_ms=10.0, hp_hz=360.0) * room_wet
+    x[:, 0] = _hp(x[:, 0], 26.0, 2)
+    x[:, 1] = _hp(x[:, 1], 26.0, 2)
+    sos_lp = signal.butter(3, 17400.0, btype="low", fs=SR, output="sos")
+    x[:, 0] = signal.sosfilt(sos_lp, x[:, 0])
+    x[:, 1] = signal.sosfilt(sos_lp, x[:, 1])
+    x = np.tanh(x * 1.18) / math.tanh(1.18)
+    fi = min(len(x) // 6, int(SR * 0.0025))
+    fo = min(len(x) // 3, int(SR * 0.024))
     if fi > 1:
-        st[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
+        x[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
     if fo > 1:
-        st[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
-    # Remove any residual mean DC & normalize cleanly
-    st -= np.mean(st, axis=0, keepdims=True)
-    pk = float(np.max(np.abs(st)))
-    if pk > 1e-6:
-        st = st * (target_peak / pk)
+        x[-fo:] *= (np.linspace(1.0, 0.0, fo) ** 1.4)[:, None]
+    x -= np.mean(x, axis=0, keepdims=True)
+    pk = float(np.max(np.abs(x))) + 1e-12
+    x *= ss.db_to_lin(min(peak_db, -3.2)) / pk
     out_path = os.path.join(SFX_DIR, fname)
-    sf.write(out_path, st.astype(np.float32), SR, format="OGG", subtype="VORBIS")
-    print(f"Mastered {fname:22s} | {len(st)/SR:.2f}s | {os.path.getsize(out_path):6d} bytes")
-
-
-def _modal_ring(t, freqs, decays, amps, detune=1.003):
-    L = np.zeros_like(t)
-    R = np.zeros_like(t)
-    for f, d, a in zip(freqs, decays, amps):
-        env = np.exp(-t * d)
-        L += np.sin(math.tau * f * t) * env * a
-        R += np.sin(math.tau * f * detune * t + 0.35) * env * a
-    return np.stack([L, R], axis=1)
+    ss.save_ogg_vorbis(out_path, x, quality=CHAR_SFX_Q)
+    sz = os.path.getsize(out_path)
+    print(f"  + {fname:24s} | {len(x)/SR:.2f}s | {sz/1024:5.1f} KB")
+    return sz
 
 
 def build_all_character_sfx():
     os.makedirs(SFX_DIR, exist_ok=True)
     rng = np.random.default_rng(20261204)
+    tot = 0
 
-    # 1. LISETTE — Tailoring Shears Snip & Gilded Guillotine Flurry
-    t = np.arange(int(SR * 0.30)) / SR
-    n = rng.standard_normal(len(t))
-    scrape = _bp(n, 2200, 6400) * np.exp(-((t - 0.05) / 0.045) ** 2) * 0.75
-    snip_t = np.maximum(0.0, t - 0.085)
-    snip_env = (t >= 0.085).astype(np.float64)
-    snip_click = _modal_ring(snip_t, [1980, 3140, 4890, 7420], [34, 42, 55, 72], [0.55, 0.48, 0.36, 0.24]) * snip_env[:, None]
-    silk = _bp(n, 900, 3200) * np.exp(-t * 11.0) * 0.35
-    _master_and_save(_stereo_pan(scrape + silk, -0.15) + snip_click * 1.25, "lisette_swing.ogg")
+    # ------------------------------------------------------------------
+    # 0. MIREILLE — Carillon Cathedral Bell-Sword Swings & Sovereign Eclipse
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "mireille_swing_0.ogg"), (1.09, "mireille_swing_1.ogg"))):
+        n = int(SR * 0.30)
+        t = np.arange(n, dtype=np.float64) / SR
+        u = t / (n / SR)
+        fc = (2200.0 * ps) * np.exp(-t / 0.09) + 420.0
+        air_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.1, mode=1) * (np.sin(u * math.pi) ** 1.05) * 0.85
+        air_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.08, q=2.1, mode=1) * (np.sin(u * math.pi) ** 1.05) * 0.85
+        bell_ring = ss.synth_modal_bank(
+            n, [587.33 * ps, 1174.66 * ps, 1760.0 * ps, 2936.65 * ps],
+            [0.32, 0.28, 0.22, 0.16], [0.18, 0.14, 0.10, 0.07], rng, stereo_detune=1.005
+        )
+        tot += _master_and_save(np.column_stack((air_l, air_r)) + bell_ring * 0.85, fname, room_wet=0.18, room_rt60=0.65)
 
-    t = np.arange(int(SR * 0.92)) / SR
-    st = np.zeros((len(t), 2))
-    for idx, (t0, pan) in enumerate(((0.02, -0.65), (0.14, 0.65), (0.26, -0.55), (0.38, 0.55), (0.50, 0.0))):
+    n = int(SR * 1.10)
+    t = np.arange(n, dtype=np.float64) / SR
+    st = np.zeros((n, 2), dtype=np.float64)
+    # Deep cathedral bell toll + crimson eclipse sub-drop + twin steel cleaves
+    bell = ss.synth_modal_bank(
+        n, [146.83, 293.66, 349.23, 587.33, 880.0, 1479.98],
+        [0.52, 0.45, 0.36, 0.34, 0.24, 0.16], [0.75, 0.62, 0.48, 0.42, 0.30, 0.20], rng, stereo_detune=1.004
+    )
+    st += bell * 1.15
+    for t0, pan in ((0.10, -0.60), (0.34, 0.60), (0.58, 0.0)):
         dt = np.maximum(0.0, t - t0)
         m = (t >= t0).astype(np.float64)
-        pitch = 1.0 + idx * 0.07
-        ring = _modal_ring(dt, [1850 * pitch, 2980 * pitch, 4620 * pitch, 6900 * pitch],
-                           [28, 36, 44, 58], [0.5, 0.42, 0.32, 0.22]) * m[:, None]
-        swish = _bp(rng.standard_normal(len(t)), 1400, 5200) * np.exp(-dt * 18.0) * m * 0.45
-        st += ring * (1.0 if idx < 4 else 1.55) + _stereo_pan(swish, pan)
-    # Gilded shimmering finale chime
+        sub = np.sin(math.tau * np.cumsum(42.0 + 150.0 * np.exp(-dt / 0.03)) / SR) * np.exp(-dt / 0.16) * m * 0.90
+        tear = _bp(rng.standard_normal(n), 1400, 6800) * np.exp(-dt / 0.065) * m * 0.58
+        st += ss.make_stereo(tear, pan) + np.column_stack((sub, sub))
+    tot += _master_and_save(st, "mireille_super.ogg", peak_db=-1.0, room_wet=0.34, room_rt60=1.35)
+
+    # ------------------------------------------------------------------
+    # 1. LISETTE — Silver Seam Tailoring Shears Snip (2 takes) & Gilded Guillotine
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "lisette_swing.ogg"), (1.11, "lisette_swing_1.ogg"))):
+        n = int(SR * 0.30)
+        t = np.arange(n, dtype=np.float64) / SR
+        noise = rng.standard_normal(n)
+        scrape = _bp(noise, 2100 * ps, 6600 * ps) * np.exp(-((t - 0.048) / 0.042) ** 2) * 0.78
+        snip_t = np.maximum(0.0, t - 0.082)
+        m = (t >= 0.082).astype(np.float64)
+        snip = ss.synth_modal_bank(
+            n, [1980 * ps, 3140 * ps, 4890 * ps, 7420 * ps],
+            [0.55, 0.48, 0.36, 0.24], [0.032, 0.025, 0.019, 0.014], rng, stereo_detune=1.006
+        ) * np.exp(-np.maximum(0.0, 0.082 - t) * 400.0)[:, None] * m[:, None]
+        # Crisp mechanical shear snap
+        snap = _bp(rng.standard_normal(n), 3200, 9500) * np.exp(-snip_t / 0.008) * m * 0.65
+        silk = _bp(noise, 950, 3400) * np.exp(-t * 11.0) * 0.38
+        tot += _master_and_save(ss.make_stereo(scrape + silk + snap, -0.18 if vi == 0 else 0.18) + snip * 1.30, fname, room_wet=0.16, room_rt60=0.55)
+
+    n = int(SR * 0.96)
+    t = np.arange(n, dtype=np.float64) / SR
+    st = np.zeros((n, 2), dtype=np.float64)
+    for idx, (t0, pan) in enumerate(((0.02, -0.68), (0.14, 0.68), (0.26, -0.58), (0.38, 0.58), (0.50, 0.0))):
+        dt = np.maximum(0.0, t - t0)
+        m = (t >= t0).astype(np.float64)
+        pitch = 1.0 + idx * 0.075
+        ring = ss.synth_modal_bank(
+            n, [1850 * pitch, 2980 * pitch, 4620 * pitch, 6900 * pitch],
+            [0.50, 0.42, 0.32, 0.22], [0.042, 0.034, 0.026, 0.018], rng, stereo_detune=1.007
+        ) * m[:, None]
+        swish = _bp(rng.standard_normal(n), 1400, 5600) * np.exp(-dt * 18.0) * m * 0.55
+        st += ring * (1.0 if idx < 4 else 1.55) + ss.make_stereo(swish, pan)
     dt = np.maximum(0.0, t - 0.50)
     m = (t >= 0.50).astype(np.float64)
-    st += _modal_ring(dt, [1174.7, 1760.0, 2349.3, 3520.0], [5.5, 6.2, 7.5, 9.0], [0.42, 0.35, 0.28, 0.20]) * m[:, None]
-    _master_and_save(st, "lisette_super.ogg")
+    sub = np.sin(math.tau * np.cumsum(46.0 + 130.0 * np.exp(-dt / 0.025)) / SR) * np.exp(-dt / 0.18) * m * 0.85
+    chime = ss.synth_modal_bank(n, [1174.7, 1760.0, 2349.3, 3520.0], [0.42, 0.35, 0.28, 0.20], [0.22, 0.19, 0.15, 0.12], rng) * m[:, None]
+    st += chime + np.column_stack((sub, sub))
+    tot += _master_and_save(st, "lisette_super.ogg", peak_db=-1.0, room_wet=0.28, room_rt60=1.05)
 
-    # 2. ISOLDE — Glacial Estoc Whistle & Whiteout Ice Spire Coronation
-    t = np.arange(int(SR * 0.36)) / SR
-    n = rng.standard_normal(len(t))
-    whistle = np.sin(math.tau * (1850.0 * t - 950.0 * t * t)) * np.exp(-t * 14.0) * 0.38
-    frost_air = _bp(n, 3200, 9600) * np.exp(-t * 9.5) * 0.55
-    crystal = _modal_ring(t, [2093.0, 2793.8, 3729.3, 5274.0, 6644.9], [14, 18, 22, 28, 35], [0.45, 0.38, 0.32, 0.24, 0.16], detune=1.006)
-    _master_and_save(_stereo_pan(whistle + frost_air, 0.12) + crystal, "isolde_swing.ogg")
+    # ------------------------------------------------------------------
+    # 2. ISOLDE — Glacial Estoc Whistle (2 takes) & Whiteout Ice Spire
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "isolde_swing.ogg"), (0.92, "isolde_swing_1.ogg"))):
+        n = int(SR * 0.36)
+        t = np.arange(n, dtype=np.float64) / SR
+        noise = rng.standard_normal(n)
+        whistle = np.sin(math.tau * (1850.0 * ps * t - 920.0 * ps * t * t)) * np.exp(-t * 13.5) * 0.40
+        frost = _bp(noise, 3200, 9800) * np.exp(-t * 9.2) * 0.58
+        crystal = ss.synth_modal_bank(
+            n, [2093.0 * ps, 2793.8 * ps, 3729.3 * ps, 5274.0 * ps, 6644.9 * ps],
+            [0.44, 0.38, 0.32, 0.24, 0.16], [0.085, 0.068, 0.052, 0.040, 0.030], rng, stereo_detune=1.008
+        )
+        tot += _master_and_save(ss.make_stereo(whistle + frost, 0.14 if vi == 0 else -0.14) + crystal, fname, room_wet=0.24, room_rt60=0.80)
 
-    t = np.arange(int(SR * 1.00)) / SR
-    n = rng.standard_normal(len(t))
-    blizz_l = _bp(n, 700, 4800) * np.sin(math.pi * t / t[-1]) ** 0.7 * 0.45
-    blizz_r = _bp(rng.standard_normal(len(t)), 900, 5600) * np.sin(math.pi * t / t[-1]) ** 0.7 * 0.45
-    st = np.stack([blizz_l, blizz_r], axis=1)
-    # 3 surging crystalline ice-spire eruptions!
-    for t0, base_f, pan in ((0.06, 1568.0, -0.5), (0.28, 1975.5, 0.5), (0.50, 2349.3, 0.0)):
+    n = int(SR * 1.05)
+    t = np.arange(n, dtype=np.float64) / SR
+    blizz_l = _bp(rng.standard_normal(n), 750, 5200) * (np.sin(math.pi * t / t[-1]) ** 0.7) * 0.50
+    blizz_r = _bp(rng.standard_normal(n), 920, 6000) * (np.sin(math.pi * t / t[-1]) ** 0.7) * 0.50
+    st = np.column_stack((blizz_l, blizz_r))
+    for t0, bf, pan in ((0.06, 1568.0, -0.55), (0.28, 1975.5, 0.55), (0.50, 2349.3, 0.0)):
         dt = np.maximum(0.0, t - t0)
         m = (t >= t0).astype(np.float64)
-        crack = _bp(rng.standard_normal(len(t)), 1600, 8200) * np.exp(-dt * 26.0) * m * 0.75
-        sub = np.sin(math.tau * (120.0 * dt - 65.0 * dt * dt)) * np.exp(-dt * 12.0) * m * 0.65
-        spires = _modal_ring(dt, [base_f, base_f * 1.498, base_f * 2.12, base_f * 2.98],
-                             [7.5, 9.5, 12.0, 16.0], [0.48, 0.38, 0.28, 0.20], detune=1.008) * m[:, None]
-        st += spires + _stereo_pan(crack + sub, pan)
-    _master_and_save(st, "isolde_super.ogg")
+        crack = _bp(rng.standard_normal(n), 1800, 9200) * np.exp(-dt * 24.0) * m * 0.80
+        sub = np.sin(math.tau * np.cumsum(42.0 + 135.0 * np.exp(-dt / 0.025)) / SR) * np.exp(-dt / 0.16) * m * 0.78
+        spires = ss.synth_modal_bank(
+            n, [bf, bf * 1.335, bf * 1.78, bf * 2.52], [0.46, 0.38, 0.30, 0.22], [0.22, 0.18, 0.14, 0.10], rng, stereo_detune=1.009
+        ) * m[:, None]
+        st += ss.make_stereo(crack + sub, pan) + spires
+    tot += _master_and_save(st, "isolde_super.ogg", peak_db=-1.0, room_wet=0.34, room_rt60=1.25)
 
-    # 3. AKANE — Heavy Iron War-Maul Sweep & Volcanic Cataclysm Smash
-    t = np.arange(int(SR * 0.40)) / SR
-    n = rng.standard_normal(len(t))
-    maul_air = _bp(n, 90, 520) * np.exp(-((t - 0.10) / 0.085) ** 2) * 1.25
-    fire = _bp(n, 450, 3200) * np.exp(-t * 6.5) * 0.55
-    iron_thud = np.sin(math.tau * (155.0 * t - 120.0 * t * t)) * np.exp(-t * 11.5) * 0.85
-    iron_ring = _modal_ring(t, [295.0, 512.0, 842.0], [12, 16, 22], [0.42, 0.28, 0.16])
-    _master_and_save(_stereo_pan(maul_air + fire + iron_thud, 0.0) + iron_ring, "akane_swing.ogg")
+    # ------------------------------------------------------------------
+    # 3. AKANE — Cinderfall Heavy War-Maul (2 takes) & Volcanic Slam
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "akane_swing.ogg"), (0.91, "akane_swing_1.ogg"))):
+        n = int(SR * 0.42)
+        t = np.arange(n, dtype=np.float64) / SR
+        u = t / (n / SR)
+        fc = (480.0 * ps) * np.exp(-t / 0.14) + 120.0
+        whoosh_l = ss.zdf_svf(rng.standard_normal(n), fc, q=1.8, mode=1) * (np.sin(u * math.pi) ** 0.9) * 1.05
+        whoosh_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.12, q=1.8, mode=1) * (np.sin(u * math.pi) ** 0.9) * 1.05
+        sub = np.sin(math.tau * np.cumsum((55.0 + 125.0 * np.exp(-t / 0.08)) * ps) / SR) * np.sin(u * math.pi) * 0.58
+        fire = _bp(rng.standard_normal(n), 800, 3400) * np.exp(-((t - 0.16) / 0.085) ** 2) * 0.55
+        iron = ss.synth_modal_bank(n, [320 * ps, 515 * ps, 840 * ps], [0.28, 0.22, 0.16], [0.12, 0.09, 0.06], rng)
+        tot += _master_and_save(np.column_stack((whoosh_l + sub + fire, whoosh_r + sub + fire)) + iron, fname, room_wet=0.18, room_rt60=0.70)
 
-    t = np.arange(int(SR * 1.04)) / SR
-    n1 = rng.standard_normal(len(t))
-    n2 = rng.standard_normal(len(t))
-    # Rising forge charge (0..0.32s) -> Cataclysmic seismic slam at t=0.32s!
-    charge = _bp(n1, 180, 1400) * np.clip(t / 0.32, 0.0, 1.0) * (t < 0.34) * 0.55
-    dt = np.maximum(0.0, t - 0.30)
-    m = (t >= 0.30).astype(np.float64)
-    seismic = np.sin(math.tau * (135.0 * dt - 85.0 * np.minimum(dt, 0.45) ** 2)) * np.exp(-dt * 4.8) * m * 1.35
-    roar_l = _bp(n1, 120, 2400) * np.exp(-dt * 3.8) * m * 0.95
-    roar_r = _bp(n2, 160, 2800) * np.exp(-dt * 3.6) * m * 0.95
-    gong = _modal_ring(dt, [196.0, 311.1, 478.0, 740.0], [4.0, 5.2, 7.0, 10.0], [0.50, 0.35, 0.24, 0.15]) * m[:, None]
-    st = _stereo_pan(charge + seismic, 0.0) + np.stack([roar_l, roar_r], axis=1) + gong
-    _master_and_save(st, "akane_super.ogg")
+    n = int(SR * 1.12)
+    t = np.arange(n, dtype=np.float64) / SR
+    st = np.zeros((n, 2), dtype=np.float64)
+    # Charging magma roar -> tectonic war-maul slam at t=0.22s!
+    charge = _bp(rng.standard_normal(n), 180, 1400) * np.clip(t / 0.22, 0.0, 1.0) * (t < 0.24) * 0.58
+    dt = np.maximum(0.0, t - 0.22)
+    m = (t >= 0.22).astype(np.float64)
+    quake = np.sin(math.tau * np.cumsum(34.0 + 165.0 * np.exp(-dt / 0.045)) / SR) * np.exp(-dt / 0.34) * m * 1.35
+    eruption_l = _bp(rng.standard_normal(n), 120, 2600) * np.exp(-dt / 0.28) * m * 0.95
+    eruption_r = _bp(rng.standard_normal(n), 150, 2900) * np.exp(-dt / 0.28) * m * 0.95
+    anvil = ss.synth_modal_bank(n, [210, 348, 592, 960, 1520], [0.55, 0.45, 0.34, 0.24, 0.16], [0.35, 0.28, 0.22, 0.15, 0.10], rng) * m[:, None]
+    st = np.column_stack((charge + quake + eruption_l, charge + quake + eruption_r)) + anvil
+    tot += _master_and_save(st, "akane_super.ogg", peak_db=-0.9, room_wet=0.30, room_rt60=1.20)
 
-    # 4. SERAPHINE — Wing-Gust Solar Blade & Celestial Judgment Halo
-    t = np.arange(int(SR * 0.38)) / SR
-    n = rng.standard_normal(len(t))
-    wing_gust = _bp(n, 280, 1800) * np.exp(-((t - 0.07) / 0.065) ** 2) * 0.72
-    solar_slice = _modal_ring(t, [587.3, 880.0, 1318.5, 1760.0, 2637.0], [10, 12, 15, 18, 24], [0.35, 0.42, 0.36, 0.28, 0.18], detune=1.004)
-    _master_and_save(_stereo_pan(wing_gust, 0.0) + solar_slice, "seraphine_swing.ogg")
+    # ------------------------------------------------------------------
+    # 4. SERAPHINE — Daybreak Winged Holy Greatsword (2 takes) & Celestial Judgment
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "seraphine_swing.ogg"), (1.08, "seraphine_swing_1.ogg"))):
+        n = int(SR * 0.36)
+        t = np.arange(n, dtype=np.float64) / SR
+        u = t / (n / SR)
+        # Feathered angel wing-gust + golden harmonic blade hum
+        gust_l = ss.zdf_svf(rng.standard_normal(n), 320.0 + 1800.0 * np.sin(u * math.pi), q=1.9, mode=1) * (np.sin(u * math.pi) ** 1.1) * 0.85
+        gust_r = ss.zdf_svf(rng.standard_normal(n), 360.0 + 1950.0 * np.sin(u * math.pi), q=1.9, mode=1) * (np.sin(u * math.pi) ** 1.1) * 0.85
+        halo = ss.synth_modal_bank(
+            n, [523.25 * ps, 659.25 * ps, 783.99 * ps, 1046.5 * ps, 1567.98 * ps],
+            [0.36, 0.32, 0.30, 0.26, 0.18], [0.22, 0.19, 0.16, 0.13, 0.10], rng, stereo_detune=1.005
+        )
+        tot += _master_and_save(np.column_stack((gust_l, gust_r)) + halo * 0.92, fname, room_wet=0.26, room_rt60=0.90)
 
-    t = np.arange(int(SR * 1.05)) / SR
-    # Radiant celestial judgment chord bloom + descending holy light pillar burst
-    env_pad = np.sin(math.pi * np.clip(t / 1.02, 0.0, 1.0)) ** 0.8
-    choir = _modal_ring(t, [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66, 1479.98],
-                        [2.2, 2.5, 2.8, 3.2, 3.6, 4.4, 5.4],
-                        [0.36, 0.42, 0.40, 0.34, 0.30, 0.22, 0.16], detune=1.005) * (0.45 + 0.55 * env_pad[:, None])
-    dt = np.maximum(0.0, t - 0.24)
-    m = (t >= 0.24).astype(np.float64)
-    pillar = np.sin(math.tau * (165.0 * dt - 80.0 * np.minimum(dt, 0.4) ** 2)) * np.exp(-dt * 6.5) * m * 0.85
-    shimmer = _bp(rng.standard_normal(len(t)), 2600, 9200) * np.exp(-dt * 4.5) * m * 0.45
-    _master_and_save(choir + _stereo_pan(pillar, 0.0) + _stereo_pan(shimmer, 0.18), "seraphine_super.ogg")
+    n = int(SR * 1.10)
+    t = np.arange(n, dtype=np.float64) / SR
+    # Radiant harmonic beam chord + celestial solar pillar impact
+    choir = ss.synth_modal_bank(
+        n, [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5, 2093.0],
+        [0.42, 0.38, 0.44, 0.36, 0.32, 0.28, 0.22, 0.16],
+        [0.65, 0.58, 0.54, 0.46, 0.40, 0.32, 0.26, 0.18], rng, stereo_detune=1.004
+    )
+    dt = np.maximum(0.0, t - 0.18)
+    m = (t >= 0.18).astype(np.float64)
+    beam = _bp(rng.standard_normal(n), 900, 7400) * np.exp(-dt / 0.26) * m * 0.58
+    sub = np.sin(math.tau * np.cumsum(48.0 + 150.0 * np.exp(-dt / 0.03)) / SR) * np.exp(-dt / 0.24) * m * 0.95
+    st = choir * 1.15 + np.column_stack((beam + sub, beam * 0.96 + sub))
+    tot += _master_and_save(st, "seraphine_super.ogg", peak_db=-1.0, room_wet=0.38, room_rt60=1.45)
 
-    # 5. NYX — Spectral Scythe Reap & Requiem of Twin Skulls
-    t = np.arange(int(SR * 0.40)) / SR
-    n = rng.standard_normal(len(t))
-    # Sweeping hollow scythe whoosh + spectral violet crackle
-    reap = _bp(n, 260, 1350) * np.exp(-((t - 0.11) / 0.085) ** 2) * 1.05
-    wisp = _modal_ring(t, [311.1, 466.2, 659.3, 1244.5], [8.5, 11.0, 14.0, 19.0], [0.42, 0.34, 0.26, 0.18], detune=1.012)
-    crackle = _bp(n, 2400, 7200) * (np.abs(np.sin(t * 95.0)) ** 3) * np.exp(-t * 7.0) * 0.42
-    _master_and_save(_stereo_pan(reap + crackle, -0.10) + wisp, "nyx_swing.ogg")
+    # ------------------------------------------------------------------
+    # 5. NYX — Mourning Star Amethyst Skull Scythe (2 takes) & Spectral Requiem
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "nyx_swing.ogg"), (0.93, "nyx_swing_1.ogg"))):
+        n = int(SR * 0.40)
+        t = np.arange(n, dtype=np.float64) / SR
+        u = t / (n / SR)
+        # Wide sweeping curved scythe reap + eerie amethyst void whistle
+        fc = (1650.0 * ps) * np.exp(-t / 0.13) + 260.0
+        reap_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.6, mode=1) * (np.sin(u * math.pi) ** 0.95) * 0.92
+        reap_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.10, q=2.6, mode=1) * (np.sin(u * math.pi) ** 0.95) * 0.92
+        wail = np.sin(math.tau * (440.0 * ps * t + 35.0 * np.sin(math.tau * 7.5 * t) / 45.0)) * np.sin(u * math.pi) * 0.36
+        steel = ss.synth_modal_bank(n, [622.25 * ps, 932.33 * ps, 1480.0 * ps], [0.34, 0.28, 0.20], [0.16, 0.12, 0.08], rng)
+        tot += _master_and_save(np.column_stack((reap_l + wail, reap_r + wail * 0.92)) + steel, fname, room_wet=0.25, room_rt60=0.95)
 
-    t = np.arange(int(SR * 1.05)) / SR
-    n1 = rng.standard_normal(len(t))
-    n2 = rng.standard_normal(len(t))
-    # Haunting gothic pentagram tritone drone + swirling ghostly skull wails L & R!
-    drone = _modal_ring(t, [146.83, 207.65, 293.66, 415.30], [2.4, 2.8, 3.4, 4.2], [0.46, 0.40, 0.34, 0.25], detune=1.009)
-    wail_l = np.sin(math.tau * (520.0 * t + 65.0 * np.sin(t * 14.0))) * np.exp(-((t - 0.34) / 0.22) ** 2) * 0.36
-    wail_r = np.sin(math.tau * (585.0 * t - 70.0 * np.cos(t * 12.5))) * np.exp(-((t - 0.56) / 0.24) ** 2) * 0.36
-    soul_fire = np.stack([_bp(n1, 500, 3800), _bp(n2, 650, 4400)], axis=1) * np.exp(-((t - 0.48) / 0.34) ** 2)[:, None] * 0.52
-    _master_and_save(drone + np.stack([wail_l, wail_r], axis=1) + soul_fire, "nyx_super.ogg")
+    n = int(SR * 1.10)
+    t = np.arange(n, dtype=np.float64) / SR
+    # Haunting dissonant tritone void bell + spectral amethyst vortex
+    void_bell = ss.synth_modal_bank(
+        n, [155.56, 220.0, 311.13, 440.0, 622.25, 932.33, 1318.5],
+        [0.48, 0.44, 0.40, 0.34, 0.28, 0.22, 0.15],
+        [0.68, 0.56, 0.48, 0.38, 0.30, 0.22, 0.16], rng, stereo_detune=1.008
+    )
+    fc_v = 340.0 + 2600.0 * np.sin(math.pi * t / t[-1])
+    vort_l = ss.zdf_svf(rng.standard_normal(n), fc_v, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.58
+    vort_r = ss.zdf_svf(rng.standard_normal(n), fc_v * 1.14, q=3.8, mode=1) * np.sin(math.pi * t / t[-1]) * 0.58
+    sub = np.sin(math.tau * np.cumsum(38.0 + 130.0 * np.exp(-t / 0.06)) / SR) * np.exp(-t / 0.36) * 0.92
+    st = void_bell * 1.12 + np.column_stack((vort_l + sub, vort_r + sub))
+    tot += _master_and_save(st, "nyx_super.ogg", peak_db=-1.0, room_wet=0.38, room_rt60=1.45)
 
-    # 6. VESPER — Aristocratic Rapier Fleche & Crimson Rose Maelstrom
-    t = np.arange(int(SR * 0.34)) / SR
-    n = rng.standard_normal(len(t))
-    zip_f = np.sin(math.tau * (2600.0 * t - 1900.0 * t * t)) * np.exp(-t * 18.0) * 0.48
-    petal_wind = _bp(n, 1100, 5400) * np.exp(-t * 10.5) * 0.65
-    steel_ping = _modal_ring(t, [1396.9, 2217.5, 3520.0], [16, 22, 30], [0.42, 0.34, 0.24], detune=1.004)
-    _master_and_save(_stereo_pan(zip_f + petal_wind, 0.14) + steel_ping, "vesper_swing.ogg")
+    # ------------------------------------------------------------------
+    # 6. VESPER — Rosethorn Aristocratic Rapier (2 takes) & Crimson Rose Maelstrom
+    # ------------------------------------------------------------------
+    for vi, (ps, fname) in enumerate(((1.0, "vesper_swing.ogg"), (1.10, "vesper_swing_1.ogg"))):
+        n = int(SR * 0.28)
+        t = np.arange(n, dtype=np.float64) / SR
+        # Ultra-fast whistling steel foil whip + crimson satin snap
+        whip = np.sin(math.tau * (2400.0 * ps * t - 1350.0 * ps * t * t)) * np.exp(-t * 16.5) * 0.46
+        air = _bp(rng.standard_normal(n), 2400 * ps, 8800 * ps) * np.exp(-t * 14.0) * 0.65
+        foil = ss.synth_modal_bank(
+            n, [1480.0 * ps, 2349.3 * ps, 3951.0 * ps, 6271.9 * ps],
+            [0.44, 0.38, 0.28, 0.18], [0.095, 0.072, 0.052, 0.036], rng, stereo_detune=1.006
+        )
+        tot += _master_and_save(ss.make_stereo(whip + air, 0.16 if vi == 0 else -0.16) + foil, fname, room_wet=0.18, room_rt60=0.65)
 
-    t = np.arange(int(SR * 1.00)) / SR
-    n1 = rng.standard_normal(len(t))
-    n2 = rng.standard_normal(len(t))
-    # Swirling stereo-rotating crimson vortex + baroque minor stinger chords!
-    rot_l = 0.5 + 0.5 * np.sin(t * math.tau * 4.5)
-    rot_r = 0.5 + 0.5 * np.cos(t * math.tau * 4.5)
-    vortex = np.stack([
-        _bp(n1, 360, 2600) * rot_l,
-        _bp(n2, 420, 3100) * rot_r,
-    ], axis=1) * (np.sin(math.pi * t / t[-1]) ** 0.65)[:, None] * 0.78
-    baroque = _modal_ring(t, [220.0, 261.63, 329.63, 415.30, 659.25], [2.8, 3.2, 3.6, 4.2, 5.5], [0.40, 0.36, 0.34, 0.28, 0.22], detune=1.006)
-    dt = np.maximum(0.0, t - 0.52)
-    m = (t >= 0.52).astype(np.float64)
-    bloom = np.sin(math.tau * (145.0 * dt - 80.0 * np.minimum(dt, 0.35) ** 2)) * np.exp(-dt * 8.0) * m * 0.90
-    _master_and_save(vortex + baroque + _stereo_pan(bloom, 0.0), "vesper_super.ogg")
+    n = int(SR * 1.04)
+    t = np.arange(n, dtype=np.float64) / SR
+    st = np.zeros((n, 2), dtype=np.float64)
+    # 5 lightning aristocratic rapier fleches panning L/R -> crimson blood-rose blossom finale!
+    for idx, (t0, pan) in enumerate(((0.02, -0.58), (0.11, 0.58), (0.20, -0.60), (0.29, 0.60), (0.38, -0.30), (0.48, 0.0))):
+        dt = np.maximum(0.0, t - t0)
+        m = (t >= t0).astype(np.float64)
+        sc = 1.0 + idx * 0.06
+        foil = ss.synth_modal_bank(n, [1480 * sc, 2489 * sc, 4186 * sc], [0.46, 0.38, 0.28], [0.07, 0.05, 0.035], rng) * m[:, None]
+        slash = _bp(rng.standard_normal(n), 2000, 8200) * np.exp(-dt * 20.0) * m * 0.58
+        st += foil * (0.95 if idx < 5 else 1.45) + ss.make_stereo(slash, pan)
+    dt = np.maximum(0.0, t - 0.48)
+    m = (t >= 0.48).astype(np.float64)
+    rose_ch = ss.synth_modal_bank(n, [329.63, 493.88, 659.25, 987.77, 1318.5], [0.44, 0.36, 0.34, 0.26, 0.18], [0.36, 0.30, 0.26, 0.20, 0.15], rng) * m[:, None]
+    sub = np.sin(math.tau * np.cumsum(44.0 + 140.0 * np.exp(-dt / 0.03)) / SR) * np.exp(-dt / 0.22) * m * 0.90
+    st += rose_ch + np.column_stack((sub, sub))
+    tot += _master_and_save(st, "vesper_super.ogg", peak_db=-1.0, room_wet=0.32, room_rt60=1.20)
+
+    # ------------------------------------------------------------------
+    # 7. ALL 7 ELEMENTAL PROJECTILE LAUNCH CUES + ARCANE DETONATION
+    # ------------------------------------------------------------------
+    proj_specs = [
+        ("proj_mireille.ogg",  [293.66, 587.33, 880.0, 1479.98], 1200.0, 3800.0, 0.34, 1.0),
+        ("proj_lisette.ogg",   [1760.0, 2637.0, 3951.0, 5873.0], 2400.0, 7200.0, 0.30, 1.15),
+        ("proj_isolde.ogg",    [2093.0, 2960.0, 4186.0, 6271.9], 2800.0, 8800.0, 0.34, 1.0),
+        ("proj_akane.ogg",     [110.0, 220.0, 370.0, 620.0],     260.0,  2200.0, 0.38, 1.35),
+        ("proj_seraphine.ogg", [523.25, 783.99, 1046.5, 2093.0], 1600.0, 6200.0, 0.36, 1.0),
+        ("proj_nyx.ogg",       [311.13, 440.0, 622.25, 932.33],  600.0,  3400.0, 0.40, 1.1),
+        ("proj_vesper.ogg",    [659.25, 987.77, 1479.98, 2637.0], 1800.0, 6600.0, 0.32, 1.0),
+    ]
+    for fname, freqs, f_lo, f_hi, dur, drive in proj_specs:
+        n = int(SR * dur)
+        t = np.arange(n, dtype=np.float64) / SR
+        u = t / dur
+        env = (np.sin(u * math.pi) ** 0.8) * np.exp(-t / (dur * 0.58))
+        fc = f_lo + (f_hi - f_lo) * (1.0 - np.exp(-t / 0.045)) * np.exp(-t / 0.18)
+        sw_l = ss.zdf_svf(rng.standard_normal(n), fc, q=2.5, mode=1) * env * 0.85
+        sw_r = ss.zdf_svf(rng.standard_normal(n), fc * 1.10, q=2.5, mode=1) * env * 0.85
+        ring = ss.synth_modal_bank(n, freqs, [0.42, 0.34, 0.26, 0.18], [0.16, 0.13, 0.10, 0.07], rng, stereo_detune=1.007)
+        sub = np.sin(math.tau * np.cumsum(55.0 + 130.0 * np.exp(-t / 0.02)) / SR) * np.exp(-t / 0.09) * 0.55
+        st = np.tanh((np.column_stack((sw_l + sub, sw_r + sub)) + ring * 0.95) * drive)
+        tot += _master_and_save(st, fname, peak_db=-1.6, room_wet=0.24, room_rt60=0.80)
+
+    # Shared Elemental Projectile Impact Detonation
+    n = int(SR * 0.36)
+    t = np.arange(n, dtype=np.float64) / SR
+    sub = np.sin(math.tau * np.cumsum(42.0 + 185.0 * np.exp(-t / 0.018)) / SR) * np.exp(-t / 0.13) * 1.15
+    burst_l = _bp(rng.standard_normal(n), 500, 6200) * np.exp(-t / 0.055) * 0.88
+    burst_r = _bp(rng.standard_normal(n), 620, 6800) * np.exp(-t / 0.055) * 0.88
+    shimmer = ss.synth_modal_bank(n, [880.0, 1479.98, 2349.3, 3951.0], [0.38, 0.30, 0.24, 0.16], [0.16, 0.12, 0.09, 0.06], rng)
+    tot += _master_and_save(np.column_stack((sub + burst_l, sub + burst_r)) + shimmer, "proj_impact.ogg", peak_db=-1.2, room_wet=0.25, room_rt60=0.85)
+
+    print(f"Total character & projectile SFX subtotal: {tot / 1024:.1f} KB")
+    return tot
 
 
 if __name__ == "__main__":
+    t0 = time.time()
+    print("=== Queen's Battleground — AAA 7-Fighter Weapon, Super & Elemental Projectile SFX ===")
     build_all_character_sfx()
+    print(f"Completed in {time.time() - t0:.2f}s")
