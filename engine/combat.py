@@ -11,6 +11,7 @@ import random
 from engine.animations import Animator
 from engine.character_fx import emit_character_fx
 from engine.character_motion import CharacterAnimator
+from engine.facial import FacialAnimator
 from engine.roster import build_moves, character, fighter_palette
 from engine.config import ARENA_NAME, ARENA_RADIUS, FIGHTER_NAME, PALETTES, ROUND_TIME, ROUNDS_TO_WIN
 from engine.math3d import angle_diff, clamp, lerp, RAD2DEG
@@ -232,6 +233,7 @@ class Fighter:
         for move_id, data in self.moves.items():
             data["move_id"] = move_id
         self.animator = Animator() if self.character_id == "mireille" else CharacterAnimator(self.character_id, self.moves)
+        self.facial = FacialAnimator(self.character_id)
 
     @property
     def palette(self):
@@ -287,6 +289,8 @@ class Fighter:
 
         self.move_speed_local = 0.0
         self.side_speed_local = 0.0
+        if hasattr(self, 'facial'):
+            self.facial.reset()
 
     def is_attacking(self):
         return self.state in self.moves

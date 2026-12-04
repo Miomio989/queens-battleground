@@ -18,9 +18,10 @@ except ImportError:
 
 
 class SubMesh:
-    """Single material submesh with bind-pose vertices, UVs, bone weights, and triangles."""
+    """Single material submesh with bind-pose vertices, UVs, bone weights, triangles & optional 3D morphs."""
 
-    def __init__(self, name, texture, pos, norm, uv, jnt, wgt, tris, tri_rgb, double_sided=False):
+    def __init__(self, name, texture, pos, norm, uv, jnt, wgt, tris, tri_rgb,
+                 double_sided=False, morphs=None, iris_verts=None):
         self.name = name
         self.texture = texture
         self.double_sided = double_sided
@@ -33,6 +34,10 @@ class SubMesh:
         self.wgt = wgt
         self.tris = tris
         self.tri_rgb = tri_rgb
+        # Optional sparse 3D facial morph targets: {morph_name: [(vert_idx, dx, dy, dz), ...]}
+        self.morphs = morphs or {}
+        # Optional eye iris/cornea vertex indices for real-time 2D anime eye-gaze tracking
+        self.iris_verts = tuple(iris_verts) if iris_verts else ()
 
         if HAS_NUMPY:
             self.np_pos = _np.array(pos, dtype=_np.float32)
@@ -44,8 +49,17 @@ class SubMesh:
             self.np_w1 = _np.array([w[1] for w in wgt], dtype=_np.float32)[:, None]
             self.np_tris = _np.array(tris, dtype=_np.uint16)
             self.np_tri_rgb = _np.array(tri_rgb, dtype=_np.float32)
+            self.np_morphs = {}
+            for mname, entries in self.morphs.items():
+                if entries:
+                    idx_a = _np.array([e[0] for e in entries], dtype=_np.int32)
+                    del_a = _np.array([(e[1], e[2], e[3]) for e in entries], dtype=_np.float32)
+                    self.np_morphs[mname] = (idx_a, del_a)
+            self.np_iris_idx = _np.array(self.iris_verts, dtype=_np.int32) if self.iris_verts else None
         else:
             self.np_pos = None
+            self.np_morphs = {}
+            self.np_iris_idx = None
 
     def get_palette_tri_rgb(self, palette):
         """Return livery-shifted per-triangle RGB colors for software rendering."""
@@ -112,10 +126,24 @@ class RiggedModel:
             rgb_raw = raw[off:off + nt * 3]; off += nt * 3
             tri_rgb = [(rgb_raw[i], rgb_raw[i + 1], rgb_raw[i + 2]) for i in range(0, nt * 3, 3)]
 
+            # Optional sparse 3D facial morphs (packed in JSON meta for 100% QBM1 compatibility)
+            morphs_parsed = {}
+            for mname, mlist in (pm.get("morphs") or {}).items():
+                # Compact quantized mm-scale [idx, dx_mm, dy_mm, dz_mm] or float tuples
+                parsed = []
+                for entry in mlist:
+                    idx = int(entry[0])
+                    if 0 <= idx < nv:
+                        parsed.append((idx, float(entry[1]) * 1e-4, float(entry[2]) * 1e-4, float(entry[3]) * 1e-4))
+                if parsed:
+                    morphs_parsed[mname] = parsed
+            iris_verts = [int(i) for i in (pm.get("iris_verts") or ()) if 0 <= int(i) < nv]
             self.parts.append(
                 SubMesh(
                     pm["name"], pm["texture"], pos, norm, uv, jnt, wgt, tris, tri_rgb,
                     double_sided=(pm["name"] in self.DOUBLE_SIDED_MATS),
+                    morphs=morphs_parsed,
+                    iris_verts=iris_verts,
                 )
             )
 
@@ -147,21 +175,65 @@ class RiggedModel:
 
         return world_mats, skin_mats
 
-    def skin_submesh_np(self, part, skin_mats_np):
-        """Vectorized NumPy 2-bone Linear Blend Skinning."""
+    def evaluate_morphs_np(self, part, facial_weights=None, facial_gaze=(0.0, 0.0)):
+        """Apply real-time 3D facial morph targets & eye-gaze offset in NumPy (zero-copy fast path)."""
+        base_pos = part.np_pos
+        base_uv = part.np_uv
+        active_pos = False
+        if facial_weights and part.np_morphs:
+            for mname, w in facial_weights.items():
+                if w > 1e-4 and mname in part.np_morphs:
+                    if not active_pos:
+                        base_pos = base_pos.copy()
+                        active_pos = True
+                    idx_a, del_a = part.np_morphs[mname]
+                    base_pos[idx_a] += del_a * float(w)
+        gx, gy = facial_gaze if facial_gaze else (0.0, 0.0)
+        if part.np_iris_idx is not None and (abs(gx) > 1e-4 or abs(gy) > 1e-4):
+            # Subtle 3D eye-gaze iris shift on cornea UV coordinates & micro-position
+            base_uv = base_uv.copy()
+            base_uv[part.np_iris_idx, 0] -= float(gx) * 0.012
+            base_uv[part.np_iris_idx, 1] += float(gy) * 0.009
+        return base_pos, base_uv
+
+    def evaluate_morphs_py(self, part, facial_weights=None, facial_gaze=(0.0, 0.0)):
+        """Pure-Python 3D facial morph evaluation (zero third-party dependencies)."""
+        pos = part.pos
+        if facial_weights and part.morphs:
+            pos_mut = None
+            for mname, w in facial_weights.items():
+                if w > 1e-4 and mname in part.morphs:
+                    if pos_mut is None:
+                        pos_mut = [list(p) for p in pos]
+                    wf = float(w)
+                    for idx, dx, dy, dz in part.morphs[mname]:
+                        v = pos_mut[idx]
+                        v[0] += dx * wf
+                        v[1] += dy * wf
+                        v[2] += dz * wf
+            if pos_mut is not None:
+                pos = [tuple(p) for p in pos_mut]
+        return pos
+
+    def skin_submesh_np(self, part, skin_mats_np, facial_weights=None, facial_gaze=(0.0, 0.0)):
+        """Vectorized NumPy 2-bone Linear Blend Skinning with optional real-time 3D facial morphs."""
+        src_pos = part.np_pos
+        if facial_weights and part.np_morphs:
+            src_pos, _ = self.evaluate_morphs_np(part, facial_weights, (0.0, 0.0))
         m0 = skin_mats_np[part.np_j0]
         m1 = skin_mats_np[part.np_j1]
         M = m0[:, :3, :] * part.np_w0[:, :, None] + m1[:, :3, :] * part.np_w1[:, :, None]
-        out_v = _np.einsum("nij,nj->ni", M[:, :, :3], part.np_pos) + M[:, :, 3]
+        out_v = _np.einsum("nij,nj->ni", M[:, :, :3], src_pos) + M[:, :, 3]
         out_n = _np.einsum("nij,nj->ni", M[:, :, :3], part.np_norm)
         out_n /= _np.maximum(_np.linalg.norm(out_n, axis=1, keepdims=True), 1e-6)
         return out_v, out_n
 
-    def skin_submesh_py(self, part, skin_mats):
+    def skin_submesh_py(self, part, skin_mats, facial_weights=None, facial_gaze=(0.0, 0.0)):
         """Pure-Python 2-bone Linear Blend Skinning (zero third-party libs required)."""
         out_v = [None] * part.n_verts
         out_n = [None] * part.n_verts
-        pos, norm, jnt, wgt = part.pos, part.norm, part.jnt, part.wgt
+        pos = self.evaluate_morphs_py(part, facial_weights, facial_gaze) if (facial_weights and part.morphs) else part.pos
+        norm, jnt, wgt = part.norm, part.jnt, part.wgt
         for i in range(part.n_verts):
             x, y, z = pos[i]
             nx, ny, nz = norm[i]
