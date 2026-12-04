@@ -1,9 +1,13 @@
-"""Configuration, portable paths, resolution presets, and gothic fighter color palettes."""
+"""Configuration, portable paths, resolution presets, and gothic fighter color liveries."""
 import json
 import os
 
-VERSION = "0.00.0.2"
+VERSION = "0.00.0.3"
 GAME_TITLE = "Queen's Battleground"
+FIGHTER_NAME = "MIREILLE"
+FIGHTER_TITLE = "THE PALE CONFESSOR"
+ARENA_NAME = "SAINT VERONIKA'S BELFRY"
+WEAPON_NAME = "CARILLON"
 
 # Portable directory resolution (strictly inside repository folder)
 ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -14,7 +18,7 @@ TEXTURES_DIR = os.path.join(DATA_DIR, "textures")
 UI_DIR = os.path.join(DATA_DIR, "ui")
 CONFIG_PATH = os.path.join(DATA_DIR, "qb_config.json")
 
-# Resolution presets: designed for crystal readability at both 480p (PS2-era) and 720p
+# Resolution presets: engineered for crisp readability at both 480p (PS2-era) and 720p
 RES_PRESETS = [
     ("720p", 1280, 720),
     ("480p", 854, 480),
@@ -25,93 +29,102 @@ ARENA_RADIUS = 6.2
 ROUND_TIME = 60.0
 ROUNDS_TO_WIN = 2
 
-# 4 Gothic Color Palettes for Vespera (for mirror matches & customization)
-# Each palette defines per-material RGB remapping:
-#   mode="identity" -> keep original texture
-#   mode="recolor"  -> transform pixel (r,g,b) cleanly per material for crisp mirror contrast
+# 4 Aristocratic Gothic Liveries for Mireille (for instant mirror-match silhouette & hue contrast)
 PALETTES = [
     {
-        "id": "crimson",
-        "name": "CRIMSON ECLIPSE",
-        "short": "CRIMSON",
-        "hud_primary": (225, 36, 62),
-        "hud_secondary": (255, 130, 145),
-        "sword_core": (255, 35, 65),
-        "sword_edge": (215, 222, 238),
-        "sword_body": (34, 30, 42),
-        "trail_inner": (255, 220, 225),
-        "trail_outer": (225, 24, 52),
-        "aura": (235, 30, 58),
-        "mat_shift": {},  # Original authentic gothic black/crimson/indigo
+        "id": "carmine",
+        "name": "NOIR CARMINE",
+        "short": "CARMINE",
+        "hud_primary": (205, 36, 58),
+        "hud_secondary": (244, 198, 152),
+        "hud_trim": (214, 172, 108),
+        "sword_core": (215, 34, 58),
+        "sword_edge": (218, 224, 238),
+        "sword_body": (34, 32, 46),
+        "sword_trim": (182, 152, 98),
+        "trail_inner": (255, 228, 224),
+        "trail_outer": (206, 28, 54),
+        "aura": (222, 34, 58),
+        "eye_iris": (118, 114, 206),
+        "mat_shift": {},  # Signature gothic obsidian / carmine / midnight-indigo
     },
     {
-        "id": "ivory",
-        "name": "IVORY REQUIEM",
-        "short": "IVORY",
-        "hud_primary": (88, 172, 255),
-        "hud_secondary": (210, 236, 255),
-        "sword_core": (75, 185, 255),
-        "sword_edge": (235, 242, 255),
-        "sword_body": (64, 70, 96),
-        "trail_inner": (225, 245, 255),
-        "trail_outer": (55, 140, 255),
-        "aura": (80, 170, 255),
+        "id": "alabaster",
+        "name": "ALABASTER SAINT",
+        "short": "ALABASTER",
+        "hud_primary": (92, 166, 238),
+        "hud_secondary": (224, 240, 255),
+        "hud_trim": (206, 218, 238),
+        "sword_core": (86, 178, 252),
+        "sword_edge": (236, 244, 255),
+        "sword_body": (62, 70, 96),
+        "sword_trim": (210, 220, 236),
+        "trail_inner": (232, 248, 255),
+        "trail_outer": (66, 144, 242),
+        "aura": (92, 174, 255),
+        "eye_iris": (88, 178, 238),
         "mat_shift": {
-            "M_hair": ("tint", (0.78, 0.84, 0.96), (135, 142, 165)),      # Silver-platinum hair
-            "M_body": ("invert_dark", (215, 218, 232), (48, 108, 225)),   # Ivory corset + azure trim
-            "M_skirt": ("swap_red_to", (56, 132, 240), 1.45),             # Ivory/sapphire pleated skirt
-            "M_arm": ("swap_red_to", (56, 132, 240), 1.35),               # Azure-striped sleeves
-            "M_legs": ("swap_purple_to", (72, 155, 245), 1.05),           # Ice-blue striped stockings
-            "M_boots": ("tint", (1.25, 1.28, 1.45), (32, 34, 48)),        # Silver-slate boots
-            "M_accessories": ("swap_red_to", (85, 175, 255), 1.15),
+            "M_hair": ("tint", (0.76, 0.82, 0.94), (138, 144, 166)),       # Moonlit silver-platinum hair
+            "M_body": ("invert_dark", (218, 220, 232), (56, 116, 222)),    # Alabaster corset + sapphire piping
+            "M_skirt": ("swap_red_to", (62, 134, 232), 1.42),              # Ivory & sapphire velvet pleats
+            "M_arm": ("swap_red_to", (62, 134, 232), 1.34),                # Silver-slate sleeves + azure cuff
+            "M_legs": ("swap_purple_to", (82, 154, 238), 1.05),            # Glacial slate stockings
+            "M_boots": ("tint", (1.28, 1.32, 1.46), (34, 38, 52)),         # Pale silver-slate boots
+            "M_accessories": ("swap_red_to", (92, 174, 248), 1.12),
         },
     },
     {
-        "id": "amethyst",
-        "name": "AMETHYST NOCTURNE",
-        "short": "AMETHYST",
-        "hud_primary": (182, 74, 255),
-        "hud_secondary": (236, 176, 255),
-        "sword_core": (195, 68, 255),
-        "sword_edge": (230, 218, 245),
-        "sword_body": (42, 26, 56),
-        "trail_inner": (245, 215, 255),
-        "trail_outer": (165, 42, 245),
-        "aura": (185, 60, 255),
+        "id": "mourner",
+        "name": "VELVET MOURNER",
+        "short": "MOURNER",
+        "hud_primary": (166, 86, 236),
+        "hud_secondary": (232, 194, 255),
+        "hud_trim": (196, 166, 132),
+        "sword_core": (182, 74, 248),
+        "sword_edge": (226, 218, 242),
+        "sword_body": (40, 28, 56),
+        "sword_trim": (190, 156, 116),
+        "trail_inner": (244, 224, 255),
+        "trail_outer": (152, 54, 228),
+        "aura": (172, 66, 242),
+        "eye_iris": (186, 108, 236),
         "mat_shift": {
-            "M_hair": ("tint", (1.25, 0.72, 1.35), (28, 8, 36)),          # Deep violet hair
-            "M_skirt": ("swap_red_to", (185, 58, 235), 1.05),             # Royal amethyst skirt
-            "M_arm": ("swap_red_to", (185, 58, 235), 1.05),
-            "M_body": ("swap_red_to", (195, 78, 240), 1.05),
-            "M_accessories": ("swap_red_to", (225, 180, 68), 1.05),       # Gold clasps
+            "M_hair": ("tint", (1.24, 0.84, 1.28), (44, 24, 52)),          # Ash-plum lavender hair
+            "M_skirt": ("swap_red_to", (162, 62, 218), 1.04),              # Imperial plum pleats
+            "M_arm": ("swap_red_to", (162, 62, 218), 1.04),
+            "M_body": ("swap_red_to", (174, 78, 224), 1.04),
+            "M_accessories": ("swap_red_to", (212, 172, 92), 1.05),        # Tarnished brass accents
         },
     },
     {
-        "id": "sanguine",
-        "name": "SANGUINE GOLD",
-        "short": "SANGUINE",
-        "hud_primary": (242, 176, 48),
-        "hud_secondary": (255, 232, 155),
-        "sword_core": (255, 185, 38),
-        "sword_edge": (250, 236, 195),
-        "sword_body": (48, 22, 24),
-        "trail_inner": (255, 244, 196),
-        "trail_outer": (238, 138, 26),
-        "aura": (248, 168, 36),
+        "id": "relic",
+        "name": "GILDED RELIC",
+        "short": "RELIC",
+        "hud_primary": (222, 164, 62),
+        "hud_secondary": (252, 234, 176),
+        "hud_trim": (238, 198, 118),
+        "sword_core": (246, 178, 54),
+        "sword_edge": (246, 234, 202),
+        "sword_body": (46, 26, 28),
+        "sword_trim": (232, 186, 86),
+        "trail_inner": (255, 246, 208),
+        "trail_outer": (224, 134, 34),
+        "aura": (242, 166, 44),
+        "eye_iris": (218, 156, 62),
         "mat_shift": {
-            "M_hair": ("tint", (0.55, 0.42, 0.48), (12, 8, 10)),          # Raven obsidian hair
-            "M_skirt": ("swap_red_to", (235, 168, 42), 1.08),             # Baroque gold stripes
-            "M_arm": ("swap_red_to", (235, 168, 42), 1.08),
-            "M_body": ("swap_red_to", (240, 178, 52), 1.12),
-            "M_legs": ("swap_purple_to", (215, 152, 48), 1.05),
-            "M_boots": ("tint", (1.18, 0.96, 0.78), (12, 8, 4)),
+            "M_hair": ("tint", (0.50, 0.40, 0.44), (10, 8, 10)),           # Raven obsidian hair
+            "M_skirt": ("swap_red_to", (218, 156, 48), 1.06),              # Burnished antique gold pleats
+            "M_arm": ("swap_red_to", (218, 156, 48), 1.06),
+            "M_body": ("swap_red_to", (226, 168, 58), 1.10),
+            "M_legs": ("swap_purple_to", (198, 146, 56), 1.04),
+            "M_boots": ("tint", (1.16, 0.96, 0.78), (12, 8, 4)),
         },
     },
 ]
 
 
 def remap_rgb(r, g, b, rule):
-    """Apply a fast deterministic palette rule to an RGB (0..255) triple."""
+    """Apply a fast deterministic livery remap to an RGB (0..255) triple."""
     if not rule:
         return r, g, b
     mode = rule[0]
@@ -124,11 +137,10 @@ def remap_rgb(r, g, b, rule):
         )
     if mode == "swap_red_to":
         target, bright = rule[1], rule[2]
-        # Detect reddish pixels (crimson accents/stripes) and shift them to target hue
         redness = max(0, r - max(g, b))
         if redness > 18:
-            t = min(1.0, redness / 110.0)
-            lum = (0.3 * r + 0.59 * g + 0.11 * b) / 140.0
+            t = min(1.0, redness / 108.0)
+            lum = (0.3 * r + 0.59 * g + 0.11 * b) / 138.0
             nr = r * (1.0 - t) + target[0] * lum * t
             ng = g * (1.0 - t) + target[1] * lum * t
             nb = b * (1.0 - t) + target[2] * lum * t
@@ -137,9 +149,8 @@ def remap_rgb(r, g, b, rule):
                 min(255, max(0, int(ng))),
                 min(255, max(0, int(nb))),
             )
-        # Optionally lift dark gothic cloth toward ivory/silver when bright > 1.2
         if bright > 1.2 and max(r, g, b) < 115:
-            inv = (115 - (r + g + b) / 3.0) * (bright - 1.0) * 2.1
+            inv = (115 - (r + g + b) / 3.0) * (bright - 1.0) * 2.05
             return (
                 min(255, int(r + inv * 0.92)),
                 min(255, int(g + inv * 0.94)),
@@ -149,20 +160,18 @@ def remap_rgb(r, g, b, rule):
     if mode == "invert_dark":
         ivory, trim = rule[1], rule[2]
         redness = max(0, r - max(g, b))
-        # Preserve skin tones (warm bright peach: r > 155, g > 115, b > 95)
-        if r > 150 and g > 110 and b > 90 and (r - b) < 75:
+        if r > 152 and g > 112 and b > 92 and (r - b) < 76:
             return r, g, b
         if redness > 24:
-            lum = (r + g + b) / 260.0
+            lum = (r + g + b) / 255.0
             return (
                 min(255, int(trim[0] * lum)),
                 min(255, int(trim[1] * lum)),
                 min(255, int(trim[2] * lum)),
             )
-        # Convert black corset leather into aristocratic silver-ivory
         lum = (r + g + b) / 3.0
         if lum < 120:
-            k = 0.65 + (lum / 120.0) * 0.35
+            k = 0.66 + (lum / 120.0) * 0.34
             return (
                 min(255, int(ivory[0] * k)),
                 min(255, int(ivory[1] * k)),
@@ -171,7 +180,6 @@ def remap_rgb(r, g, b, rule):
         return r, g, b
     if mode == "swap_purple_to":
         target, bright = rule[1], rule[2]
-        # Preserve skin tones on upper thighs
         if r > 155 and g > 115 and b > 95 and r > b:
             return r, g, b
         purp = max(0, b - g)

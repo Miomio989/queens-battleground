@@ -1,4 +1,4 @@
-"""Compact .qbm rigged mesh loader, procedural 3D Gothic Greatsword, and fast CPU skinning."""
+"""Compact .qbm rigged mesh loader, sculptural baroque gothic greatsword ('Carillon'), and fast CPU skinning."""
 import json
 import math
 import os
@@ -6,7 +6,7 @@ import struct
 import zlib
 
 from engine.config import MODELS_DIR, remap_rgb
-from engine.math3d import mat4_identity, mat4_mul, mat4_trs
+from engine.math3d import mat4_mul, mat4_trs
 
 # Optional NumPy acceleration (gracefully falls back to fast pure Python if unavailable!)
 try:
@@ -26,16 +26,14 @@ class SubMesh:
         self.double_sided = double_sided
         self.n_verts = len(pos)
         self.n_tris = len(tris)
-        # Pure-Python tuples for zero-NumPy compatibility
-        self.pos = pos          # list of (x, y, z)
-        self.norm = norm        # list of (nx, ny, nz)
-        self.uv = uv            # list of (u, v)
-        self.jnt = jnt          # list of (b0, b1)
-        self.wgt = wgt          # list of (w0, w1) in [0..1]
-        self.tris = tris        # list of (a, b, c)
-        self.tri_rgb = tri_rgb  # list of (r, g, b)
+        self.pos = pos
+        self.norm = norm
+        self.uv = uv
+        self.jnt = jnt
+        self.wgt = wgt
+        self.tris = tris
+        self.tri_rgb = tri_rgb
 
-        # Pre-flattened arrays for ultra-fast NumPy skinning & OpenGL vertex pointers
         if HAS_NUMPY:
             self.np_pos = _np.array(pos, dtype=_np.float32)
             self.np_norm = _np.array(norm, dtype=_np.float32)
@@ -50,7 +48,7 @@ class SubMesh:
             self.np_pos = None
 
     def get_palette_tri_rgb(self, palette):
-        """Return palette-shifted per-triangle RGB colors for software rendering."""
+        """Return livery-shifted per-triangle RGB colors for software rendering."""
         rule = palette["mat_shift"].get(self.name)
         if not rule:
             return self.tri_rgb
@@ -77,7 +75,6 @@ class RiggedModel:
         self.bone_parents = [b["parent"] for b in self.bones]
         self.bind_heads = [tuple(b["head"]) for b in self.bones]
 
-        # Precompute local rest offsets from parent head -> child head
         self.local_offsets = []
         for i, b in enumerate(self.bones):
             p = b["parent"]
@@ -88,59 +85,42 @@ class RiggedModel:
             else:
                 self.local_offsets.append((hx, hy, hz))
 
-        # Unpack all submeshes cleanly
         self.parts = []
         off = 0
         for pm in meta["parts"]:
             nv = pm["n_verts"]
             nt = pm["n_tris"]
 
-            sz_pos = nv * 12
-            pos_raw = struct.unpack_from(f"<{nv * 3}f", raw, off)
-            off += sz_pos
+            pos_raw = struct.unpack_from(f"<{nv * 3}f", raw, off); off += nv * 12
             pos = [(pos_raw[i], pos_raw[i + 1], pos_raw[i + 2]) for i in range(0, nv * 3, 3)]
 
-            sz_nrm = nv * 12
-            nrm_raw = struct.unpack_from(f"<{nv * 3}f", raw, off)
-            off += sz_nrm
+            nrm_raw = struct.unpack_from(f"<{nv * 3}f", raw, off); off += nv * 12
             norm = [(nrm_raw[i], nrm_raw[i + 1], nrm_raw[i + 2]) for i in range(0, nv * 3, 3)]
 
-            sz_uv = nv * 8
-            uv_raw = struct.unpack_from(f"<{nv * 2}f", raw, off)
-            off += sz_uv
+            uv_raw = struct.unpack_from(f"<{nv * 2}f", raw, off); off += nv * 8
             uv = [(uv_raw[i], uv_raw[i + 1]) for i in range(0, nv * 2, 2)]
 
-            jnt_raw = raw[off:off + nv * 2]
-            off += nv * 2
+            jnt_raw = raw[off:off + nv * 2]; off += nv * 2
             jnt = [(jnt_raw[i], jnt_raw[i + 1]) for i in range(0, nv * 2, 2)]
 
-            wgt_raw = raw[off:off + nv * 2]
-            off += nv * 2
+            wgt_raw = raw[off:off + nv * 2]; off += nv * 2
             wgt = [(wgt_raw[i] / 255.0, wgt_raw[i + 1] / 255.0) for i in range(0, nv * 2, 2)]
 
-            tri_raw = struct.unpack_from(f"<{nt * 3}H", raw, off)
-            off += nt * 6
+            tri_raw = struct.unpack_from(f"<{nt * 3}H", raw, off); off += nt * 6
             tris = [(tri_raw[i], tri_raw[i + 1], tri_raw[i + 2]) for i in range(0, nt * 3, 3)]
 
-            rgb_raw = raw[off:off + nt * 3]
-            off += nt * 3
+            rgb_raw = raw[off:off + nt * 3]; off += nt * 3
             tri_rgb = [(rgb_raw[i], rgb_raw[i + 1], rgb_raw[i + 2]) for i in range(0, nt * 3, 3)]
 
             self.parts.append(
                 SubMesh(
-                    pm["name"],
-                    pm["texture"],
-                    pos, norm, uv, jnt, wgt, tris, tri_rgb,
+                    pm["name"], pm["texture"], pos, norm, uv, jnt, wgt, tris, tri_rgb,
                     double_sided=(pm["name"] in self.DOUBLE_SIDED_MATS),
                 )
             )
 
     def compute_skin_matrices(self, root_pos, root_yaw_deg, pose_rotations, root_offset=(0.0, 0.0, 0.0)):
-        """Compute world-space bone matrices AND skinning matrices (world * inv_bind).
-
-        pose_rotations: dict of bone_name -> (rx_deg, ry_deg, rz_deg)
-        Returns (world_mats, skin_mats) — lists of 16-float row-major matrices.
-        """
+        """Compute world-space bone matrices AND skinning matrices (world * inv_bind)."""
         wx, wy, wz = root_pos
         ox, oy, oz = root_offset
         world_mats = [None] * self.n_bones
@@ -153,17 +133,12 @@ class RiggedModel:
             rx, ry, rz = pose_rotations.get(bname, (0.0, 0.0, 0.0))
 
             if p < 0:
-                # Root bone carries world position + facing yaw + pose offset
-                m_root = mat4_trs(wx + ox, wy + oy, wz + oz, rx, root_yaw_deg + ry, rz)
-                world_mats[i] = m_root
+                world_mats[i] = mat4_trs(wx + ox, wy + oy, wz + oz, rx, root_yaw_deg + ry, rz)
             else:
-                m_loc = mat4_trs(lx, ly, lz, rx, ry, rz)
-                world_mats[i] = mat4_mul(world_mats[p], m_loc)
+                world_mats[i] = mat4_mul(world_mats[p], mat4_trs(lx, ly, lz, rx, ry, rz))
 
-            # Bind pose is pure translation by bind_head, so inv_bind is T(-hx, -hy, -hz)
             hx, hy, hz = self.bind_heads[i]
             wm = world_mats[i]
-            # Fast wm @ T(-hx, -hy, -hz): only translation column changes!
             sm = list(wm)
             sm[3] = wm[3] - (wm[0] * hx + wm[1] * hy + wm[2] * hz)
             sm[7] = wm[7] - (wm[4] * hx + wm[5] * hy + wm[6] * hz)
@@ -173,32 +148,20 @@ class RiggedModel:
         return world_mats, skin_mats
 
     def skin_submesh_np(self, part, skin_mats_np):
-        """Vectorized NumPy 2-bone Linear Blend Skinning (returns world_pos, world_norm)."""
-        # skin_mats_np: (B, 4, 4) float32
-        m0 = skin_mats_np[part.np_j0]  # (N, 4, 4)
+        """Vectorized NumPy 2-bone Linear Blend Skinning."""
+        m0 = skin_mats_np[part.np_j0]
         m1 = skin_mats_np[part.np_j1]
-        # Blended 3x4 affine transform per vertex
-        w0 = part.np_w0[:, :, None]  # (N, 1, 1)
-        w1 = part.np_w1[:, :, None]
-        M = m0[:, :3, :] * w0 + m1[:, :3, :] * w1  # (N, 3, 4)
-        R = M[:, :, :3]
-        T = M[:, :, 3]
-        v = part.np_pos
-        n = part.np_norm
-        out_v = _np.einsum("nij,nj->ni", R, v) + T
-        out_n = _np.einsum("nij,nj->ni", R, n)
-        lens = _np.linalg.norm(out_n, axis=1, keepdims=True)
-        out_n /= _np.maximum(lens, 1e-6)
+        M = m0[:, :3, :] * part.np_w0[:, :, None] + m1[:, :3, :] * part.np_w1[:, :, None]
+        out_v = _np.einsum("nij,nj->ni", M[:, :, :3], part.np_pos) + M[:, :, 3]
+        out_n = _np.einsum("nij,nj->ni", M[:, :, :3], part.np_norm)
+        out_n /= _np.maximum(_np.linalg.norm(out_n, axis=1, keepdims=True), 1e-6)
         return out_v, out_n
 
     def skin_submesh_py(self, part, skin_mats):
         """Pure-Python 2-bone Linear Blend Skinning (zero third-party libs required)."""
         out_v = [None] * part.n_verts
         out_n = [None] * part.n_verts
-        pos = part.pos
-        norm = part.norm
-        jnt = part.jnt
-        wgt = part.wgt
+        pos, norm, jnt, wgt = part.pos, part.norm, part.jnt, part.wgt
         for i in range(part.n_verts):
             x, y, z = pos[i]
             nx, ny, nz = norm[i]
@@ -226,85 +189,251 @@ class RiggedModel:
 
 
 class GothicSwordMesh:
-    """Procedural 3D Gothic Runed Greatsword ('Eclipse Cleaver') matching the concept art.
+    """Sculptural Baroque Cathedral Zweihander ('Carillon') — zero Z-fighting manifold bevels.
 
     Local coordinates (attached to R_Hand):
-      - Grip sits at origin (0, 0, 0)
-      - Pommel extends to (0, 0, -0.34)
-      - Broad gothic runed blade extends forward along +Z to z = +1.62!
-      - Blade flat faces +/-X, sharp bevel edges face +/-Y!
+      - Braided leather grip centered at (0, 0, -0.06)
+      - Gothic reliquary tear-drop pommel at z = -0.39..-0.24
+      - Swept cathedral lancet crossguard at z = 0.10..0.28
+      - Blackened ricasso with twin zweihander parrying thorns at z = 0.20..0.44
+      - Slender 6-facet hexagonal steel cathedral blade with raised inlaid fuller & spear tip to z = +1.64
     """
 
     def __init__(self):
         self.verts = []
         self.tris = []
-        self.tags = []  # "body", "edge", "core", "hilt" for crisp palette coloring
+        self.tags = []  # "body", "edge", "core", "hilt", "trim"
         self._build()
 
-    def _add_prism(self, z0, z1, x0, y0, x1, y1, tag):
-        """Add an octagonal/diamond-profile blade or hilt segment between z0 and z1."""
+    def _add_ring_loft(self, rings, seg_tags=None, cap_start=False, cap_end=False):
+        """Loft a sequence of equal-length 3D point loops with outward winding."""
+        n = len(rings[0])
         base = len(self.verts)
-        # 4-point diamond cross section at z0 and z1: +Y (top edge), +X (flat), -Y (bottom edge), -X (flat)
-        pts0 = [(0.0, y0, z0), (x0, 0.0, z0), (0.0, -y0, z0), (-x0, 0.0, z0)]
-        pts1 = [(0.0, y1, z1), (x1, 0.0, z1), (0.0, -y1, z1), (-x1, 0.0, z1)]
-        self.verts.extend(pts0)
-        self.verts.extend(pts1)
-        for k in range(4):
-            kn = (k + 1) % 4
-            a, b = base + k, base + kn
-            c, d = base + 4 + kn, base + 4 + k
-            self.tris.append((a, b, c))
-            self.tris.append((a, c, d))
-            self.tags.append(tag)
-            self.tags.append(tag)
+        for r in rings:
+            self.verts.extend(r)
+        for ri in range(len(rings) - 1):
+            r0 = base + ri * n
+            r1 = base + (ri + 1) * n
+            for k in range(n):
+                kn = (k + 1) % n
+                tag = seg_tags[k] if seg_tags else "body"
+                self.tris.append((r0 + k, r0 + kn, r1 + kn))
+                self.tris.append((r0 + k, r1 + kn, r1 + k))
+                self.tags.append(tag)
+                self.tags.append(tag)
+        if cap_start:
+            c_idx = len(self.verts)
+            cx = sum(p[0] for p in rings[0]) / n
+            cy = sum(p[1] for p in rings[0]) / n
+            cz = sum(p[2] for p in rings[0]) / n
+            self.verts.append((cx, cy, cz))
+            for k in range(n):
+                kn = (k + 1) % n
+                self.tris.append((c_idx, base + kn, base + k))
+                self.tags.append(seg_tags[k] if seg_tags else "body")
+        if cap_end:
+            c_idx = len(self.verts)
+            last = rings[-1]
+            r_last = base + (len(rings) - 1) * n
+            cx = sum(p[0] for p in last) / n
+            cy = sum(p[1] for p in last) / n
+            cz = sum(p[2] for p in last) / n
+            self.verts.append((cx, cy, cz))
+            for k in range(n):
+                kn = (k + 1) % n
+                self.tris.append((c_idx, r_last + k, r_last + kn))
+                self.tags.append(seg_tags[k] if seg_tags else "body")
 
-    def _add_box(self, cx, cy, cz, hx, hy, hz, tag):
-        b = len(self.verts)
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                for sz in (-1, 1):
-                    self.verts.append((cx + sx * hx, cy + sy * hy, cz + sz * hz))
-        faces = [
-            (0, 1, 3, 2), (4, 6, 7, 5),
-            (0, 4, 5, 1), (2, 3, 7, 6),
-            (0, 2, 6, 4), (1, 5, 7, 3),
+    def _oval_ring(self, z, rx, ry, cx=0.0, cy=0.0, n=6):
+        pts = []
+        for k in range(n):
+            a = k * (math.pi * 2.0 / n)
+            pts.append((cx + math.cos(a) * rx, cy + math.sin(a) * ry, z))
+        return pts
+
+    def _hex_blade_ring(self, z, full_x, full_y, edge_y):
+        """True 6-point hexagonal beveled sword blade cross section (0..5):
+        0: +Y sharp razor edge     (0, +edge_y)
+        1: +X upper fuller ridge   (+full_x, +full_y)
+        2: +X lower fuller ridge   (+full_x, -full_y)
+        3: -Y sharp razor edge     (0, -edge_y)
+        4: -X lower fuller ridge   (-full_x, -full_y)
+        5: -X upper fuller ridge   (-full_x, +full_y)
+        Segments: 0->1 (edge), 1->2 (body fuller), 2->3 (edge), 3->4 (edge), 4->5 (body fuller), 5->0 (edge)
+        """
+        return [
+            (0.0, edge_y, z),
+            (full_x, full_y, z),
+            (full_x, -full_y, z),
+            (0.0, -edge_y, z),
+            (-full_x, -full_y, z),
+            (-full_x, full_y, z),
         ]
-        for f0, f1, f2, f3 in faces:
-            self.tris.append((b + f0, b + f1, b + f2))
-            self.tris.append((b + f0, b + f2, b + f3))
-            self.tags.append(tag)
-            self.tags.append(tag)
+
+    def _add_curved_arm(self, spine_pts, radii_xy, tag_top="body", tag_tip="trim"):
+        """Sculpt a graceful tapered 4-sided gothic quillon / thorn along a 3D curve."""
+        rings = []
+        for idx, ((cx, cy, cz), (rx, ry)) in enumerate(zip(spine_pts, radii_xy)):
+            # Tangent in YZ plane (crossguard curves in Y-Z!)
+            if idx == 0:
+                ty = spine_pts[1][1] - cy
+                tz = spine_pts[1][2] - cz
+            elif idx == len(spine_pts) - 1:
+                ty = cy - spine_pts[idx - 1][1]
+                tz = cz - spine_pts[idx - 1][2]
+            else:
+                ty = spine_pts[idx + 1][1] - spine_pts[idx - 1][1]
+                tz = spine_pts[idx + 1][2] - spine_pts[idx - 1][2]
+            tl = max(1e-5, math.hypot(ty, tz))
+            ny, nz = -tz / tl, ty / tl  # perpendicular in YZ
+            rings.append([
+                (cx + rx, cy, cz),
+                (cx, cy + ny * ry, cz + nz * ry),
+                (cx - rx, cy, cz),
+                (cx, cy - ny * ry, cz - nz * ry),
+            ])
+        tags = [tag_top, tag_tip, tag_top, tag_tip]
+        self._add_ring_loft(rings, seg_tags=tags, cap_start=True, cap_end=True)
 
     def _build(self):
-        # 1. Sleek two-handed gothic hilt & blood-ruby pommel
-        self._add_prism(-0.28, 0.12, 0.017, 0.020, 0.019, 0.022, "hilt")
-        self._add_prism(-0.37, -0.28, 0.010, 0.012, 0.032, 0.035, "core")
+        # 1. Gothic Reliquary Tear-Drop Pommel (z = -0.39 .. -0.23)
+        pom_rings = [
+            self._oval_ring(-0.39, 0.002, 0.002),
+            self._oval_ring(-0.35, 0.022, 0.026),
+            self._oval_ring(-0.30, 0.028, 0.034),
+            self._oval_ring(-0.25, 0.017, 0.020),
+        ]
+        self._add_ring_loft(pom_rings, seg_tags=["trim", "body", "trim", "trim", "body", "trim"])
+        # Faceted crimson pommel jewel inset protruding cleanly at z=-0.32
+        gem_pom = [
+            self._oval_ring(-0.345, 0.004, 0.004, n=4),
+            self._oval_ring(-0.315, 0.031, 0.018, n=4),
+            self._oval_ring(-0.285, 0.004, 0.004, n=4),
+        ]
+        self._add_ring_loft(gem_pom, seg_tags=["core"] * 4)
 
-        # 2. Refined Gothic winged crossguard (sleek BlazBlue / DMC / concept-art silhouette!)
-        self._add_box(0.0, 0.0, 0.15, 0.030, 0.165, 0.034, "body")
-        # Swept-forward gothic guard fangs
-        self._add_box(0.0, 0.155, 0.21, 0.018, 0.028, 0.075, "edge")
-        self._add_box(0.0, -0.155, 0.21, 0.018, 0.028, 0.075, "edge")
-        # Glowing Blood Ruby core gem in crossguard center
-        self._add_box(0.0, 0.0, 0.17, 0.040, 0.046, 0.040, "core")
+        # 2. Braided Two-Handed Leather Grip with Antique Brass Collars (z = -0.25 .. 0.11)
+        grip_rings = [
+            self._oval_ring(-0.25, 0.016, 0.020),
+            self._oval_ring(-0.14, 0.014, 0.018),
+            self._oval_ring(-0.08, 0.017, 0.021),
+            self._oval_ring(-0.04, 0.015, 0.019),
+            self._oval_ring(0.06, 0.016, 0.020),
+            self._oval_ring(0.11, 0.020, 0.025),
+        ]
+        self._add_ring_loft(grip_rings, seg_tags=["hilt"] * 6)
+        # Central antique-gold grip ferrule band
+        ring_band = [
+            self._oval_ring(-0.095, 0.0185, 0.0225),
+            self._oval_ring(-0.065, 0.0185, 0.0225),
+        ]
+        self._add_ring_loft(ring_band, seg_tags=["trim"] * 6, cap_start=True, cap_end=True)
 
-        # 3. Sleek broad gothic greatsword blade — dark obsidian fuller + razor steel edges
-        self._add_prism(0.18, 0.38, 0.022, 0.108, 0.019, 0.092, "body")
-        # Glowing crimson rune vein running up the blade center!
-        self._add_box(0.0, 0.0, 0.72, 0.021, 0.022, 0.44, "core")
-        # Main broadsword blade shaft
-        self._add_prism(0.38, 1.24, 0.019, 0.088, 0.016, 0.078, "edge")
-        # Dark obsidian inner core panel on blade
-        self._add_box(0.0, 0.0, 0.80, 0.020, 0.042, 0.36, "body")
-        # Razor tapered spear-tip
-        self._add_prism(1.24, 1.60, 0.016, 0.078, 0.002, 0.003, "edge")
+        # 3. Sculpted Cathedral Crossguard Collar & Faceted Crimson Reliquary Crest (z = 0.11 .. 0.21)
+        collar = [
+            self._oval_ring(0.11, 0.024, 0.042),
+            self._oval_ring(0.155, 0.030, 0.056),
+            self._oval_ring(0.205, 0.024, 0.046),
+            self._oval_ring(0.235, 0.017, 0.044),
+        ]
+        self._add_ring_loft(collar, seg_tags=["trim", "body", "trim", "trim", "body", "trim"])
+        # Proud diamond reliquary jewel on both flats of the crossguard (ZERO overlap!)
+        crest_gem = [
+            self._oval_ring(0.125, 0.006, 0.006, n=4),
+            self._oval_ring(0.160, 0.036, 0.028, n=4),
+            self._oval_ring(0.195, 0.006, 0.006, n=4),
+        ]
+        self._add_ring_loft(crest_gem, seg_tags=["core"] * 4)
 
-        # Compute base & tip reference points for slash ribbon trails!
-        self.base_local = (0.0, 0.0, 0.22)
-        self.tip_local = (0.0, 0.0, 1.62)
+        # 4. Swept Gothic Lancet Arch Quillons (both +Y and -Y, curving forward with razor finials!)
+        for sgn in (1.0, -1.0):
+            quillon_spine = [
+                (0.0, sgn * 0.036, 0.155),
+                (0.0, sgn * 0.105, 0.150),
+                (0.0, sgn * 0.168, 0.185),
+                (0.0, sgn * 0.210, 0.248),
+                (0.0, sgn * 0.195, 0.305),
+            ]
+            quillon_r = [
+                (0.022, 0.024),
+                (0.019, 0.021),
+                (0.016, 0.018),
+                (0.012, 0.014),
+                (0.002, 0.003),
+            ]
+            self._add_curved_arm(quillon_spine, quillon_r, tag_top="body", tag_tip="trim")
+
+            # Zweihander Gothic Parrying Thorns (Parierhaken) flaring out at z = 0.34..0.44!
+            lug_spine = [
+                (0.0, sgn * 0.040, 0.365),
+                (0.0, sgn * 0.088, 0.395),
+                (0.0, sgn * 0.118, 0.455),
+            ]
+            lug_r = [(0.013, 0.014), (0.010, 0.012), (0.002, 0.002)]
+            self._add_curved_arm(lug_spine, lug_r, tag_top="body", tag_tip="edge")
+
+        # 5. True 6-Facet Hexagonal Cathedral Greatblade (Ricasso -> Tapered Waist -> Broad Blade -> Spear Tip)
+        # Segment tags around hex ring: 0-1 edge, 1-2 fuller body, 2-3 edge, 3-4 edge, 4-5 fuller body, 5-0 edge
+        ricasso_tags = ["body", "body", "body", "body", "body", "body"]
+        blade_tags = ["edge", "body", "edge", "edge", "body", "edge"]
+
+        # Blackened ricasso neck (z = 0.23 .. 0.42)
+        ric_rings = [
+            self._hex_blade_ring(0.23, 0.016, 0.022, 0.046),
+            self._hex_blade_ring(0.37, 0.016, 0.022, 0.050),
+            self._hex_blade_ring(0.43, 0.017, 0.026, 0.072),
+        ]
+        self._add_ring_loft(ric_rings, seg_tags=ricasso_tags)
+
+        # Main razor-beveled gothic greatblade (z = 0.43 .. 1.64) — slender, noble, deadly!
+        blade_rings = [
+            self._hex_blade_ring(0.43, 0.017, 0.026, 0.072),
+            self._hex_blade_ring(0.68, 0.016, 0.025, 0.068),
+            self._hex_blade_ring(0.98, 0.015, 0.023, 0.076),  # Subtle gothic swell near percussion point
+            self._hex_blade_ring(1.28, 0.013, 0.018, 0.064),
+            self._hex_blade_ring(1.48, 0.009, 0.010, 0.036),
+            self._hex_blade_ring(1.64, 0.001, 0.001, 0.002),  # Needle-sharp spear tip
+        ]
+        self._add_ring_loft(blade_rings, seg_tags=blade_tags, cap_end=True)
+
+        # 6. Raised Liturgical Crimson-Light Fuller Vein (strictly offset proud of fuller face -> ZERO Z-fighting!)
+        for side_x in (1.0, -1.0):
+            # Thin raised faceted ridge sitting cleanly at x = side_x * 0.0185 (proud of blade's 0.015..0.017!)
+            vein_rings = []
+            for z, wy, px in (
+                (0.25, 0.002, 0.0170),
+                (0.32, 0.010, 0.0195),
+                (0.75, 0.009, 0.0188),
+                (1.12, 0.007, 0.0165),
+                (1.26, 0.001, 0.0138),
+            ):
+                vein_rings.append([
+                    (side_x * (px - 0.0025), wy, z),
+                    (side_x * px, 0.0, z),
+                    (side_x * (px - 0.0025), -wy, z),
+                ])
+            n_v = 3
+            base = len(self.verts)
+            for r in vein_rings:
+                self.verts.extend(r)
+            for ri in range(len(vein_rings) - 1):
+                r0 = base + ri * n_v
+                r1 = base + (ri + 1) * n_v
+                for k in range(2):
+                    if side_x > 0:
+                        self.tris.append((r0 + k, r0 + k + 1, r1 + k + 1))
+                        self.tris.append((r0 + k, r1 + k + 1, r1 + k))
+                    else:
+                        self.tris.append((r0 + k, r1 + k + 1, r0 + k + 1))
+                        self.tris.append((r0 + k, r1 + k, r1 + k + 1))
+                    self.tags.append("core")
+                    self.tags.append("core")
+
+        self.base_local = (0.0, 0.0, 0.24)
+        self.tip_local = (0.0, 0.0, 1.65)
 
     def transform(self, hand_world_mat):
-        """Transform sword vertices + base/tip into world space using R_Hand matrix."""
+        """Transform Carillon vertices + base/tip into world space using R_Hand matrix."""
         m = hand_world_mat
         out_v = [
             (
@@ -332,21 +461,22 @@ class GothicSwordMesh:
         core = palette["sword_core"]
         if overdrive:
             core = (
-                min(255, core[0] + 60),
-                min(255, core[1] + 45),
+                min(255, core[0] + 65),
+                min(255, core[1] + 55),
                 min(255, core[2] + 45),
             )
         cmap = {
             "body": palette["sword_body"],
             "edge": palette["sword_edge"],
             "core": core,
-            "hilt": (36, 20, 26),
+            "hilt": (36, 22, 28),
+            "trim": palette.get("sword_trim", (184, 154, 102)),
         }
         return [cmap[t] for t in self.tags]
 
 
 def load_character_models():
-    """Load LOD0 (OpenGL) and LOD1 (Software) rigged Vespera models."""
+    """Load LOD0 (OpenGL) and LOD1 (Software) rigged Mireille models + Carillon greatsword."""
     lod0 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod0.qbm"))
     lod1 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod1.qbm"))
     sword = GothicSwordMesh()
