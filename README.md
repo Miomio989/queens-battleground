@@ -5,6 +5,8 @@
 The implementation shall stay minimal, with just two options in main menu: Player vs CPU, and CPU vs CPU. It has just one single character (with color options when it fights against itself), and just one arena - think of it as a demo version or early pre-alpha, or a free distributed version of shareware videogame.
 
 The constraints: 
+- Keep the game being launchable by qb.py (by double click in any Windows 10 where Python is installed), after the repository's zip were downloaded and unpacked into a folder anywhere on the PC. The game is portable, any data can only be stored in its folder's subfolders and nowhere else on the hard drive nor the system.
+- The game's graphics are designed speciically to be visible properly even if it's run in 480p resolution, as in PS2-era (though it is currently running in 720p)
 - Up to 10 megabytes in maximum size
 - Up to 100k lines of code
 - You can write in this repository, and can delete obsolete resources if there any
@@ -22,4 +24,4 @@ The sources of inspiration (DON'T do plagiarism: this is just the examples):
 The project is old-school as in 2000s, and is being developed with consideration of the typical preferences of console and mobile gamers from East Asia region (South Korea, Japan), though the language stays English and only English. Do everything as they do in the Japan-made console games for PS3/PS4/PS Vita, (as the opposite to the westerners' preferences and expectation). All characters are female (think Queen's Blade or Touhou Project, or a typical gacha genre game).
 
 The artistic references (concept art images of the project) of the project are stored in ./concept subfolder. (May also be placed in a zip from that folder)
-For the very first version, use the model from char.zip in ./input to implement the available character.
+For the very first version, use the model from char.zip in ./input to implement the available character. Do NOT store any game data in ./input - it just a path for pre-made resources.
