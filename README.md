@@ -1,5 +1,8 @@
 **Changelog:**
 
+v0.00.0.13 (in progress):
+- Work session: "Dark Cinematic" remaster. Goal: a darker, more oppressive and cinematic atmosphere in the spirit of Demon's Souls / Dark Souls / Legacy of Kain / Heretic, while keeping the vibrant anime stylisation. Steps are appended below as they land.
+
 v0.00.0.12 (in progress):
 - Work session: studio-grade OST pass, anime character remodel pass, diversified movesets with physically-driven choreography, cinematic render pass. Details are appended below as each step lands.
 
