@@ -214,18 +214,18 @@ class OpenGLRenderer:
         gl.glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
         gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
 
-        # Cool silver-moonlight global ambient + key light + warm brazier-crimson rim backlight!
-        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(0.40, 0.37, 0.46, 1.0))
+        # Balanced PS3-era silver-moonlight key + warm brazier-crimson rim (rich shading, zero blown-out skin!)
+        gl.glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (ctypes.c_float * 4)(0.28, 0.26, 0.34, 1.0))
 
         gl.glEnable(GL_LIGHT0)
-        gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(0.16, 0.15, 0.22, 1.0))
-        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.96, 0.93, 0.98, 1.0))
-        gl.glLightfv(GL_LIGHT0, GL_SPECULAR, (ctypes.c_float * 4)(0.85, 0.88, 1.0, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_AMBIENT, (ctypes.c_float * 4)(0.08, 0.08, 0.12, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_DIFFUSE, (ctypes.c_float * 4)(0.74, 0.72, 0.78, 1.0))
+        gl.glLightfv(GL_LIGHT0, GL_SPECULAR, (ctypes.c_float * 4)(0.54, 0.58, 0.68, 1.0))
 
         gl.glEnable(GL_LIGHT1)
-        gl.glLightfv(GL_LIGHT1, GL_AMBIENT, (ctypes.c_float * 4)(0.05, 0.02, 0.02, 1.0))
-        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.78, 0.26, 0.22, 1.0))
-        gl.glLightfv(GL_LIGHT1, GL_SPECULAR, (ctypes.c_float * 4)(0.45, 0.16, 0.14, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_AMBIENT, (ctypes.c_float * 4)(0.03, 0.01, 0.01, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_DIFFUSE, (ctypes.c_float * 4)(0.54, 0.22, 0.18, 1.0))
+        gl.glLightfv(GL_LIGHT1, GL_SPECULAR, (ctypes.c_float * 4)(0.36, 0.15, 0.12, 1.0))
 
         gl.glFogi(GL_FOG_MODE, GL_LINEAR_FOG)
         gl.glFogf(GL_FOG_START, 15.0)
@@ -495,7 +495,21 @@ class OpenGLRenderer:
         tint_b = min(1.8, 1.0 + flash * 0.8)
         gl.glColor4f(tint_r, tint_g, tint_b, 1.0)
 
+        mat_spec = {
+            "M_head":        ((0.06, 0.05, 0.06, 1.0), 10.0),
+            "M_hair":        ((0.35, 0.36, 0.52, 1.0), 28.0),
+            "M_body":        ((0.18, 0.16, 0.22, 1.0), 18.0),
+            "M_skirt":       ((0.14, 0.12, 0.16, 1.0), 14.0),
+            "M_lace":        ((0.08, 0.08, 0.10, 1.0), 10.0),
+            "M_arm":         ((0.16, 0.15, 0.20, 1.0), 18.0),
+            "M_legs":        ((0.12, 0.10, 0.16, 1.0), 14.0),
+            "M_boots":       ((0.36, 0.34, 0.44, 1.0), 32.0),
+            "M_accessories": ((0.62, 0.64, 0.76, 1.0), 44.0),
+        }
         for part in self.model.parts:
+            sp_rgba, sp_shin = mat_spec.get(part.name, ((0.18, 0.18, 0.24, 1.0), 16.0))
+            gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(*sp_rgba))
+            gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, sp_shin)
             if HAS_NUMPY:
                 wv, wn = self.model.skin_submesh_np(part, skin_mats_np)
                 v_ptr, n_ptr = wv.ctypes.data, wn.ctypes.data

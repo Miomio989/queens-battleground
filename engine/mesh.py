@@ -58,7 +58,7 @@ class SubMesh:
 class RiggedModel:
     """25-bone rigged 3D character loaded from .qbm with fast hierarchical FK + LBS skinning."""
 
-    DOUBLE_SIDED_MATS = {"M_hair", "M_skirt", "M_lace"}
+    DOUBLE_SIDED_MATS = {"M_hair", "M_skirt", "M_lace", "M_accessories"}
 
     def __init__(self, path):
         with open(path, "rb") as f:
