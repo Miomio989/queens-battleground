@@ -207,6 +207,8 @@ def load_user_config():
         "muted": False,
         "p1_palette": 0,
         "p2_palette": 1,
+        "p1_char": "mireille",
+        "p2_char": "isolde",
     }
     try:
         if os.path.isfile(CONFIG_PATH):

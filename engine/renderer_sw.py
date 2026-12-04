@@ -24,7 +24,7 @@ class SoftwareRenderer:
 
     NAME = "SW"
 
-    def __init__(self, width, height, model_lod1, sword_mesh, arena):
+    def __init__(self, width, height, model_lod1, sword_mesh, arena, char_assets=None):
         self.width = width
         self.height = height
         self.model = model_lod1
@@ -32,6 +32,11 @@ class SoftwareRenderer:
         self.arena = arena
         self.screen = pygame.display.set_mode((width, height))
         self._palette_cache = {}
+        self.char_assets = {}
+        if char_assets:
+            for cid, (_m0, m1, wep) in char_assets.items():
+                self.char_assets[cid] = (m1, wep)
+        self.char_assets.setdefault("mireille", (model_lod1, sword_mesh))
         self._sky_raw = None
         self._sky_surf = None
         self._fx_surf = None
@@ -69,8 +74,16 @@ class SoftwareRenderer:
             self._sky_surf = sky
         self._fx_surf = pygame.Surface((W, H), pygame.SRCALPHA)
 
-    def _get_part_colors(self, palette_idx, part, palette):
-        key = (palette_idx, part.name)
+    def _get_char_asset(self, char_id):
+        pair = self.char_assets.get(char_id)
+        if pair is None:
+            _m0, m1, wep = load_character_asset(char_id)
+            pair = (m1, wep)
+            self.char_assets[char_id] = pair
+        return pair
+
+    def _get_part_colors(self, palette_idx, part, palette, char_id="mireille"):
+        key = (char_id, palette_idx, part.name)
         cols = self._palette_cache.get(key)
         if cols is None:
             cols = part.get_palette_tri_rgb(palette)
@@ -146,7 +159,9 @@ class SoftwareRenderer:
         if ui_state["screen"] == "TITLE":
             hud.draw_title_menu(
                 surf, ui_state["menu_sel"], ui_state["p1_pal"], ui_state["p2_pal"],
-                combat.time_now, mode_tag
+                combat.time_now, mode_tag,
+                p1_char=ui_state.get("p1_char", "mireille"),
+                p2_char=ui_state.get("p2_char", "isolde"),
             )
         else:
             hud.draw_battle_hud(surf, combat, mode_tag, fps)
@@ -393,6 +408,8 @@ class SoftwareRenderer:
 
     def _enqueue_fighter(self, f, camera, poly_queue, light_dir, title_mode, time_now, dt):
         W, H = self.width, self.height
+        char_id = getattr(f, "character_id", "mireille")
+        model, weapon = self._get_char_asset(char_id)
         state_norm = f.state_frames / float(max(1, f.state_total))
         yaw_vel = (f.yaw - f.prev_yaw) * 60.0
         pose, root_off = f.animator.evaluate(
@@ -400,7 +417,7 @@ class SoftwareRenderer:
             f.move_speed_local, f.side_speed_local, f.vy, yaw_vel,
             title_mode=title_mode,
         )
-        world_mats, skin_mats = self.model.compute_skin_matrices(
+        world_mats, skin_mats = model.compute_skin_matrices(
             (f.x, f.y, f.z), f.yaw * (180.0 / math.pi), pose, root_offset=root_off
         )
         f.last_world_mats = world_mats
@@ -419,13 +436,13 @@ class SoftwareRenderer:
         rage_glow = 1.0 if f.rage >= 99.0 else 0.0
 
         skin_mats_np = _np.array(skin_mats, dtype=_np.float32).reshape(-1, 4, 4) if HAS_NUMPY else None
-        for part in self.model.parts:
-            part_cols = self._get_part_colors(f.palette_idx, part, pal)
+        for part in model.parts:
+            part_cols = self._get_part_colors(f.palette_idx, part, pal, char_id=char_id)
             if HAS_NUMPY:
-                wv, _ = self.model.skin_submesh_np(part, skin_mats_np)
+                wv, _ = model.skin_submesh_np(part, skin_mats_np)
                 wv_list = wv.tolist()
             else:
-                wv_list, _ = self.model.skin_submesh_py(part, skin_mats)
+                wv_list, _ = model.skin_submesh_py(part, skin_mats)
 
             proj = [None] * len(wv_list)
             for i, (vx, vy, vz) in enumerate(wv_list):
@@ -487,18 +504,18 @@ class SoftwareRenderer:
                 poly_queue.append((zavg, 0, ((ax, ay), (bx, by), (cx_, cy_)), (r, g, b)))
 
         # Crisp 3D-projected anime facial features right on Mireille's head!
-        head_idx = self.model.bone_index["Head"]
+        head_idx = model.bone_index["Head"]
         self._enqueue_face_features(world_mats[head_idx], camera, poly_queue, pal, flash)
 
         # Sculpted Baroque Cathedral Zweihander ('Carillon') attached to R_Hand (ZERO wireframe outlines!)
-        r_hand_idx = self.model.bone_index["R_Hand"]
+        r_hand_idx = model.bone_index["R_Hand"]
         hand_mat = world_mats[r_hand_idx]
-        sw_verts, w_base, w_tip = self.sword.transform(hand_mat)
+        sw_verts, w_base, w_tip = weapon.transform(hand_mat)
         f.record_sword_trail(w_base, w_tip)
-        sw_cols = self.sword.get_colors(pal, overdrive=(f.rage >= 99.0))
+        sw_cols = weapon.get_colors(pal, overdrive=(f.rage >= 99.0))
 
         sw_proj = [camera.project(v, W, H) for v in sw_verts]
-        for ti, (ia, ib, ic) in enumerate(self.sword.tris):
+        for ti, (ia, ib, ic) in enumerate(weapon.tris):
             pa, pb, pc = sw_proj[ia], sw_proj[ib], sw_proj[ic]
             if pa is None or pb is None or pc is None:
                 continue
@@ -514,7 +531,7 @@ class SoftwareRenderer:
             nx, ny, nz = nx / nl, ny / nl, nz / nl
 
             ndotl = abs(nx*lx + ny*ly + nz*lz)
-            tag = self.sword.tags[ti]
+            tag = weapon.tags[ti]
             cr, cg, cb = sw_cols[ti]
 
             if tag == "core":
@@ -708,6 +725,63 @@ class SoftwareRenderer:
                     (sx + sa * sz * 0.45, sy - ca * sz * 0.45),
                 ]
                 pygame.draw.polygon(fx, (184, 28, 52, 185), p_pts)
+
+        # 6b. Bespoke Character 3D Elemental VFX Props in Software Renderer!
+        for ep in getattr(combat, "elemental_props", ()):
+            u_t = 1.0 - (ep.life / max(1e-4, ep.max_life))
+            fade = clamp(min(u_t * 6.0, (1.0 - u_t) * 2.5), 0.0, 1.0)
+            a1 = int(215 * fade)
+            a2 = int(155 * fade)
+            if ep.kind in ("ice_spire", "flame_burst"):
+                h_cur = ep.scale * (1.45 if ep.kind == "ice_spire" else 1.65)
+                rad = ep.scale * (0.24 if ep.kind == "ice_spire" else 0.48)
+                p_tip = camera.project((ep.x, ep.y + h_cur, ep.z), W, H)
+                p_l = camera.project((ep.x - rad, ep.y, ep.z), W, H)
+                p_r = camera.project((ep.x + rad, ep.y, ep.z), W, H)
+                if p_tip and p_l and p_r:
+                    dirty = True
+                    pygame.draw.polygon(fx, (*ep.color2, a2), [(p_l[0], p_l[1]), (p_r[0], p_r[1]), (p_tip[0], p_tip[1])])
+                    pygame.draw.line(fx, (*ep.color, a1), (p_tip[0], p_tip[1]), ((p_l[0] + p_r[0]) * 0.5, (p_l[1] + p_r[1]) * 0.5), 2)
+            elif ep.kind in ("pentagram", "holy_sigil"):
+                rad = ep.scale * 1.12
+                ring_pts = []
+                for k in range(16):
+                    ang = k * math.tau / 16.0 + ep.phase * 0.35
+                    sp = camera.project((ep.x + math.cos(ang) * rad, ep.y, ep.z + math.sin(ang) * rad), W, H)
+                    if sp:
+                        ring_pts.append((sp[0], sp[1]))
+                if len(ring_pts) >= 4:
+                    dirty = True
+                    pygame.draw.lines(fx, (*ep.color2, a1), True, ring_pts, 2)
+                if ep.kind == "pentagram":
+                    star_pts = []
+                    for k in range(5):
+                        ang = (k * 2) * math.tau / 5.0 + ep.phase * 0.35
+                        sp = camera.project((ep.x + math.cos(ang) * rad * 0.9, ep.y + 0.02, ep.z + math.sin(ang) * rad * 0.9), W, H)
+                        if sp:
+                            star_pts.append((sp[0], sp[1]))
+                    if len(star_pts) == 5:
+                        pygame.draw.lines(fx, (*ep.color, a1), True, star_pts, 2)
+            elif ep.kind == "skull_wisp":
+                sp = camera.project((ep.x, ep.y + math.sin(ep.phase * 1.6) * 0.14, ep.z), W, H)
+                if sp:
+                    dirty = True
+                    rr = max(4, int(H / (sp[2] * 22.0) * ep.scale))
+                    pygame.draw.circle(fx, (*ep.color2, a2), (int(sp[0]), int(sp[1])), int(rr * 1.6))
+                    pygame.draw.circle(fx, (*ep.color, a1), (int(sp[0]), int(sp[1])), rr)
+            elif ep.kind in ("blood_vortex", "ribbon_vortex"):
+                pts = []
+                for k in range(14):
+                    tk = k / 13.0
+                    ang = tk * math.tau * 1.3 + ep.phase * 1.6
+                    rad = ep.scale * (0.45 + 0.72 * tk)
+                    py = ep.y + (0.1 + 1.35 * tk if ep.kind == "blood_vortex" else 0.3 * math.sin(tk * math.tau))
+                    sp = camera.project((ep.x + math.cos(ang) * rad, py, ep.z + math.sin(ang) * rad), W, H)
+                    if sp:
+                        pts.append((sp[0], sp[1]))
+                if len(pts) >= 2:
+                    dirty = True
+                    pygame.draw.lines(fx, (*ep.color2, a1), False, pts, 3)
 
         if dirty:
             surf.blit(fx, (0, 0))

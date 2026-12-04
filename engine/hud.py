@@ -12,6 +12,7 @@ from engine.config import (
     ARENA_NAME, FIGHTER_NAME, FIGHTER_TITLE, PALETTES, ROUNDS_TO_WIN, UI_DIR, VERSION,
 )
 from engine.math3d import clamp
+from engine.roster import CHARACTER_IDS, ROSTER, character
 
 GOLD_LIGHT = (232, 202, 142)
 GOLD_MID = (182, 148, 92)
@@ -45,14 +46,18 @@ class GothicHUD:
         return max(1, int(round(px * self.scale)))
 
     def _load_base_portrait(self):
-        p = os.path.join(UI_DIR, "portrait_mireille.png")
-        try:
-            raw = pygame.image.load(p)
-            rgb = pygame.Surface(raw.get_size(), 0, 24)
-            rgb.blit(raw, (0, 0))
-            self._base_portrait = rgb
-        except Exception:
-            self._base_portrait = None
+        self._base_portraits = {}
+        self._thumb_portraits = {}
+        for cid in CHARACTER_IDS:
+            p = os.path.join(UI_DIR, f"portrait_{cid}.png")
+            try:
+                raw = pygame.image.load(p)
+                rgb = pygame.Surface(raw.get_size(), 0, 24)
+                rgb.blit(raw, (0, 0))
+                self._base_portraits[cid] = rgb
+            except Exception:
+                pass
+        self._base_portrait = self._base_portraits.get("mireille")
         self._rebuild_portraits()
 
     @staticmethod
@@ -110,16 +115,20 @@ class GothicHUD:
 
     def _rebuild_portraits(self):
         self.portraits.clear()
-        if self._base_portrait is None:
-            return
+        self._thumb_portraits.clear()
         sz = self._s(74)
-        scaled = pygame.transform.smoothscale(self._base_portrait, (sz, sz))
-        for idx in range(len(PALETTES)):
-            left_p = self._grade_portrait_livery(scaled, idx)
-            # Mirror P2 portrait horizontally so both combatants face INWARD across the HUD!
-            right_p = pygame.transform.flip(left_p, True, False)
-            self.portraits[(idx, False)] = left_p
-            self.portraits[(idx, True)] = right_p
+        tsz = self._s(52)
+        for cid, base_im in self._base_portraits.items():
+            scaled = pygame.transform.smoothscale(base_im, (sz, sz))
+            self._thumb_portraits[cid] = pygame.transform.smoothscale(base_im, (tsz, tsz))
+            for idx in range(len(PALETTES)):
+                left_p = self._grade_portrait_livery(scaled, idx) if cid == "mireille" else scaled.copy()
+                right_p = pygame.transform.flip(left_p, True, False)
+                self.portraits[(cid, idx, False)] = left_p
+                self.portraits[(cid, idx, True)] = right_p
+                if cid == "mireille":
+                    self.portraits[(idx, False)] = left_p
+                    self.portraits[(idx, True)] = right_p
 
     def _rebuild_fonts(self):
         serif_candidates = ["georgia", "garamond", "timesnewroman", "dejavuserif", "liberationserif"]
@@ -166,7 +175,7 @@ class GothicHUD:
     # --------------------------------------------------------------------------
     # TITLE / MAIN MENU (STRICTLY TWO OPTIONS: PLAYER VS CPU & CPU VS CPU)
     # --------------------------------------------------------------------------
-    def draw_title_menu(self, surf, selected_idx, p1_pal_idx, p2_pal_idx, time_now, mode_tag):
+    def draw_title_menu(self, surf, selected_idx, p1_pal_idx, p2_pal_idx, time_now, mode_tag, p1_char="mireille", p2_char="isolde"):
         W, H = self.width, self.height
 
         # Atmospheric dark nocturnal vignette scrim on left for ultra-clean typography
@@ -207,10 +216,12 @@ class GothicHUD:
             f"{ARENA_NAME}  |  v{VERSION}",
             (mx, div_y + self._s(11)), GOLD_LIGHT, thickness=1
         )
+        p1_spec = character(p1_char)
+        p2_spec = character(p2_char)
         self._draw_outlined_text(
             surf, self.fonts["hud_small"],
-            f"COMBATANT: {FIGHTER_NAME}  —  {FIGHTER_TITLE}",
-            (mx, div_y + self._s(34)), (196, 178, 198), thickness=1
+            f"1P: {p1_spec['name']}  —  {p1_spec['title']}   ({p1_spec['style'].upper()} | {p1_spec['weapon'].upper()})",
+            (mx, div_y + self._s(34)), p1_spec["color"], thickness=1
         )
 
         # STRICTLY TWO MAIN MENU OPTIONS (per specification)
@@ -219,14 +230,14 @@ class GothicHUD:
             ("CPU VS CPU", "SPECTATE AN AUTONOMOUS DUEL"),
         ]
         pulse = 0.5 + 0.5 * math.sin(time_now * 5.2)
-        y_base = self._s(300)
-        step_y = self._s(92)
+        y_base = self._s(264)
+        step_y = self._s(78)
 
         for idx, (label, desc) in enumerate(options):
             is_sel = (idx == selected_idx)
             by = y_base + idx * step_y
             bw = self._s(410)
-            bh = self._s(68)
+            bh = self._s(64)
             box = pygame.Surface((bw, bh), pygame.SRCALPHA)
             pts = [(0, 0), (bw - self._s(20), 0), (bw, bh // 2), (bw - self._s(20), bh), (0, bh)]
             if is_sel:
@@ -255,33 +266,66 @@ class GothicHUD:
                 (mx + self._s(44), by + self._s(44)), sub_col, thickness=1
             )
 
-        # Compact Aristocratic Livery Selector (live preview on 3D Mireille!)
-        pal_y = self._s(512)
+        # 7-Fighter Gothic Arcade Roster Selector (live 3D showcase preview!)
+        ros_y = self._s(430)
         p1_pal = PALETTES[p1_pal_idx]
         p2_pal = PALETTES[p2_pal_idx]
-        pb_w, pb_h = self._s(452), self._s(68)
+        pb_w, pb_h = self._s(472), self._s(176)
         pbar = pygame.Surface((pb_w, pb_h), pygame.SRCALPHA)
-        pygame.draw.rect(pbar, (16, 12, 26, 185), (0, 0, pb_w, pb_h))
-        pygame.draw.rect(pbar, (*GOLD_MID, 210), (0, 0, pb_w, pb_h), 1)
+        pygame.draw.rect(pbar, (14, 10, 24, 196), (0, 0, pb_w, pb_h))
+        pygame.draw.rect(pbar, (*GOLD_MID, 215), (0, 0, pb_w, pb_h), 1)
         pygame.draw.rect(pbar, (*CRIMSON_DEEP, 140), (self._s(3), self._s(3), pb_w - self._s(6), pb_h - self._s(6)), 1)
-        surf.blit(pbar, (mx, pal_y))
+        surf.blit(pbar, (mx, ros_y))
 
         self._draw_outlined_text(
-            surf, self.fonts["hud_small"], f"{FIGHTER_NAME} LIVERY  [LEFT / RIGHT TO CYCLE]",
-            (mx + self._s(14), pal_y + self._s(9)), GOLD_LIGHT, thickness=1
+            surf, self.fonts["hud_small"], "ROSTER SELECT   [LEFT/RIGHT: 1P]   [Q/E: 2P]   [C: LIVERY]",
+            (mx + self._s(12), ros_y + self._s(8)), GOLD_LIGHT, thickness=1
         )
-        # P1 & P2 livery diamond badges
-        sy = pal_y + self._s(45)
-        self._draw_diamond(surf, mx + self._s(22), sy, self._s(8), p1_pal["hud_primary"], GOLD_LIGHT, 1)
+
+        # 7-portrait horizontal icon strip
+        tsz = self._s(52)
+        gap = self._s(11)
+        strip_x = mx + self._s(14)
+        strip_y = ros_y + self._s(32)
+        for i, cid in enumerate(CHARACTER_IDS):
+            cx = strip_x + i * (tsz + gap)
+            rect = pygame.Rect(cx, strip_y, tsz, tsz)
+            pygame.draw.rect(surf, OBSIDIAN, rect.inflate(self._s(2), self._s(2)))
+            th = self._thumb_portraits.get(cid)
+            if th is not None:
+                surf.blit(th, rect.topleft)
+            is_p1 = (cid == p1_char)
+            is_p2 = (cid == p2_char)
+            if is_p1:
+                pygame.draw.rect(surf, GOLD_LIGHT, rect.inflate(self._s(4), self._s(4)), max(2, self._s(2)))
+                self._draw_outlined_text(surf, self.fonts["footer"], "1P", (cx + self._s(3), strip_y - self._s(1)), GOLD_LIGHT, thickness=1)
+            if is_p2:
+                pygame.draw.rect(surf, p2_spec["color"], rect, max(2, self._s(2)))
+                self._draw_outlined_text(surf, self.fonts["footer"], "2P", (cx + tsz - self._s(3), strip_y + tsz - self._s(16)), p2_spec["color"], align="topright", thickness=1)
+            if not is_p1 and not is_p2:
+                pygame.draw.rect(surf, GOLD_DARK, rect, 1)
+
+        # Selected 1P vs 2P Matchup Summary & Live Stat Bars
+        info_y = strip_y + tsz + self._s(12)
         self._draw_outlined_text(
-            surf, self.fonts["hud_small"], f"1P: {p1_pal['name']}",
-            (mx + self._s(36), pal_y + self._s(37)), (250, 240, 240), thickness=1
+            surf, self.fonts["hud_small"],
+            f"1P: {p1_spec['name']}  ({p1_pal['short']})   VS   2P: {p2_spec['name']}  ({p2_spec['style'].upper()})",
+            (mx + self._s(14), info_y), (250, 242, 240), thickness=1
         )
-        self._draw_diamond(surf, mx + self._s(244), sy, self._s(8), p2_pal["hud_primary"], GOLD_LIGHT, 1)
-        self._draw_outlined_text(
-            surf, self.fonts["hud_small"], f"2P: {p2_pal['name']}",
-            (mx + self._s(258), pal_y + self._s(37)), (215, 210, 224), thickness=1
-        )
+        # Compact SPD / PWR / RCH bars for 1P fighter
+        stat_y = info_y + self._s(26)
+        for si, (lbl, val, col) in enumerate((
+            ("SPD", p1_spec["speed"] / 1.25, (118, 224, 186)),
+            ("PWR", p1_spec["damage"] / 1.25, (246, 132, 74)),
+            ("RCH", p1_spec["reach"] / 1.25, (132, 196, 250)),
+        )):
+            sx = mx + self._s(14) + si * self._s(150)
+            self._draw_outlined_text(surf, self.fonts["footer"], lbl, (sx, stat_y), GOLD_LIGHT, thickness=1)
+            bx = sx + self._s(38)
+            bw_s, bh_s = self._s(96), self._s(9)
+            pygame.draw.rect(surf, (24, 18, 36), (bx, stat_y + self._s(4), bw_s, bh_s))
+            pygame.draw.rect(surf, col, (bx, stat_y + self._s(4), int(bw_s * clamp(val, 0.1, 1.0)), bh_s))
+            pygame.draw.rect(surf, GOLD_DARK, (bx, stat_y + self._s(4), bw_s, bh_s), 1)
 
         # Clean bottom utility footer bar
         foot_h = self._s(34)
@@ -290,7 +334,7 @@ class GothicHUD:
         pygame.draw.line(fbar, (*GOLD_MID, 185), (0, 0), (W, 0), 1)
         surf.blit(fbar, (0, H - foot_h))
 
-        controls_txt = "UP/DOWN: Select   ENTER/J: Begin   LEFT/RIGHT: Livery   F2: 480p/720p   F3: GL/SW   M: Mute   ESC: Quit"
+        controls_txt = "UP/DOWN: Mode   ENTER/J: Fight   LEFT/RIGHT: 1P   Q/E: 2P   C: Livery   F2: 480p/720p   F3: GL/SW   M: Mute"
         self._draw_outlined_text(
             surf, self.fonts["footer"], controls_txt,
             (self._s(20), H - self._s(24)), (214, 204, 222), thickness=1
@@ -357,7 +401,8 @@ class GothicHUD:
         # Ornate Gothic Portrait Medallion with metallic filigree frame & corner diamond studs!
         pframe = pygame.Rect(px, top_y, port_sz, port_sz)
         pygame.draw.rect(surf, OBSIDIAN, pframe.inflate(self._s(4), self._s(4)))
-        port = self.portraits.get((f.palette_idx, not is_left))
+        cid = getattr(f, "character_id", "mireille")
+        port = self.portraits.get((cid, f.palette_idx, not is_left)) or self.portraits.get((f.palette_idx, not is_left))
         if port is not None:
             surf.blit(port, pframe.topleft)
         pygame.draw.rect(surf, trim, pframe, max(2, self._s(2)))
@@ -369,7 +414,10 @@ class GothicHUD:
 
         # Fighter Name + Livery Tag + 1P/CPU badge
         role = "CPU" if f.is_cpu else "1P"
-        label = f"{f.name}  [{pal['short']}]" if is_left else f"[{pal['short']}]  {f.name}"
+        if getattr(f, "chill_frames", 0) > 0:
+            role = f"{role}  *CHILLED*"
+        sub_tag = pal['short'] if cid == 'mireille' else getattr(f, 'weapon_name', pal['short']).upper()
+        label = f"{f.name}  [{sub_tag}]" if is_left else f"[{sub_tag}]  {f.name}"
         if is_left:
             self._draw_outlined_text(surf, self.fonts["hud_name"], label, (bx, top_y - self._s(2)), (250, 242, 240), thickness=2)
             self._draw_outlined_text(surf, self.fonts["hud_small"], role, (bx + bar_w, top_y + self._s(4)), trim, align="topright", thickness=1)

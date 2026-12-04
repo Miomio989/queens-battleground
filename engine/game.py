@@ -11,7 +11,8 @@ from engine.config import (
 )
 from engine.hud import GothicHUD
 from engine.math3d import Camera3D
-from engine.mesh import load_character_models
+from engine.mesh import load_all_character_assets, load_character_models
+from engine.roster import CHARACTER_IDS
 from engine.renderer_gl import OpenGLRenderer
 from engine.renderer_sw import SoftwareRenderer
 
@@ -34,8 +35,9 @@ class QueensBattlegroundApp:
         self.res_idx = 1 if self.cfg["resolution"] == "480p" else 0
         _, self.width, self.height = RES_PRESETS[self.res_idx]
 
-        # Load optimized 3D models, gothic arena, audio, combat, and AI
-        self.model_lod0, self.model_lod1, self.sword = load_character_models()
+        # Load all 7 sculpted character models & bespoke 3D weapons, gothic arena, audio, combat, and AI
+        self.char_assets = load_all_character_assets()
+        self.model_lod0, self.model_lod1, self.sword = self.char_assets["mireille"]
         self.arena = Arena3D()
         self.audio = AudioEngine(muted=self.cfg["muted"])
         self.combat = CombatEngine(audio=self.audio)
@@ -47,16 +49,26 @@ class QueensBattlegroundApp:
         self.hud = GothicHUD(self.width, self.height)
 
         # UI state (Main menu strictly has 2 options: 0 = Player vs CPU, 1 = CPU vs CPU)
+        p1_c = self.cfg.get("p1_char", "mireille")
+        p2_c = self.cfg.get("p2_char", "isolde")
+        if p1_c not in CHARACTER_IDS:
+            p1_c = "mireille"
+        if p2_c not in CHARACTER_IDS:
+            p2_c = "isolde"
         self.ui_state = {
             "screen": "TITLE",
             "menu_sel": 0,
             "p1_pal": int(self.cfg.get("p1_palette", 0)) % len(PALETTES),
             "p2_pal": int(self.cfg.get("p2_palette", 1)) % len(PALETTES),
+            "p1_char": p1_c,
+            "p2_char": p2_c,
             "paused": False,
             "pause_sel": 0,
         }
         if self.ui_state["p1_pal"] == self.ui_state["p2_pal"]:
             self.ui_state["p2_pal"] = (self.ui_state["p1_pal"] + 1) % len(PALETTES)
+        self.combat.p1.set_character(p1_c)
+        self.combat.p2.set_character(p2_c)
         self.combat.p1.palette_idx = self.ui_state["p1_pal"]
 
         self.running = True
@@ -67,10 +79,10 @@ class QueensBattlegroundApp:
     def _init_renderer(self, pref):
         if pref != "sw":
             try:
-                return OpenGLRenderer(self.width, self.height, self.model_lod0, self.sword, self.arena)
+                return OpenGLRenderer(self.width, self.height, self.model_lod0, self.sword, self.arena, char_assets=self.char_assets)
             except Exception:
                 pass
-        return SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena)
+        return SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena, char_assets=self.char_assets)
 
     def _toggle_resolution(self):
         self.res_idx = (self.res_idx + 1) % len(RES_PRESETS)
@@ -84,14 +96,14 @@ class QueensBattlegroundApp:
         target = "sw" if self.renderer.NAME == "GL" else "gl"
         try:
             if target == "gl":
-                self.renderer = OpenGLRenderer(self.width, self.height, self.model_lod0, self.sword, self.arena)
+                self.renderer = OpenGLRenderer(self.width, self.height, self.model_lod0, self.sword, self.arena, char_assets=self.char_assets)
                 self.cfg["renderer"] = "gl"
             else:
-                self.renderer = SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena)
+                self.renderer = SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena, char_assets=self.char_assets)
                 self.cfg["renderer"] = "sw"
             save_user_config(self.cfg)
         except Exception:
-            self.renderer = SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena)
+            self.renderer = SoftwareRenderer(self.width, self.height, self.model_lod1, self.sword, self.arena, char_assets=self.char_assets)
 
     def _cycle_palette(self, delta):
         n = len(PALETTES)
@@ -104,6 +116,22 @@ class QueensBattlegroundApp:
         save_user_config(self.cfg)
         self.audio.play("ui_palette", 0.62)
 
+    def _cycle_character(self, slot, delta):
+        key = "p1_char" if slot == 0 else "p2_char"
+        cur = self.ui_state[key]
+        idx = CHARACTER_IDS.index(cur) if cur in CHARACTER_IDS else 0
+        nxt = CHARACTER_IDS[(idx + delta) % len(CHARACTER_IDS)]
+        self.ui_state[key] = nxt
+        self.cfg[key] = nxt
+        if slot == 0:
+            self.combat.p1.set_character(nxt)
+            self.combat.p1.reset_for_round(0)
+            self.combat.p1.palette_idx = self.ui_state["p1_pal"]
+        else:
+            self.combat.p2.set_character(nxt)
+        save_user_config(self.cfg)
+        self.audio.play("ui_palette", 0.65)
+
     def _start_selected_mode(self):
         cpu_vs_cpu = (self.ui_state["menu_sel"] == 1)
         self.ui_state["screen"] = "BATTLE"
@@ -113,6 +141,8 @@ class QueensBattlegroundApp:
             cpu_vs_cpu=cpu_vs_cpu,
             p1_palette=self.ui_state["p1_pal"],
             p2_palette=self.ui_state["p2_pal"],
+            p1_char=self.ui_state["p1_char"],
+            p2_char=self.ui_state["p2_char"],
         )
         self.audio.play("ui_confirm", 0.72)
         self.audio.set_track("battle", fade_ms=260)
@@ -155,8 +185,14 @@ class QueensBattlegroundApp:
                         self.ui_state["menu_sel"] = (self.ui_state["menu_sel"] + 1) % 2
                         self.audio.play("ui_move", 0.55)
                     elif k in (pygame.K_LEFT, pygame.K_a):
-                        self._cycle_palette(-1)
+                        self._cycle_character(0, -1)
                     elif k in (pygame.K_RIGHT, pygame.K_d):
+                        self._cycle_character(0, 1)
+                    elif k in (pygame.K_q, pygame.K_LEFTBRACKET):
+                        self._cycle_character(1, -1)
+                    elif k in (pygame.K_e, pygame.K_RIGHTBRACKET):
+                        self._cycle_character(1, 1)
+                    elif k in (pygame.K_c, pygame.K_l, pygame.K_TAB):
                         self._cycle_palette(1)
                     elif k in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
                         self._start_selected_mode()

@@ -37,6 +37,22 @@ class FighterAI:
                 return "counter"
         return self.base_style
 
+    def think(self, dt, me, opp, projectiles=()):
+        """Primary runtime AI entry point with projectile awareness & archetype tactics."""
+        if projectiles:
+            for p in projectiles:
+                if p.owner_id != me.slot_id:
+                    pdist = math.hypot(p.x - me.x, p.z - me.z)
+                    if pdist < 3.4:
+                        inp = FighterInput()
+                        if self.rng.random() < 0.65:
+                            inp.side = self.orbit_dir
+                            inp.dash = pdist < 2.2
+                        else:
+                            inp.guard = True
+                        return inp
+        return self.decide(me, opp, dt)
+
     def decide(self, me, opp, dt):
         inp = FighterInput()
         if me.is_incapacitated() or opp.hp <= 0:

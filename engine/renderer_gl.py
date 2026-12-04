@@ -22,6 +22,7 @@ import pygame
 from engine.arena import compute_tri_normal
 from engine.config import PALETTES, TEXTURES_DIR, remap_rgb
 from engine.math3d import clamp, mat4_to_gl_colmajor
+from engine.mesh import load_character_asset
 from engine.mesh import HAS_NUMPY
 
 if HAS_NUMPY:
@@ -183,7 +184,7 @@ class OpenGLRenderer:
 
     NAME = "GL"
 
-    def __init__(self, width, height, model_lod0, sword_mesh, arena):
+    def __init__(self, width, height, model_lod0, sword_mesh, arena, char_assets=None):
         self.width = width
         self.height = height
         self.model = model_lod0
@@ -198,6 +199,11 @@ class OpenGLRenderer:
         self.tex_ids = {}
         self.base_tex_surfs = {}
         self.part_gl_buffers = {}
+        self.char_assets = {}
+        if char_assets:
+            for cid, (m0, _m1, wep) in char_assets.items():
+                self.char_assets[cid] = (m0, wep)
+        self.char_assets.setdefault("mireille", (model_lod0, sword_mesh))
         self._arena_lists = {}
         self.hud_surf = None
         self.hud_tex = 0
@@ -275,13 +281,30 @@ class OpenGLRenderer:
         gl.glFogf(GL_FOG_END, 40.0)
         gl.glFogfv(GL_FOG_COLOR, (ctypes.c_float * 4)(0.055, 0.048, 0.105, 1.0))
 
-    def _prepare_static_mesh_buffers(self):
-        for part in self.model.parts:
+    def _prepare_model_buffers(self, char_id, model):
+        for part in model.parts:
+            key = (char_id, part.name)
+            if key in self.part_gl_buffers:
+                continue
             uv_flat = [c for uv in part.uv for c in uv]
             idx_flat = [i for tri in part.tris for i in tri]
             uv_buf = (ctypes.c_float * len(uv_flat))(*uv_flat)
             idx_buf = (ctypes.c_ushort * len(idx_flat))(*idx_flat)
-            self.part_gl_buffers[part.name] = (uv_buf, idx_buf, len(idx_flat))
+            self.part_gl_buffers[key] = (uv_buf, idx_buf, len(idx_flat))
+            if char_id == "mireille":
+                self.part_gl_buffers[part.name] = self.part_gl_buffers[key]
+
+    def _prepare_static_mesh_buffers(self):
+        self._prepare_model_buffers("mireille", self.model)
+
+    def _get_char_asset(self, char_id):
+        pair = self.char_assets.get(char_id)
+        if pair is None:
+            m0, _m1, wep = load_character_asset(char_id)
+            pair = (m0, wep)
+            self.char_assets[char_id] = pair
+        self._prepare_model_buffers(char_id, pair[0])
+        return pair
 
     def _upload_surface_texture(self, surf, repeat=True, mipmaps=True):
         gl = self.gl
@@ -408,18 +431,33 @@ class OpenGLRenderer:
         shifted.unlock()
         return shifted
 
-    def _get_character_texture(self, palette_idx, part_name):
-        key = (palette_idx, part_name)
+    def _get_character_texture(self, palette_idx, part_name, char_id="mireille", tex_file=None, pal=None):
+        key = (char_id, palette_idx, part_name)
         tid = self.tex_ids.get(key)
         if tid is not None:
             return tid
-        pal = PALETTES[palette_idx]
-        rule = pal["mat_shift"].get(part_name)
+        base_key = (char_id, part_name)
+        base_surf = self.base_tex_surfs.get(base_key)
+        if base_surf is None:
+            if char_id == "mireille" and part_name in self.base_tex_surfs:
+                base_surf = self.base_tex_surfs[part_name]
+            else:
+                tf = tex_file or f"{char_id}_{part_name.replace('M_', '')}.png"
+                p = os.path.join(TEXTURES_DIR, tf)
+                if not os.path.isfile(p):
+                    p = os.path.join(TEXTURES_DIR, f"mireille_{part_name.replace('M_', '')}.png")
+                base_surf = self._load_rgba_surface(p)
+            self.base_tex_surfs[base_key] = base_surf
+        pal_obj = pal if pal is not None else PALETTES[palette_idx % len(PALETTES)]
+        rule = pal_obj.get("mat_shift", {}).get(part_name)
         if not rule:
-            tid = self.tex_ids[(0, part_name)]
-            self.tex_ids[key] = tid
-            return tid
-        shifted = self._remap_surface_fast(self.base_tex_surfs[part_name], rule)
+            base_tid = self.tex_ids.get((char_id, 0, part_name))
+            if base_tid is None:
+                base_tid = self._upload_surface_texture(base_surf, repeat=True, mipmaps=True)
+                self.tex_ids[(char_id, 0, part_name)] = base_tid
+            self.tex_ids[key] = base_tid
+            return base_tid
+        shifted = self._remap_surface_fast(base_surf, rule)
         tid = self._upload_surface_texture(shifted, repeat=True, mipmaps=True)
         self.tex_ids[key] = tid
         return tid
@@ -544,7 +582,9 @@ class OpenGLRenderer:
         if ui_state["screen"] == "TITLE":
             hud.draw_title_menu(
                 self.hud_surf, ui_state["menu_sel"], ui_state["p1_pal"], ui_state["p2_pal"],
-                combat.time_now, mode_tag
+                combat.time_now, mode_tag,
+                p1_char=ui_state.get("p1_char", "mireille"),
+                p2_char=ui_state.get("p2_char", "isolde"),
             )
         else:
             hud.draw_battle_hud(self.hud_surf, combat, mode_tag, fps)
@@ -729,6 +769,8 @@ class OpenGLRenderer:
 
     def _draw_fighter_3d(self, f, title_mode, time_now, dt):
         gl = self.gl
+        char_id = getattr(f, "character_id", "mireille")
+        model, weapon = self._get_char_asset(char_id)
         state_norm = f.state_frames / float(max(1, f.state_total))
         yaw_vel = (f.yaw - f.prev_yaw) * 60.0
         pose, root_off = f.animator.evaluate(
@@ -736,7 +778,7 @@ class OpenGLRenderer:
             f.move_speed_local, f.side_speed_local, f.vy, yaw_vel,
             title_mode=title_mode,
         )
-        world_mats, skin_mats = self.model.compute_skin_matrices(
+        world_mats, skin_mats = model.compute_skin_matrices(
             (f.x, f.y, f.z), f.yaw * (180.0 / math.pi), pose, root_offset=root_off
         )
         f.last_world_mats = world_mats
@@ -750,9 +792,11 @@ class OpenGLRenderer:
         gl.glEnableClientState(GL_TEXTURE_COORD_ARRAY)
 
         flash = f.flash_white
-        tint_r = min(1.8, 1.0 + flash * 0.8 + (0.14 if f.rage >= 99.0 else 0.0))
-        tint_g = min(1.8, 1.0 + flash * 0.8)
-        tint_b = min(1.8, 1.0 + flash * 0.8)
+        chill = 0.28 if getattr(f, "chill_frames", 0) > 0 else 0.0
+        armor_g = getattr(f, "armor_flash", 0.0) * 0.45
+        tint_r = min(1.8, 1.0 + flash * 0.8 + armor_g + (0.14 if f.rage >= 99.0 else 0.0) - chill * 0.35)
+        tint_g = min(1.8, 1.0 + flash * 0.8 + armor_g * 0.45 + chill * 0.12)
+        tint_b = min(1.8, 1.0 + flash * 0.8 + chill * 0.55)
         gl.glColor4f(tint_r, tint_g, tint_b, 1.0)
 
         # Carefully calibrated PBR-inspired material separation (skin matte, hair anisotropic violet, leather satin, steel crisp!)
@@ -767,22 +811,22 @@ class OpenGLRenderer:
             "M_boots":       ((0.40, 0.38, 0.48, 1.0), 34.0),
             "M_accessories": ((0.72, 0.74, 0.86, 1.0), 50.0),
         }
-        for part in self.model.parts:
+        for part in model.parts:
             sp_rgba, sp_shin = mat_spec.get(part.name, ((0.18, 0.18, 0.24, 1.0), 16.0))
             gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(*sp_rgba))
             gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, sp_shin)
             if HAS_NUMPY:
-                wv, wn = self.model.skin_submesh_np(part, skin_mats_np)
+                wv, wn = model.skin_submesh_np(part, skin_mats_np)
                 v_ptr, n_ptr = wv.ctypes.data, wn.ctypes.data
             else:
-                wv_py, wn_py = self.model.skin_submesh_py(part, skin_mats)
+                wv_py, wn_py = model.skin_submesh_py(part, skin_mats)
                 v_arr = (ctypes.c_float * (len(wv_py) * 3))(*[c for p in wv_py for c in p])
                 n_arr = (ctypes.c_float * (len(wn_py) * 3))(*[c for p in wn_py for c in p])
                 v_ptr = ctypes.cast(v_arr, ctypes.c_void_p)
                 n_ptr = ctypes.cast(n_arr, ctypes.c_void_p)
 
-            uv_buf, idx_buf, n_idx = self.part_gl_buffers[part.name]
-            gl.glBindTexture(GL_TEXTURE_2D, self._get_character_texture(f.palette_idx, part.name))
+            uv_buf, idx_buf, n_idx = self.part_gl_buffers[(char_id, part.name)]
+            gl.glBindTexture(GL_TEXTURE_2D, self._get_character_texture(f.palette_idx, part.name, char_id=char_id, tex_file=part.texture, pal=f.palette))
 
             if part.name == "M_lace":
                 gl.glEnable(GL_ALPHA_TEST)
@@ -806,20 +850,20 @@ class OpenGLRenderer:
         gl.glDisableClientState(GL_NORMAL_ARRAY)
         gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
 
-        # Draw Sculpted Baroque Greatsword ('Carillon') with crisp steel specular sheen!
-        r_hand_idx = self.model.bone_index["R_Hand"]
-        sw_verts, w_base, w_tip = self.sword.transform(world_mats[r_hand_idx])
+        # Draw Bespoke Character 3D Weapon attached to R_Hand with crisp metallic specular sheen!
+        r_hand_idx = model.bone_index["R_Hand"]
+        sw_verts, w_base, w_tip = weapon.transform(world_mats[r_hand_idx])
         f.record_sword_trail(w_base, w_tip)
-        if not self.sword.tris:
+        if not weapon.tris:
             return
-        sw_cols = self.sword.get_colors(f.palette, overdrive=(f.rage >= 99.0))
+        sw_cols = weapon.get_colors(f.palette, overdrive=(f.rage >= 99.0))
 
         gl.glDisable(GL_TEXTURE_2D)
         gl.glDisable(GL_CULL_FACE)
         gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(0.90, 0.92, 1.0, 1.0))
         gl.glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 56.0)
         gl.glBegin(GL_TRIANGLES)
-        for ti, (ia, ib, ic) in enumerate(self.sword.tris):
+        for ti, (ia, ib, ic) in enumerate(weapon.tris):
             va, vb, vc = sw_verts[ia], sw_verts[ib], sw_verts[ic]
             e1x, e1y, e1z = vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]
             e2x, e2y, e2z = vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]
@@ -1000,6 +1044,105 @@ class OpenGLRenderer:
             gl.glVertex3f(s.x, s.y, s.z)
             gl.glVertex3f(s.x - s.vx * 0.04, s.y - s.vy * 0.04, s.z - s.vz * 0.04)
         gl.glEnd()
+
+        # 10b. Bespoke Character 3D Elemental Props (Ice Spires, Arcane Pentagrams, Spectral Skulls, Sanctum Pillars, Flame Plumes, Blood Vortex)
+        for ep in getattr(combat, "elemental_props", ()):
+            u_t = 1.0 - (ep.life / max(1e-4, ep.max_life))
+            fade = clamp(min(u_t * 6.0, (1.0 - u_t) * 2.5), 0.0, 1.0)
+            c1 = (ep.color[0] / 255.0, ep.color[1] / 255.0, ep.color[2] / 255.0)
+            c2 = (ep.color2[0] / 255.0, ep.color2[1] / 255.0, ep.color2[2] / 255.0)
+            if ep.kind == "ice_spire":
+                h_cur = ep.scale * 1.45 * min(1.0, u_t * 5.0)
+                rad = ep.scale * 0.24
+                tip = (ep.x + math.sin(ep.yaw) * 0.25, ep.y + h_cur, ep.z + math.cos(ep.yaw) * 0.25)
+                gl.glBegin(GL_TRIANGLES)
+                for k in range(5):
+                    a0 = k * math.tau / 5.0 + ep.phase
+                    a1 = (k + 1) * math.tau / 5.0 + ep.phase
+                    gl.glColor4f(c2[0], c2[1], c2[2], 0.72 * fade)
+                    gl.glVertex3f(ep.x + math.cos(a0) * rad, ep.y, ep.z + math.sin(a0) * rad)
+                    gl.glVertex3f(ep.x + math.cos(a1) * rad, ep.y, ep.z + math.sin(a1) * rad)
+                    gl.glColor4f(c1[0], c1[1], c1[2], 0.92 * fade)
+                    gl.glVertex3f(*tip)
+                gl.glEnd()
+            elif ep.kind == "flame_burst":
+                h_cur = ep.scale * 1.65 * (0.4 + 0.6 * math.sin(min(1.0, u_t * 2.2) * math.pi * 0.5))
+                rad = ep.scale * 0.52 * (1.0 - 0.3 * u_t)
+                gl.glBegin(GL_TRIANGLES)
+                for k in range(6):
+                    a0 = k * math.tau / 6.0 + ep.phase
+                    a1 = (k + 1) * math.tau / 6.0 + ep.phase
+                    sway = math.sin(ep.phase * 2.0 + k) * 0.16
+                    gl.glColor4f(c2[0], c2[1], c2[2], 0.78 * fade)
+                    gl.glVertex3f(ep.x + math.cos(a0) * rad, ep.y, ep.z + math.sin(a0) * rad)
+                    gl.glVertex3f(ep.x + math.cos(a1) * rad, ep.y, ep.z + math.sin(a1) * rad)
+                    gl.glColor4f(c1[0], c1[1], c1[2], 0.92 * fade)
+                    gl.glVertex3f(ep.x + sway, ep.y + h_cur, ep.z - sway)
+                gl.glEnd()
+            elif ep.kind == "holy_sigil":
+                rad = ep.scale * 1.15
+                gl.glLineWidth(2.4)
+                gl.glColor4f(c2[0], c2[1], c2[2], 0.85 * fade)
+                gl.glBegin(GL_LINE_LOOP)
+                for k in range(24):
+                    a = k * math.tau / 24.0 + ep.phase * 0.2
+                    gl.glVertex3f(ep.x + math.cos(a) * rad, ep.y, ep.z + math.sin(a) * rad)
+                gl.glEnd()
+                gl.glBegin(GL_QUADS)
+                for k in range(6):
+                    a = k * math.tau / 6.0 + ep.phase * 0.3
+                    px, pz = ep.x + math.cos(a) * rad * 0.78, ep.z + math.sin(a) * rad * 0.78
+                    hw = 0.12 * ep.scale
+                    gl.glColor4f(c1[0], c1[1], c1[2], 0.42 * fade)
+                    gl.glVertex3f(px - rx * hw, ep.y, pz - rz * hw)
+                    gl.glVertex3f(px + rx * hw, ep.y, pz + rz * hw)
+                    gl.glColor4f(c2[0], c2[1], c2[2], 0.0)
+                    gl.glVertex3f(px + rx * hw, ep.y + 2.4 * ep.scale, pz + rz * hw)
+                    gl.glVertex3f(px - rx * hw, ep.y + 2.4 * ep.scale, pz - rz * hw)
+                gl.glEnd()
+            elif ep.kind == "pentagram":
+                rad = ep.scale * 1.10
+                gl.glLineWidth(2.5)
+                gl.glColor4f(c1[0], c1[1], c1[2], 0.90 * fade)
+                gl.glBegin(GL_LINE_LOOP)
+                for k in range(24):
+                    a = k * math.tau / 24.0 + ep.phase * 0.35
+                    gl.glVertex3f(ep.x + math.cos(a) * rad, ep.y, ep.z + math.sin(a) * rad)
+                gl.glEnd()
+                gl.glColor4f(c2[0], c2[1], c2[2], 0.92 * fade)
+                gl.glBegin(GL_LINE_LOOP)
+                for k in range(5):
+                    a = (k * 2) * math.tau / 5.0 + ep.phase * 0.35
+                    gl.glVertex3f(ep.x + math.cos(a) * rad * 0.92, ep.y + 0.02, ep.z + math.sin(a) * rad * 0.92)
+                gl.glEnd()
+            elif ep.kind == "skull_wisp":
+                bob = math.sin(ep.phase * 1.6) * 0.16
+                cy = ep.y + bob
+                sz = 0.24 * ep.scale
+                gl.glBegin(GL_QUADS)
+                gl.glColor4f(c2[0], c2[1], c2[2], 0.52 * fade)
+                gl.glVertex3f(ep.x - rx * sz * 1.6, cy - sz * 1.4, ep.z - rz * sz * 1.6)
+                gl.glVertex3f(ep.x + rx * sz * 1.6, cy - sz * 1.4, ep.z + rz * sz * 1.6)
+                gl.glVertex3f(ep.x + rx * sz * 1.6, cy + sz * 1.8, ep.z + rz * sz * 1.6)
+                gl.glVertex3f(ep.x - rx * sz * 1.6, cy + sz * 1.8, ep.z - rz * sz * 1.6)
+                gl.glColor4f(c1[0], c1[1], c1[2], 0.92 * fade)
+                gl.glVertex3f(ep.x - rx * sz * 0.72, cy - sz * 0.65, ep.z - rz * sz * 0.72)
+                gl.glVertex3f(ep.x + rx * sz * 0.72, cy - sz * 0.65, ep.z + rz * sz * 0.72)
+                gl.glVertex3f(ep.x + rx * sz * 0.72, cy + sz * 0.80, ep.z + rz * sz * 0.72)
+                gl.glVertex3f(ep.x - rx * sz * 0.72, cy + sz * 0.80, ep.z - rz * sz * 0.72)
+                gl.glEnd()
+            elif ep.kind in ("blood_vortex", "ribbon_vortex"):
+                gl.glLineWidth(2.6)
+                for band in range(3):
+                    gl.glBegin(GL_LINE_STRIP)
+                    for k in range(18):
+                        tk = k / 17.0
+                        a = tk * math.tau * 1.35 + ep.phase * 1.6 + band * 2.094
+                        rad = ep.scale * (0.45 + 0.78 * tk)
+                        py = ep.y + (0.12 + 1.45 * tk if ep.kind == "blood_vortex" else 0.35 * math.sin(tk * math.tau + band))
+                        gl.glColor4f(c1[0] if band == 0 else c2[0], c1[1] if band == 0 else c2[1], c1[2] if band == 0 else c2[2], 0.82 * fade * math.sin(tk * math.pi))
+                        gl.glVertex3f(ep.x + math.cos(a) * rad, py, ep.z + math.sin(a) * rad)
+                    gl.glEnd()
 
         # 11. Tumbling Dark-Crimson Gothic Rose Petals
         gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
