@@ -1,5 +1,7 @@
 """Deterministic Procedural PBR-Baked Stage Texture & Panoramic Skybox Studio.
 
+Cinematic grade (v0.00.0.10): filmic S-curve, split-tone skies, deepened vignette.
+
 Generates crisp, ultra-compact Power-of-Two stage textures (256x256 floor/wall PNGs,
 128x128 trim PNGs, and 512x256 panoramic skybox JPEGs) for all 9 new stages in
 concept/new-stages.zip while preserving OpenGL 1.1 trilinear mipmap compatibility
@@ -16,6 +18,51 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 TEX_DIR = ROOT / "data" / "textures"
+
+# --- Cinematic filmic grade (v0.00.0.10): deeper contrast, richer inlays, 480p readability ---
+def _filmic_curve(x, contrast=1.14, pivot=0.46):
+    """S-curve contrast around pivot (x in 0..255)."""
+    xn = x / 255.0
+    # smooth S-curve: lift shadows slightly, deepen mids, protect highlights
+    y = (xn - pivot) * contrast + pivot
+    # soft shoulder rolloff to avoid clipping
+    y = y / (1.0 + 0.08 * abs(y - pivot))
+    return y * 255.0
+
+def _saturate(arr, sat=1.16):
+    """Boost saturation via luma mix (arr HxWx3 float)."""
+    luma = arr[..., 0] * 0.299 + arr[..., 1] * 0.587 + arr[..., 2] * 0.114
+    luma = luma[..., None]
+    return luma + (arr - luma) * sat
+
+def _cinema_grade_floor(arr):
+    a = _filmic_curve(arr, contrast=1.16, pivot=0.44)
+    a = _saturate(a, sat=1.18)
+    return a
+
+def _cinema_grade_wall(arr):
+    a = _filmic_curve(arr, contrast=1.13, pivot=0.45)
+    a = _saturate(a, sat=1.22)
+    return a
+
+def _cinema_grade_trim(arr):
+    a = _filmic_curve(arr, contrast=1.10, pivot=0.46)
+    a = _saturate(a, sat=1.12)
+    return a
+
+def _cinema_grade_sky(arr):
+    # skies: stronger contrast + teal-shadow / warm-highlight split-tone
+    a = _filmic_curve(arr, contrast=1.20, pivot=0.42)
+    a = _saturate(a, sat=1.24)
+    # subtle split-tone: cool shadows, warm highlights
+    luma = (a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114) / 255.0
+    shadow_w = (1.0 - luma) ** 2.0
+    hi_w = luma ** 2.0
+    a[..., 0] = a[..., 0] - shadow_w * 6.0 + hi_w * 7.0
+    a[..., 1] = a[..., 1] - shadow_w * 2.0 + hi_w * 3.0
+    a[..., 2] = a[..., 2] + shadow_w * 8.0 - hi_w * 4.0
+    return a
+
 
 
 def _fbm(h, w, freqs=(2, 4, 8, 16), weights=(0.48, 0.28, 0.16, 0.08), seed=42):
@@ -38,6 +85,15 @@ def _fbm(h, w, freqs=(2, 4, 8, 16), weights=(0.48, 0.28, 0.16, 0.08), seed=42):
 
 
 def _save_png(arr, name, size=256, colors=32):
+    try:
+        if "_floor" in name:
+            arr = _cinema_grade_floor(np.asarray(arr, dtype=np.float32))
+        elif "_wall" in name:
+            arr = _cinema_grade_wall(np.asarray(arr, dtype=np.float32))
+        elif "_trim" in name:
+            arr = _cinema_grade_trim(np.asarray(arr, dtype=np.float32))
+    except Exception:
+        pass
     im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
     if im.size != (size, size):
         im = im.resize((size, size), Image.Resampling.LANCZOS)
@@ -49,6 +105,10 @@ def _save_png(arr, name, size=256, colors=32):
 
 
 def _save_jpg(arr, name, w=512, h=256, quality=54):
+    try:
+        arr = _cinema_grade_sky(np.asarray(arr, dtype=np.float32))
+    except Exception:
+        pass
     im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
     if im.size != (w, h):
         im = im.resize((w, h), Image.Resampling.LANCZOS)
@@ -179,7 +239,7 @@ def build_floor_texture(stage_id, short_key, seed):
         rgb[..., 2] = 74 * w_val * (1.0 - moss_edge) + 64 * moss_edge
         rgb[ring_rim] = np.array([156, 128, 80])
 
-    vig = np.clip(1.08 - 0.30 * (r ** 1.6), 0.54, 1.04)[..., None]
+    vig = np.clip(1.10 - 0.40 * (r ** 1.55), 0.44, 1.06)[..., None]
     rgb *= vig
     _save_png(rgb, f"stage_{short_key}_floor.png", size=128, colors=24)
 

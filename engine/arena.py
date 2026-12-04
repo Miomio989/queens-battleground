@@ -1,5 +1,7 @@
 """Multi-Stage 3D Architectural Arena Builder & Dynamic Weather/Atmosphere Engine.
 
+Cinematic refinement (v0.00.0.10): engine/stage_cinema.py layered dressing applied per set_stage().
+
 Builds 10 distinctive, low-end-optimized 3D fighting stages shared by OpenGL 1.1 & Software renderers:
   0. saint_veronikas_belfry : Gothic Bell-Tower Courtyard, Bronze Bell, 8 Piers, 4 Braziers, Stained Glass
   1. ossuary_catacombs      : Vaulted Bone Crypt, Reliquary Altar, Colossal 3D Ivory Skull, Halberds, 36 Candles
@@ -17,6 +19,10 @@ import random
 
 from engine.config import ARENA_RADIUS
 from engine.stages import STAGE_IDS, get_stage_spec
+try:
+    from engine.stage_cinema import apply_cinematic_dressing
+except Exception:
+    apply_cinematic_dressing = None
 
 
 def compute_tri_normal(v0, v1, v2):
@@ -104,6 +110,13 @@ class Arena3D:
             "tidewater_pier":         self._build_stage_pier,
         }
         builders.get(self.stage_id, self._build_stage_belfry)()
+        # Cinematic scenery refinement pass (v0.00.0.10): layered foreground/
+        # overhead/background dressing, hero landmarks, storytelling props.
+        try:
+            if apply_cinematic_dressing is not None:
+                apply_cinematic_dressing(self)
+        except Exception:
+            pass
         self._init_particles()
 
     # ------------------------------------------------------------------
