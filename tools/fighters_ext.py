@@ -169,6 +169,38 @@ def _panel(mb, bi, bc, x0, x1, y_top, y_bot, z_top, z_bot, ang, v_span, lod, swa
     _double_sided(mb, rings)
 
 
+def _cone_panel(mb, bi, bc, ang, half_ang, y_top, y_bot, taper, v_span, lod, sway=0.0, r_top=0.140, r_hem=0.312, y_hem=0.600):
+    """v0.00.0.16: swallowtail cloth tassel that hugs the skirt cone (instead of a flat slab standing off the hip).
+
+    Radius follows the skirt bell down to its hem, then falls almost vertically; the angular width tapers to a point and
+    the strip bows outwards slightly, so the silhouette reads as hanging cloth from every side.  Double sided, weighted
+    to the skirt ring bones like the skirt itself.
+    """
+    nu = 4 if lod == 0 else 2
+    nv = 9 if lod == 0 else 4
+    rings = []
+    for iv in range(nv + 1):
+        tv = iv / nv
+        y = y_top + (y_bot - y_top) * tv
+        if y >= y_hem:
+            k = (y_top - y) / max(1e-4, y_top - y_hem)
+            r = r_top + (r_hem - r_top) * (k ** 0.90) + 0.018
+        else:
+            r = r_hem + 0.018 + 0.030 * (y_hem - y) + sway * tv * tv
+        ha = half_ang * (1.0 - 0.88 * tv ** 1.35)
+        bow = 0.010 * math.sin(tv * math.pi)
+        row = []
+        for iu in range(nu + 1):
+            tu = iu / nu
+            a = ang + (tu * 2.0 - 1.0) * ha
+            edge = 1.0 - abs(tu * 2.0 - 1.0)             # centre of the strip stands a little proud of the edges
+            rr = r + bow + 0.006 * edge
+            j0, j1, w0, w1 = bc._skirt_bone_weight(ang, min(0.9, tv * 0.9 + (0.0 if y >= y_hem else 0.1)), bi)
+            row.append(((math.sin(a) * rr, y, math.cos(a) * rr), (tu, v_span[0] + (v_span[1] - v_span[0]) * tv), j0, j1, w0, w1))
+        rings.append(row)
+    _double_sided(mb, rings)
+
+
 def ext_accessories(bc, char_id, bi, lod):
     mb = bc.MeshBuilder()
     head_i, neck_i = bi["Head"], bi["Neck"]
@@ -189,9 +221,9 @@ def ext_accessories(bc, char_id, bi, lod):
             wids.append(0.020)
             wg.append((sp2_i, sp1_i, 1.0 - t, t) if t < 0.99 else (sp1_i, sp1_i, 1.0, 0.0))
         mb.add_ribbon(pts, wids, thick=0.012, uv_u=(0.0, 1.0), uv_v=V_GOLD, weights=wg, normal_hint=(0.0, 0.0, 1.0))
-        # asymmetric hanging hip panels
-        _panel(mb, bi, bc, 0.168, 0.226, 0.930, 0.360, 0.052, 0.074, 1.1, V_MAIN, lod, sway=0.02)
-        _panel(mb, bi, bc, -0.236, -0.172, 0.930, 0.520, -0.050, -0.082, -2.1, V_ALT, lod, sway=-0.015)
+        # asymmetric swallowtail tassels: a long violet one on the left hip, a shorter ink one on the right
+        _cone_panel(mb, bi, bc, 1.15, 0.20, 0.948, 0.300, 0.9, V_MAIN, lod, sway=0.010)
+        _cone_panel(mb, bi, bc, -2.05, 0.17, 0.948, 0.470, 0.9, V_ALT, lod, sway=-0.008)
     elif char_id == "marazel":
         # tilted wide brim willow hat
         hat = []
