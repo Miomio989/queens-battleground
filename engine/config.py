@@ -2,7 +2,7 @@
 import json
 import os
 
-VERSION = "0.00.0.5"
+VERSION = "0.00.0.6"
 GAME_TITLE = "Queen's Battleground"
 FIGHTER_NAME = "MIREILLE"
 FIGHTER_TITLE = "THE PALE CONFESSOR"

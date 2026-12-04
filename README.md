@@ -1,5 +1,12 @@
 **Changelog:**
 
+v0.00.0.6:
+- Rebuilt Mireille's 35-bone LOD0/LOD1 sculpted quad-loop character meshes matching ref.jpg (sculpted anime-realistic face & ears, layered sweeping bangs, dynamic cheek locks, voluminous multi-lock high ponytail, sweetheart bustier with 3D shoulder straps, melon-ribbed puff sleeves, articulated 5-finger hands, 16-pleat 3D box-pleated skirt & cathedral lace hem, chunky purple block-heel combat boots, beveled diamond Gothic steel knee-guards, and trailing back-corset ribbons).
+- Hand-painted all 9 supersampled PBR-baked character textures (removing the legacy wireframe-grid texture artifact) plus new patinated verdigris-bronze (arena_bronze.png) and volumetric FX atlas (fx_atlas.png) textures.
+- Overhauled Saint Veronika's Belfry & OpenGL 1.1 / Software rendering pipelines with Heavy Rain / Uncharted 2 cinematic atmosphere: 4-light hardware rig with flickering positional brazier point lights, smoothed patinated bronze cathedral bell display list, volumetric billowing flames, sanctuary votive candles, 3D moonlight & stained-glass god-rays, slanted nocturnal rain streaks, wet flagstone splash ripples, low mist, atmospheric vignette, and animated widescreen letterbox & Dutch-angle camera punches.
+- Added 120 Hz frame-rate-independent multi-chain ClothAndHairSolver (6-panel skirt thigh-cone collision clearance, centrifugal spin flare, face-framing cheek locks, and back corset ribbons) alongside anatomically grounded martial animations (clavicle/ankle mechanics, 4-way directional locomotion, landing knee compression, and C2-continuous quintic kinetic track easing).
+- Vectorized OpenGL mirror-livery texture remapping with NumPy, added area-averaged LOD1 triangle color baking, updated visuals-preview renders, and expanded automated motion/cloth regression tests.
+
 v0.00.0.5:
 - Refined cool moonlight / warm fire-bounce stage shading, fog depth, soft contact shadows, and cloth/hair material separation while retaining OpenGL 1.1 compatibility.
 - Added cached static stage display lists and complete power-of-two trilinear mip chains to reduce Python draw overhead and texture shimmer.
