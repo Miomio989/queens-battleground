@@ -2,7 +2,7 @@
 
 Combines:
   - Soulcalibur: 8-Way Run 3D sidestepping, circular arena Ring Out, Guard Impact Parry, sweeping arcs
-  - Samurai Shodown: High-stakes heavy weapon damage, heavy hitstop, Sword Clashes, Blood Rage Gauge
+  - Samurai Shodown: High-stakes heavy weapon damage, heavy hitstop, Sword Clashes, Stigmata Gauge
   - DMC4 / Bayonetta / Ninja Gaiden: 3-hit combo cancels, Demon Lance lunge, Rising Launcher, Blood Moon Wave, Sovereign Eclipse Overdrive
 """
 import math
@@ -201,7 +201,7 @@ class FighterInput:
 
 
 class Fighter:
-    """Complete 3D fighting character instance (Vespera with selectable gothic palette)."""
+    """Complete 3D fighting character instance (Mireille with selectable gothic livery)."""
 
     MAX_HP = 1000.0
     MAX_GUARD = 100.0
@@ -235,7 +235,7 @@ class Fighter:
         self.hp = self.MAX_HP
         self.hp_trail = self.MAX_HP
         self.guard_gauge = self.MAX_GUARD
-        self.rage = 25.0  # Start with partial Blood Rage for immediate tactical Blood Moon Wave access!
+        self.rage = 25.0  # Start with partial Stigmata for immediate tactical Choir Crescent access!
 
         self.state = "idle"
         self.state_frames = 0
@@ -424,7 +424,7 @@ class CombatEngine:
             self.announcer_timer = max(0.0, self.announcer_timer - dt_fixed)
 
         if self.phase == "TITLE":
-            # Showcase Vespera idling heroically on center seal
+            # Showcase Mireille poised heroically on the belfry seal
             self.p1.x, self.p1.y, self.p1.z = 0.0, 0.0, 0.0
             self.p1.yaw = -0.18
             self._update_camera(dt_fixed, camera)
@@ -846,7 +846,7 @@ class CombatEngine:
         dfn.hp = max(0.0, dfn.hp - dmg)
         dfn.flash_white = 1.0
         att.add_rage(md["rage_gain"])
-        # Samurai Shodown Rage: taking heavy slashes fuels the defender's Blood Rage!
+        # Samurai Shodown Rage: taking heavy slashes fuels the defender's Stigmata gauge!
         dfn.add_rage(dmg * 0.13)
 
         att.combo_hits += 1

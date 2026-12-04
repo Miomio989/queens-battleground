@@ -97,8 +97,9 @@ class SoftwareRenderer:
             dim.fill((28, 4, 14, 150))
             surf.blit(dim, (0, 0))
 
-        # 1. Draw Saint Veronika's Belfry 3D Architecture & Flagstone Deck
+        # 1. Draw Saint Veronika's Belfry 3D Architecture, Flagstone Deck & Background Brazier Flames
         self._draw_arena(surf, camera, combat.time_now)
+        self._draw_brazier_flames(surf, camera, combat.time_now)
 
         # 2. Ground contact shadows for active fighters
         fighters = [combat.p1] if combat.phase == "TITLE" else [combat.p1, combat.p2]
@@ -232,6 +233,44 @@ class SoftwareRenderer:
             p2 = camera.project((math.cos(a2) * sr, 0.019, math.sin(a2) * sr), W, H)
             if p1 and p2:
                 pygame.draw.line(surf, (152, 112, 72), (p1[0], p1[1]), (p2[0], p2[1]), 1)
+
+    def _draw_brazier_flames(self, surf, camera, tnow):
+        """Draw flickering fire brazier flames cleanly behind the fighters on the belfry perimeter."""
+        W, H = self.width, self.height
+        fx = self._fx_surf
+        fx.fill((0, 0, 0, 0))
+        dirty = False
+        for idx, (bx, by, bz) in enumerate(self.arena.braziers):
+            p_base = camera.project((bx, by, bz), W, H)
+            if not p_base or p_base[2] < 1.2:
+                continue
+            dirty = True
+            flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.12 + math.cos(tnow * 17.3 + idx * 2.7) * 0.07
+            sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.08
+            scale_px = clamp(H / (p_base[2] * 7.5), 5.0, 38.0)
+
+            gx, gy = int(p_base[0]), int(p_base[1] - scale_px * 0.55)
+            pygame.draw.circle(fx, (220, 72, 28, 36), (gx, gy), int(scale_px * 2.3))
+            pygame.draw.circle(fx, (255, 132, 48, 56), (gx, gy), int(scale_px * 1.35))
+
+            for w_mul, h_mul, off_x, fcol in (
+                (0.62, 1.45 + flk, sway, (215, 48, 28, 190)),
+                (0.42, 1.15 - flk * 0.6, -sway * 0.7, (252, 146, 36, 225)),
+                (0.22, 0.75 + flk * 0.5, sway * 0.4, (255, 242, 185, 240)),
+            ):
+                p_tip = camera.project((bx + off_x, by + 0.58 * h_mul, bz + off_x * 0.4), W, H)
+                if p_tip:
+                    w_px = scale_px * w_mul
+                    pts = [
+                        (p_base[0] - w_px, p_base[1] + 2),
+                        (p_base[0] - w_px * 0.45, (p_base[1] + p_tip[1]) * 0.5),
+                        (p_tip[0], p_tip[1]),
+                        (p_base[0] + w_px * 0.45, (p_base[1] + p_tip[1]) * 0.5),
+                        (p_base[0] + w_px, p_base[1] + 2),
+                    ]
+                    pygame.draw.polygon(fx, fcol, pts)
+        if dirty:
+            surf.blit(fx, (0, 0))
 
     def _draw_ground_shadow(self, surf, camera, cx, cz, rad):
         W, H = self.width, self.height
@@ -490,39 +529,6 @@ class SoftwareRenderer:
         fx.fill((0, 0, 0, 0))
         dirty = False
         tnow = combat.time_now
-
-        # 1. Live Flickering Gothic Fire Braziers (warm amber-crimson contrast against cool moonlight!)
-        for idx, (bx, by, bz) in enumerate(self.arena.braziers):
-            p_base = camera.project((bx, by, bz), W, H)
-            if not p_base or p_base[2] < 1.2:
-                continue
-            dirty = True
-            flk = math.sin(tnow * 11.5 + idx * 1.9) * 0.12 + math.cos(tnow * 17.3 + idx * 2.7) * 0.07
-            sway = math.sin(tnow * 6.8 + idx * 2.1) * 0.08
-            scale_px = clamp(H / (p_base[2] * 7.5), 5.0, 38.0)
-
-            # Warm ambient firelight glow halo
-            gx, gy = int(p_base[0]), int(p_base[1] - scale_px * 0.55)
-            pygame.draw.circle(fx, (220, 72, 28, 36), (gx, gy), int(scale_px * 2.3))
-            pygame.draw.circle(fx, (255, 132, 48, 56), (gx, gy), int(scale_px * 1.35))
-
-            # 3 layered dancing flame tongues
-            for w_mul, h_mul, off_x, fcol in (
-                (0.62, 1.45 + flk, sway, (215, 48, 28, 190)),
-                (0.42, 1.15 - flk * 0.6, -sway * 0.7, (252, 146, 36, 225)),
-                (0.22, 0.75 + flk * 0.5, sway * 0.4, (255, 242, 185, 240)),
-            ):
-                p_tip = camera.project((bx + off_x, by + 0.58 * h_mul, bz + off_x * 0.4), W, H)
-                if p_tip:
-                    w_px = scale_px * w_mul
-                    pts = [
-                        (p_base[0] - w_px, p_base[1] + 2),
-                        (p_base[0] - w_px * 0.45, (p_base[1] + p_tip[1]) * 0.5),
-                        (p_tip[0], p_tip[1]),
-                        (p_base[0] + w_px * 0.45, (p_base[1] + p_tip[1]) * 0.5),
-                        (p_base[0] + w_px, p_base[1] + 2),
-                    ]
-                    pygame.draw.polygon(fx, fcol, pts)
 
         # 2. Penance Ignited (100% Stigmata) Fighter Aura Wisps
         for f in fighters:
