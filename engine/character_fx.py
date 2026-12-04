@@ -52,7 +52,7 @@ def emit_character_fx(engine, fighter, move):
     state = fighter.state
     is_super = (state == "super_rites")
     is_special = state.startswith("special") or is_super
-    is_heavy = state in ("heavy_cleave", "heavy_thrust", "light_3", "sidestep_slash")
+    is_heavy = state in ("heavy_cleave", "heavy_thrust", "light_3", "sidestep_slash", "low_sweep", "air_slash", "guard_counter", "dash_strike")
 
     if not (is_special or is_heavy):
         return

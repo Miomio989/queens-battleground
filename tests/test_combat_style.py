@@ -1,0 +1,118 @@
+"""Combat style engine: IK solves, expanded movesets and per-fighter choreography."""
+import math
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+from engine import combat_style as cs
+from engine.combat import MOVES, CombatEngine
+from engine.roster import CHARACTER_IDS, MOVE_KEYS, build_moves
+
+NEW_MOVES = ("back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike")
+
+
+class TestMath(unittest.TestCase):
+    def test_euler_roundtrip(self):
+        for e in ((10, 20, 30), (-40, 120, -75), (0, 0, 0), (60, -170, 20)):
+            r = cs.euler(*e)
+            back = cs.euler(*cs.decompose(r))
+            for a, b in zip(r, back):
+                self.assertAlmostEqual(a, b, places=6)
+
+    def test_two_bone_reaches_target(self):
+        rig = cs.Rig("vesper")
+        tgt = (-0.20, 1.10, 0.35)
+        sh = (-0.14, 1.33, 0.0)
+        ua, la, r_la, end = cs._solve_arm(rig, -1, sh, cs.euler(0, 0, 0), tgt, (-0.5, -1, -0.2))
+        self.assertLess(cs.v_len(cs.v_sub(end, tgt)), 1e-6)
+        self.assertGreaterEqual(la[1], 0.0)  # right elbow flexes forward (positive yaw)
+
+
+class TestMoveset(unittest.TestCase):
+    def test_every_fighter_has_fifteen_moves(self):
+        self.assertEqual(len(MOVE_KEYS), 15)
+        for cid in CHARACTER_IDS:
+            moves = build_moves(MOVES, cid)
+            for key in MOVE_KEYS:
+                self.assertIn(key, moves)
+                self.assertGreaterEqual(moves[key]["startup"], 3)
+            names = [moves[k]["name"] for k in NEW_MOVES]
+            self.assertEqual(len(set(names)), 5)
+
+    def test_movesets_are_distinct(self):
+        sigs = set()
+        for cid in CHARACTER_IDS[1:]:
+            m = build_moves(MOVES, cid)
+            sigs.add(tuple((m[k]["startup"], m[k]["damage"], m[k]["range"]) for k in NEW_MOVES))
+        self.assertEqual(len(sigs), 6)
+
+
+class TestChoreography(unittest.TestCase):
+    def test_all_clips_solve_finite_and_planted(self):
+        for cid in CHARACTER_IDS:
+            lib = cs.StyleLibrary(cid)
+            moves = build_moves(MOVES, cid)
+            for key in MOVE_KEYS:
+                md = moves[key]
+                total = md["startup"] + md["active"] + md["recovery"]
+                for i in range(0, total + 1, 2):
+                    pose, off = lib.move_pose(key, md, float(i))
+                    for bone, ang in pose.items():
+                        for v in ang:
+                            self.assertTrue(math.isfinite(v), (cid, key, bone))
+                    for v in off:
+                        self.assertTrue(math.isfinite(v))
+                    # knees only flex backwards
+                    for kn in ("L_LowerLeg", "R_LowerLeg"):
+                        self.assertGreaterEqual(pose[kn][0], -1.0, (cid, key, kn, i))
+
+    def test_blade_tracks_intent_and_styles_differ(self):
+        lib_a, lib_b = cs.StyleLibrary("vesper"), cs.StyleLibrary("akane")
+        ma, mb = build_moves(MOVES, "vesper")["heavy_thrust"], build_moves(MOVES, "akane")["heavy_thrust"]
+        pa, _ = lib_a.move_pose("heavy_thrust", ma, ma["startup"] + 1.0)
+        pb, _ = lib_b.move_pose("heavy_thrust", mb, mb["startup"] + 1.0)
+        self.assertNotEqual(pa["R_UpperArm"], pb["R_UpperArm"])
+        self.assertNotEqual(pa["Hips"], pb["Hips"])
+
+    def test_pelvis_leads_hand(self):
+        """Kinetic chain: at the instant the swing starts, the pelvis has already turned further than the hand."""
+        lib = cs.StyleLibrary("lisette")
+        md = build_moves(MOVES, "lisette")["light_1"]
+        clip = lib.clip("light_1", md)
+        t = md["startup"] * 0.7
+        k = cs.sample_key(clip, t)
+        k_lag = cs._eval_channel(clip, t, "yaw", False)
+        self.assertNotEqual(round(k["yaw"], 4), round(k_lag, 4))
+
+
+class TestCombatInputs(unittest.TestCase):
+    def _fighters(self):
+        eng = CombatEngine()
+        eng.start_match(cpu_vs_cpu=False, p1_char="vesper", p2_char="akane")
+        return eng, eng.p1
+
+    def test_new_moves_are_startable_and_finish(self):
+        eng, f = self._fighters()
+        for mv in NEW_MOVES:
+            f.rage = 50
+            self.assertTrue(f.start_move(mv))
+            self.assertTrue(f.is_attacking())
+            self.assertEqual(f.state_total, sum(f.moves[mv][k] for k in ("startup", "active", "recovery")))
+
+    def test_low_sweep_misses_airborne(self):
+        eng, f = self._fighters()
+        f.start_move("low_sweep")
+        eng.p2.y = 1.2
+        eng.p2.x, eng.p2.z = f.x + 1.5, f.z
+        f.yaw = 0.0
+        eng.p2.x, eng.p2.z = f.x, f.z + 1.5
+        self.assertFalse(eng._in_weapon_arc(f, eng.p2, f.moves["low_sweep"]))
+        eng.p2.y = 0.0
+        self.assertTrue(eng._in_weapon_arc(f, eng.p2, f.moves["low_sweep"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

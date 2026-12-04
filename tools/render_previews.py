@@ -569,6 +569,7 @@ def render_all_previews(stages_only=False):
 
         def setup(camera):
             camera.update_matrices(renderer.width, renderer.height)
+            renderer.cam_eye = tuple(camera.eye)
             gl.glMatrixMode(GL_PROJECTION)
             gl.glLoadMatrixf((ctypes.c_float * 16)(*mat4_to_gl_colmajor(camera.proj_mat)))
             gl.glMatrixMode(GL_MODELVIEW)

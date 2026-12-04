@@ -222,14 +222,14 @@ class FacialAnimator:
                 tgt["mouth_open"] = 0.18
             return tgt, True
 
-        if state in ("light_1", "light_2", "light_3", "sidestep_slash"):
+        if state in ("light_1", "light_2", "light_3", "sidestep_slash", "back_strike", "dash_strike", "guard_counter"):
             peak = math.sin(_clamp(state_norm, 0.0, 1.0) * math.pi)
             tgt["brow_angry"] = 0.55 + 0.30 * peak
             tgt["mouth_open"] = (0.38 if state == "light_3" else 0.22) * peak * p["shout_scale"]
             tgt["mouth_smirk"] = p["idle_smirk"] * 0.8 * (1.0 - peak)
             return tgt, False
 
-        if state in ("heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher"):
+        if state in ("heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "low_sweep", "air_slash"):
             peak = math.sin(_clamp(state_norm, 0.0, 1.0) * math.pi)
             tgt["brow_angry"] = 0.80 + 0.20 * peak
             tgt["mouth_open"] = (0.55 + 0.40 * peak) * p["shout_scale"]

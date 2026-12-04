@@ -310,21 +310,21 @@ def solve_pose(rig, k):
 
 # kind_map overrides which choreography archetype a move uses for a fighter.
 STYLES = {
-    "mireille": dict(hold="two", gap=0.30, py0=-26.0, tw0=12.0, lead="L", stride=0.34, width=0.17, crouch=-0.045, yawk=0.95, reach=0.40,
+    "mireille": dict(hold="two", gap=0.30, py0=-26.0, tw0=12.0, lead="L", stride=0.26, width=0.17, stepk=0.7, crouch=-0.045, yawk=0.95, reach=0.40,
                      spin="turn", off=(0.26, -0.08, 0.18), lunge=1.0, rdy_az=-8.0, rdy_el=24.0, kind_map={}),
     "lisette": dict(hold="one", gap=0.0, py0=-20.0, tw0=8.0, lead="L", stride=0.30, width=0.20, crouch=-0.115, yawk=1.05, reach=0.36,
                     spin="spin", off=(0.34, -0.14, 0.10), lunge=1.15, rdy_az=-6.0, rdy_el=22.0,
                     kind_map={"back_strike": "retreat_cut", "air_slash": "air_spin"}),
-    "isolde": dict(hold="one", gap=0.0, py0=36.0, tw0=-26.0, lead="R", stride=0.46, width=0.15, crouch=-0.035, yawk=0.70, reach=0.43,
+    "isolde": dict(hold="one", gap=0.0, py0=36.0, tw0=-26.0, lead="R", stride=0.34, width=0.15, stepk=0.8, crouch=-0.035, yawk=0.70, reach=0.43,
                    spin="turn", off=(0.38, 0.14, -0.20), lunge=1.1, rdy_az=2.0, rdy_el=18.0,
                    kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead"}),
-    "akane": dict(hold="two", gap=0.30, py0=-18.0, tw0=8.0, lead="L", stride=0.34, width=0.27, crouch=-0.135, yawk=1.30, reach=0.40,
+    "akane": dict(hold="two", gap=0.30, py0=-18.0, tw0=8.0, lead="L", stride=0.20, width=0.21, stepk=0.55, crouch=-0.135, yawk=1.30, reach=0.40,
                   spin="turn", off=(0.26, -0.10, 0.14), lunge=0.85, rdy_az=-12.0, rdy_el=38.0,
                   kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash"}),
-    "seraphine": dict(hold="two", gap=0.26, py0=-22.0, tw0=10.0, lead="L", stride=0.36, width=0.19, crouch=-0.06, yawk=1.00, reach=0.40,
+    "seraphine": dict(hold="two", gap=0.26, py0=-22.0, tw0=10.0, lead="L", stride=0.26, width=0.17, stepk=0.7, crouch=-0.06, yawk=1.00, reach=0.40,
                       spin="turn", off=(0.28, -0.06, 0.16), lunge=1.0, rdy_az=-6.0, rdy_el=30.0,
                       kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive"}),
-    "nyx": dict(hold="two", gap=0.34, py0=-30.0, tw0=14.0, lead="L", stride=0.38, width=0.22, crouch=-0.07, yawk=1.20, reach=0.42,
+    "nyx": dict(hold="two", gap=0.34, py0=-30.0, tw0=14.0, lead="L", stride=0.30, width=0.20, stepk=0.85, crouch=-0.07, yawk=1.20, reach=0.42,
                 spin="spin", off=(0.28, -0.04, 0.12), lunge=0.9, rdy_az=-16.0, rdy_el=34.0,
                 kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit"}),
     "vesper": dict(hold="one", gap=0.0, py0=52.0, tw0=-34.0, lead="R", stride=0.52, width=0.12, crouch=-0.07, yawk=0.55, reach=0.45,
@@ -383,7 +383,7 @@ class Ctx:
         w = st["width"] * wide
         sgn = self.sgn
         stride = st["stride"]
-        lead_z = stride * 0.5 + step
+        lead_z = stride * 0.5 + step * st.get("stepk", 1.0)
         rear_z = -stride * 0.5 + rear
         if self.lead == "L":
             fl = (w * 0.5 + lat, lead_z, lift_l)

@@ -93,6 +93,8 @@ GL_NORMAL_ARRAY = 0x8075
 GL_TEXTURE_COORD_ARRAY = 0x8078
 GL_UNPACK_ALIGNMENT = 0x0CF5
 GL_COMPILE = 0x1300
+GL_COLOR_ARRAY = 0x8076
+GL_FRONT = 0x0404
 
 
 def _load_gl_library():
@@ -153,6 +155,7 @@ def _load_gl_library():
         "glVertexPointer": ([c_i, c_u, c_i, c_vp], None),
         "glNormalPointer": ([c_u, c_i, c_vp], None),
         "glTexCoordPointer": ([c_i, c_u, c_i, c_vp], None),
+        "glColorPointer": ([c_i, c_u, c_i, c_vp], None),
         "glDrawElements": ([c_u, c_i, c_u, c_vp], None),
         "glGenLists": ([c_i], c_u),
         "glNewList": ([c_u, c_u], None),
@@ -597,6 +600,7 @@ class OpenGLRenderer:
 
     def render_frame(self, combat, camera, hud, ui_state, dt, fps):
         gl = self.gl
+        self.cam_eye = tuple(camera.eye)
         gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
         # 1. Painterly Nocturnal Gothic Sky Backdrop
@@ -828,6 +832,94 @@ class OpenGLRenderer:
         gl.glDepthMask(1)
         gl.glDisable(GL_BLEND)
 
+    # ------------------------------------------------------------------ anime toon shading (GL 1.1 only)
+    TOON_KEY_DIR = (0.38, 0.70, 0.60)      # key light used for the cel terminator (upper-front-right)
+    TOON_RIM_DIR = (-0.55, 0.30, -0.78)    # back-left kicker that carries the rim light
+
+    def _toon_passes(self, f, drawn, char_id, tint):
+        """Inverted-hull ink outline + hue-shifted cel shadow + stepped rim light.
+
+        Uses only OpenGL 1.1 fixed function (vertex colour arrays, alpha/additive blending, face culling),
+        so it runs on the same legacy hardware as the rest of the renderer.  All shading values are
+        computed per vertex with NumPy from the skinned world-space normals.
+        """
+        gl = self.gl
+        spec = getattr(f, "spec", {}) or {}
+        col = _np.array(spec.get("color", (200, 80, 120)), dtype=_np.float32) / 255.0
+        cloth = _np.array(spec.get("cloth", (40, 30, 60)), dtype=_np.float32) / 255.0
+        eye = _np.array(getattr(self, "cam_eye", (0.0, 1.5, 6.5)), dtype=_np.float32)
+        key = _np.array(self.TOON_KEY_DIR, dtype=_np.float32); key /= _np.linalg.norm(key)
+        rimd = _np.array(self.TOON_RIM_DIR, dtype=_np.float32); rimd /= _np.linalg.norm(rimd)
+        # per-fighter art direction: shadow hue (cool violet pulled toward the fighter's colour), ink and rim tint
+        shadow_rgb = _np.clip(_np.array((0.20, 0.12, 0.34), dtype=_np.float32) * 0.72 + col * 0.10 + cloth * 0.20, 0.0, 1.0)
+        ink = _np.clip(cloth * 0.16 + col * 0.05 + 0.015, 0.0, 0.25)
+        rim_rgb = (_np.array((1.0, 1.0, 1.0), dtype=_np.float32) * 0.45 + col * 0.55) * 0.62
+        dist = float(_np.linalg.norm(eye - _np.array((f.x, 1.0, f.z), dtype=_np.float32)))
+        thick = max(0.0022, min(0.02, dist * 0.00125 * (720.0 / max(1.0, float(self.height)))))
+        flash = getattr(f, "flash_white", 0.0)
+
+        gl.glDisable(GL_TEXTURE_2D)
+        gl.glDisable(GL_LIGHTING)
+        gl.glDisable(GL_FOG)
+        gl.glDisable(GL_ALPHA_TEST)
+        gl.glEnable(GL_CULL_FACE)
+
+        # 1) ink outline: back faces pushed out along the smooth normal
+        gl.glCullFace(GL_FRONT)
+        gl.glColor4f(float(ink[0]), float(ink[1]), float(ink[2]), 1.0)
+        for part, wv, wn, idx_buf, n_idx in drawn:
+            if part.name == "M_lace":
+                continue
+            t = thick * (0.6 if part.name == "M_head" else (0.8 if part.name == "M_accessories" else 1.0))
+            ov = (wv + wn * t).astype(_np.float32)
+            gl.glVertexPointer(3, GL_FLOAT, 0, ov.ctypes.data)
+            gl.glDrawElements(GL_TRIANGLES, n_idx, GL_UNSIGNED_SHORT, ctypes.cast(idx_buf, ctypes.c_void_p))
+        gl.glCullFace(GL_BACK)
+
+        # 2) cel shadow (alpha-blended hue-shifted band) and 3) stepped rim (additive)
+        gl.glDepthMask(0)
+        gl.glEnable(GL_BLEND)
+        gl.glEnableClientState(GL_COLOR_ARRAY)
+        for pass_id in (0, 1):
+            if pass_id == 0:
+                gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            else:
+                gl.glBlendFunc(GL_ONE, GL_ONE)
+            for part, wv, wn, idx_buf, n_idx in drawn:
+                if part.name == "M_lace":
+                    continue
+                if pass_id == 0:
+                    ndl = wn @ key
+                    band = 1.0 - _np.clip((ndl + 0.02) / 0.30, 0.0, 1.0)
+                    band = band * band * (3.0 - 2.0 * band)
+                    strength = 0.40 if part.name in ("M_head", "M_hair") else 0.52
+                    # darker underside (skirt interior / chin / under-bust) reads as ambient occlusion
+                    ao = _np.clip(-wn[:, 1] * 0.5, 0.0, 0.35)
+                    a = _np.clip(band * strength + ao, 0.0, 0.62) * (1.0 - min(1.0, flash * 1.5))
+                    cols = _np.empty((len(a), 4), dtype=_np.float32)
+                    cols[:, 0], cols[:, 1], cols[:, 2], cols[:, 3] = shadow_rgb[0], shadow_rgb[1], shadow_rgb[2], a
+                else:
+                    vdir = eye[None, :] - wv
+                    vdir /= _np.maximum(_np.linalg.norm(vdir, axis=1, keepdims=True), 1e-6)
+                    ndv = _np.clip(_np.sum(wn * vdir, axis=1), 0.0, 1.0)
+                    edge = 1.0 - ndv
+                    step = _np.clip((edge - 0.60) / 0.14, 0.0, 1.0)
+                    soft = edge ** 2.6
+                    kick = 0.40 + 0.60 * _np.clip(wn @ rimd * 0.5 + 0.5, 0.0, 1.0)
+                    r = (0.62 * step + 0.38 * soft) * kick
+                    cols = _np.empty((len(r), 4), dtype=_np.float32)
+                    cols[:, 0], cols[:, 1], cols[:, 2], cols[:, 3] = r * rim_rgb[0], r * rim_rgb[1], r * rim_rgb[2], 1.0
+                gl.glVertexPointer(3, GL_FLOAT, 0, wv.ctypes.data)
+                gl.glColorPointer(4, GL_FLOAT, 0, cols.ctypes.data)
+                gl.glDrawElements(GL_TRIANGLES, n_idx, GL_UNSIGNED_SHORT, ctypes.cast(idx_buf, ctypes.c_void_p))
+        gl.glDisableClientState(GL_COLOR_ARRAY)
+        gl.glDisable(GL_BLEND)
+        gl.glDepthMask(1)
+        gl.glEnable(GL_FOG)
+        gl.glEnable(GL_LIGHTING)
+        gl.glEnableClientState(GL_TEXTURE_COORD_ARRAY)
+        gl.glEnable(GL_TEXTURE_2D)
+
     def _draw_fighter_3d(self, f, title_mode, time_now, dt):
         gl = self.gl
         char_id = getattr(f, "character_id", "mireille")
@@ -876,6 +968,7 @@ class OpenGLRenderer:
             "M_boots":       ((0.40, 0.38, 0.48, 1.0), 34.0),
             "M_accessories": ((0.72, 0.74, 0.86, 1.0), 50.0),
         }
+        drawn = []
         for part in model.parts:
             sp_rgba, sp_shin = mat_spec.get(part.name, ((0.18, 0.18, 0.24, 1.0), 16.0))
             gl.glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, (ctypes.c_float * 4)(*sp_rgba))
@@ -924,8 +1017,12 @@ class OpenGLRenderer:
             gl.glNormalPointer(GL_FLOAT, 0, n_ptr)
             gl.glTexCoordPointer(2, GL_FLOAT, 0, uv_ptr)
             gl.glDrawElements(GL_TRIANGLES, n_idx, GL_UNSIGNED_SHORT, ctypes.cast(idx_buf, ctypes.c_void_p))
+            if HAS_NUMPY:
+                drawn.append((part, wv, wn, idx_buf, n_idx))
 
         gl.glDisable(GL_ALPHA_TEST)
+        if HAS_NUMPY and drawn and getattr(self, "toon", True):
+            self._toon_passes(f, drawn, char_id, (tint_r, tint_g, tint_b))
         gl.glDisableClientState(GL_VERTEX_ARRAY)
         gl.glDisableClientState(GL_NORMAL_ARRAY)
         gl.glDisableClientState(GL_TEXTURE_COORD_ARRAY)
@@ -1275,6 +1372,15 @@ class OpenGLRenderer:
             gl.glColor4f(vc_r, vc_g, vc_b, 0.0)
             gl.glVertex2f(nx0, ny0)
             gl.glVertex2f(nx1, ny1)
+        gl.glEnd()
+
+        # Cinematic split-tone grade: cool teal-violet in the highlights, warm magenta in the shadows
+        # (two vertical gradient quads, no extra textures, ~0.1 ms)
+        gl.glBegin(GL_QUADS)
+        gl.glColor4f(0.10, 0.28, 0.46, 0.085); gl.glVertex2f(0.0, 0.0); gl.glVertex2f(W, 0.0)
+        gl.glColor4f(0.10, 0.28, 0.46, 0.0);   gl.glVertex2f(W, H * 0.5); gl.glVertex2f(0.0, H * 0.5)
+        gl.glColor4f(0.62, 0.14, 0.30, 0.0);   gl.glVertex2f(0.0, H * 0.5); gl.glVertex2f(W, H * 0.5)
+        gl.glColor4f(0.62, 0.14, 0.30, 0.10);  gl.glVertex2f(W, H); gl.glVertex2f(0.0, H)
         gl.glEnd()
 
         # Smooth animated widescreen cinematic letterbox bars during Intro / Last Rites / KO Slow-Mo

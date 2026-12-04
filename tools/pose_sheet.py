@@ -62,6 +62,7 @@ def main(argv):
             camera.target = [0.0, 0.88, 0.2]
             camera.fov = 44.0
             camera.update_matrices(cw, ch)
+            renderer.cam_eye = tuple(camera.eye)
             for _ in range(2):
                 gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
                 gl.glMatrixMode(GL_PROJECTION)

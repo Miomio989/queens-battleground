@@ -81,6 +81,11 @@ class FighterAI:
                     inp.light = True
             return inp
 
+        # 1b. Dash cancel into a rushing slash
+        if me.state == "dash" and dist < 3.4 and me.state_frames >= 3 and self.rng.random() < 0.30:
+            inp.light = True
+            return inp
+
         # 2. Defensive reaction when opponent swings close (Guard / Just-Guard Parry / Sidestep / Akane Armor!)
         if opp.is_attacking() and dist < max(3.3, heavy_rng + 0.45):
             r = self.rng.random()
@@ -91,6 +96,9 @@ class FighterAI:
             guard_prob = 0.62 if style == "counter" else (0.48 if style == "zoner" else 0.40)
             if r < guard_prob:
                 inp.guard = True
+                # parry-riposte: hold guard and punish with the character's counter move
+                if me.rage >= moves.get("guard_counter", {}).get("rage_cost", 8.0) and self.rng.random() < (0.30 if style == "counter" else 0.14):
+                    inp.light = True
                 return inp
             elif r < guard_prob + 0.26:
                 inp.side = self.orbit_dir
@@ -126,6 +134,13 @@ class FighterAI:
         if dist < 1.95:
             if opp.state == "guard" and self.rng.random() < 0.24:
                 inp.kick = True
+                return inp
+            r2 = self.rng.random()
+            if r2 < 0.09:
+                inp.fwd = -0.7; inp.light = True   # retreat cut keeps spacing
+                return inp
+            if r2 < 0.15 and opp.y < 0.3:
+                inp.fwd = -0.7; inp.heavy = True   # low sweep
                 return inp
             r = self.rng.random()
             if style == "rushdown":
