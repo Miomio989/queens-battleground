@@ -102,28 +102,31 @@ class QueensBattlegroundApp:
         self.cfg["p1_palette"] = self.ui_state["p1_pal"]
         self.cfg["p2_palette"] = self.ui_state["p2_pal"]
         save_user_config(self.cfg)
-        self.audio.play("ui_move", 0.55)
+        self.audio.play("ui_palette", 0.62)
 
     def _start_selected_mode(self):
         cpu_vs_cpu = (self.ui_state["menu_sel"] == 1)
         self.ui_state["screen"] = "BATTLE"
         self.ui_state["paused"] = False
+        self.audio.set_paused(False)
         self.combat.start_match(
             cpu_vs_cpu=cpu_vs_cpu,
             p1_palette=self.ui_state["p1_pal"],
             p2_palette=self.ui_state["p2_pal"],
         )
         self.audio.play("ui_confirm", 0.72)
-        self.audio.set_track("battle")
+        self.audio.set_track("battle", fade_ms=260)
 
     def _return_to_title(self):
         self.ui_state["screen"] = "TITLE"
         self.ui_state["paused"] = False
+        self.audio.set_paused(False)
+        self.audio.set_bgm_duck(1.0)
         self.combat.phase = "TITLE"
         self.combat.p1.reset_for_round(0)
         self.combat.p1.palette_idx = self.ui_state["p1_pal"]
-        self.audio.play("ui_move", 0.55)
-        self.audio.set_track("title")
+        self.audio.play("ui_cancel", 0.58)
+        self.audio.set_track("title", fade_ms=300)
 
     def _handle_events(self):
         self._edge_keys.clear()
@@ -167,10 +170,14 @@ class QueensBattlegroundApp:
                         elif k in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
                             if self.ui_state["pause_sel"] == 0:
                                 self.ui_state["paused"] = False
+                                self.audio.set_paused(False)
+                                self.audio.play("ui_confirm", 0.55)
                             else:
                                 self._return_to_title()
                         elif k == pygame.K_ESCAPE:
                             self.ui_state["paused"] = False
+                            self.audio.set_paused(False)
+                            self.audio.play("ui_cancel", 0.55)
                     elif self.combat.phase == "MATCH_END":
                         if k in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
                             self._start_selected_mode()
@@ -183,6 +190,8 @@ class QueensBattlegroundApp:
                             else:
                                 self.ui_state["paused"] = True
                                 self.ui_state["pause_sel"] = 0
+                                self.audio.set_paused(True)
+                                self.audio.play("ui_move", 0.58)
 
     def _read_player_input(self):
         keys = pygame.key.get_pressed()
@@ -255,6 +264,7 @@ class QueensBattlegroundApp:
                 if self.combat.cpu_vs_cpu and self.combat.phase == "MATCH_END" and self.combat.phase_timer > 4.2:
                     self._start_selected_mode()
 
+        self.audio.update(dt)
         self.camera.update_matrices(self.width, self.height, dt)
         fps = self.clock.get_fps() or 60.0
         self.renderer.render_frame(self.combat, self.camera, self.hud, self.ui_state, dt, fps)
@@ -295,6 +305,7 @@ class QueensBattlegroundApp:
                 acc -= FIXED_DT
                 steps += 1
 
+            self.audio.update(dt)
             self.camera.update_matrices(self.width, self.height, dt)
             fps = self.clock.get_fps() or 60.0
             self.renderer.render_frame(self.combat, self.camera, self.hud, self.ui_state, dt, fps)

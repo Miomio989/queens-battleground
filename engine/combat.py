@@ -82,7 +82,7 @@ MOVES = {
         "push": 6.4, "lift": 1.6, "lunge": 8.6,
         "chain_to": None, "guard_break": False, "clashable": True,
         "rage_gain": 14.0, "rage_cost": 0.0,
-        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+        "sfx_swing": "slash_thrust", "sfx_hit": "hit_heavy",
     },
     "kick_break": {
         "name": "CRESCENT HEEL",
@@ -116,7 +116,7 @@ MOVES = {
         "push": 2.6, "lift": 6.4, "lunge": 3.8,
         "chain_to": None, "guard_break": False, "clashable": True,
         "rage_gain": 12.0, "rage_cost": 15.0,
-        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+        "sfx_swing": "slash_launcher", "sfx_hit": "hit_heavy",
     },
     "super_rites": {
         "name": "LAST RITES",
@@ -300,7 +300,8 @@ class Fighter:
         if move_id == "super_rites":
             self.invuln_frames = 22
         if audio:
-            audio.play(md["sfx_swing"], 0.78)
+            pan = clamp(self.x / 5.0, -0.62, 0.62)
+            audio.play(md["sfx_swing"], 0.78, pan=pan)
         return True
 
     def record_sword_trail(self, base_pt, tip_pt):
@@ -385,7 +386,11 @@ class CombatEngine:
         self.announcer_sub = ARENA_NAME
         self.announcer_timer = 1.45
         if self.audio:
-            self.audio.play("round", 0.72)
+            self.audio.set_bgm_duck(1.0)
+            # Engage 156 BPM Sovereign Overdrive automatically on Match Point / Final Round!
+            if self.p1.rounds_won >= ROUNDS_TO_WIN - 1 or self.p2.rounds_won >= ROUNDS_TO_WIN - 1:
+                self.audio.set_track("climax", fade_ms=320)
+            self.audio.play("round", 0.78)
 
     def spawn_sparks(self, pos, color, count=14, speed=6.5, size=0.07):
         x, y, z = pos
@@ -404,6 +409,15 @@ class CombatEngine:
     def step(self, dt_fixed, inp1, inp2, camera):
         """Advance fighting simulation by one fixed step (1/60s)."""
         self.time_now += dt_fixed
+
+        # Dramatic BGM ducking during Super Flash & K.O. Slow-Mo
+        if self.audio:
+            if self.super_flash_timer > 0.0:
+                self.audio.set_bgm_duck(0.38)
+            elif self.phase == "KO_SLOWMO":
+                self.audio.set_bgm_duck(0.34)
+            else:
+                self.audio.set_bgm_duck(1.0)
 
         # Handle dramatic Super Flash cinematic pause
         if self.super_flash_timer > 0.0:
@@ -590,14 +604,14 @@ class CombatEngine:
                 f.vz = (dir_z * df + right_z * ds) * 10.6
                 self.spawn_sparks((f.x, 0.7, f.z), f.palette["aura"], count=8, speed=3.5, size=0.05)
                 if self.audio:
-                    self.audio.play("slash_light", 0.45)
+                    self.audio.play("dash", 0.56, pan=clamp(f.x / 5.0, -0.62, 0.62))
             elif inp.jump:
                 f.state = "jump"
                 f.vy = 6.9
                 f.vx = (dir_x * inp.fwd + right_x * inp.side) * 3.6
                 f.vz = (dir_z * inp.fwd + right_z * inp.side) * 3.6
                 if self.audio:
-                    self.audio.play("slash_light", 0.32)
+                    self.audio.play("jump", 0.44, pan=clamp(f.x / 5.0, -0.62, 0.62))
             elif inp.guard:
                 f.state = "guard"
                 f.vx *= 0.65
@@ -693,10 +707,14 @@ class CombatEngine:
                     f.state_frames = 0
                     f.state_total = 32
                     self.spawn_ring((f.x, 0.05, f.z), (195, 185, 220), max_rad=1.5, life=0.25)
+                    if self.audio:
+                        self.audio.play("knockdown", 0.72, pan=clamp(f.x / 5.0, -0.62, 0.62))
                 else:
                     f.vy = 0.0
                     if f.state == "jump":
                         f.state = "idle"
+                        if self.audio:
+                            self.audio.play("land", 0.46, pan=clamp(f.x / 5.0, -0.62, 0.62))
         f.decay_trails(dt)
 
     def _is_move_active_now(self, f):
@@ -800,7 +818,7 @@ class CombatEngine:
                 self.spawn_sparks(hit_pt, (90, 255, 195), count=22, speed=7.5, size=0.08)
                 self.spawn_ring(hit_pt, (85, 255, 185), max_rad=2.5, life=0.35, horizontal=False)
                 if self.audio:
-                    self.audio.play("parry", 0.90)
+                    self.audio.play("parry", 0.90, pan=clamp(hit_pt[0] / 5.0, -0.58, 0.58))
                 return
 
             # Valkyrie Kick / Guard Break SHATTERS standing guard!
@@ -821,7 +839,7 @@ class CombatEngine:
                 self.spawn_sparks(hit_pt, (255, 110, 45), count=24, speed=7.8, size=0.085)
                 self.spawn_ring(hit_pt, (255, 85, 40), max_rad=2.4, life=0.32, horizontal=False)
                 if self.audio:
-                    self.audio.play("guard_crush", 0.88)
+                    self.audio.play("guard_crush", 0.90, pan=clamp(hit_pt[0] / 5.0, -0.58, 0.58))
                 return
 
             # Standard Solid Block (chip damage + metallic guard sparks!)
@@ -835,7 +853,7 @@ class CombatEngine:
             camera.trigger_shake(0.08, 0.12)
             self.spawn_sparks(hit_pt, (165, 220, 255), count=12, speed=5.8, size=0.06)
             if self.audio:
-                self.audio.play("guard", 0.76)
+                self.audio.play("guard", 0.78, pan=clamp(hit_pt[0] / 5.0, -0.58, 0.58))
             return
 
         # CLEAN DIRECT HIT!!
@@ -886,7 +904,10 @@ class CombatEngine:
         if dmg >= 130:
             self.spawn_ring(hit_pt, att.palette["aura"], max_rad=2.2, life=0.30, horizontal=False)
         if self.audio:
-            self.audio.play(md["sfx_hit"], 0.88 if dmg >= 130 else 0.72)
+            hpan = clamp(hit_pt[0] / 5.0, -0.58, 0.58)
+            self.audio.play(md["sfx_hit"], 0.90 if dmg >= 130 else 0.75, pan=hpan)
+            if counter:
+                self.audio.play("hit_counter", 0.84, pan=hpan)
 
     def _step_projectiles(self, dt, camera):
         alive = []
@@ -962,7 +983,10 @@ class CombatEngine:
         camera.trigger_shake(0.38, 0.42)
         camera.trigger_cinematic_punch(fov_delta=-6.5, roll_deg=-4.2 if winner_slot == 0 else 4.2, duration=0.85)
         if self.audio:
-            self.audio.play("ko", 0.95)
+            if label == "RING OUT!":
+                self.audio.play("ring_out", 0.92)
+            else:
+                self.audio.play("ko", 0.95)
 
     def _trigger_timeout(self):
         if self.p1.hp > self.p2.hp:
@@ -997,6 +1021,9 @@ class CombatEngine:
             self.announcer_text = f"{win_tag} WINS!"
             self.announcer_sub = f"{FIGHTER_NAME}  |  {pal_name}"
             self.announcer_timer = 99.0
+            if self.audio:
+                self.audio.play("victory", 0.82)
+                self.audio.set_track("victory", fade_ms=420)
         else:
             self.phase = "ROUND_END"
             self.phase_timer = 2.0
