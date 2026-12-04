@@ -481,3 +481,21 @@ def load_character_models():
     lod1 = RiggedModel(os.path.join(MODELS_DIR, "mireille_lod1.qbm"))
     sword = GothicSwordMesh()
     return lod0, lod1, sword
+
+
+def load_character_asset(char_id="mireille"):
+    """Load (lod0, lod1, bespoke_weapon_mesh) for any fighter ID, safely falling back to Mireille."""
+    from engine.weapons import create_weapon_mesh
+    p0 = os.path.join(MODELS_DIR, f"{char_id}_lod0.qbm")
+    p1 = os.path.join(MODELS_DIR, f"{char_id}_lod1.qbm")
+    if not os.path.isfile(p0):
+        p0 = os.path.join(MODELS_DIR, "mireille_lod0.qbm")
+    if not os.path.isfile(p1):
+        p1 = os.path.join(MODELS_DIR, "mireille_lod1.qbm")
+    return RiggedModel(p0), RiggedModel(p1), create_weapon_mesh(char_id)
+
+
+def load_all_character_assets():
+    """Preload all roster characters' LOD0/LOD1 rigs and bespoke 3D weapons."""
+    from engine.roster import CHARACTER_IDS
+    return {cid: load_character_asset(cid) for cid in CHARACTER_IDS}
