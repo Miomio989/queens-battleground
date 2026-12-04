@@ -1,5 +1,13 @@
 **Changelog:**
 
+v0.00.0.2:
+- Implemented complete playable pre-alpha of Queen's Battleground launched via portable `qb.py` (Python 3.10+ & PyGame only, zero third-party runtime dependencies required).
+- Decimated and optimized the rigged character model (`GothicGirl.glb`) into compact 25-bone `.qbm` rigged meshes (LOD0: 3,856 tris for OpenGL hardware mode; LOD1: 1,609 tris for Pure-PyGame software fallback) with 9 painterly textures, HUD portrait, and custom 3D runed gothic greatsword ("Eclipse Cleaver") — total game size ~1.3 MB.
+- Built dual-backend 3D rendering engine optimized for 2010-era low-end GPUs (Mobile Intel 4 Series Express Chipset): OpenGL 1.1 fixed-function via `ctypes` (`opengl32.dll`/`libGL`) with strict power-of-two textures + automatic Pure-PyGame 3D cel-shaded software fallback (F3 to switch).
+- Added Cathedral of the Blood Moon 3D circular arena with glowing ritual floor, gothic vaulted arches, stained-glass lancets, Blood Moon backdrop, floating embers, and Ring Out drop-off.
+- Implemented Soulcalibur / Samurai Shodown / DMC4-inspired 3D combat: 8-Way Run sidestepping, 3-hit light slash chain (`J`), lethal Blood Guillotine vertical cleave (`K`), Demon Lance lunge (`Fwd+K`), Valkyrie Guard Break kick (`L`), Blood Moon Wave & Rising Fang specials (`U`), Guard & Just-Guard Impact Parry (`I`), Sword Clashes, Blood Rage Gauge, Sovereign Eclipse Overdrive (`O`), hitstop, slow-mo K.O., and dynamic 4-bone ponytail physics.
+- Built minimal Japanese gothic arcade Title Menu (strictly `PLAYER VS CPU` and `CPU VS CPU`) with live 4-palette mirror-match selector (`Crimson Eclipse`, `Ivory Requiem`, `Amethyst Nocturne`, `Sanguine Gold`), 720p/480p proportional HUD toggle (`F2`), tactical fighting AI, and zero-bloat procedural gothic synth BGM & SFX (`M` to mute).
+
 v0.00.0.1:
 - Initialized pre-alpha architecture and asset pipeline for Queen's Battleground (PyGame 3D arcade fighting game, optimized for low-end 2010-era hardware).
 
