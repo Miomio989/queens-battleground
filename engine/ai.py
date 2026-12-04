@@ -32,7 +32,7 @@ class FighterAI:
             if p.owner_id != me.slot_id:
                 pdist = math.hypot(p.x - me.x, p.z - me.z)
                 if pdist < 3.4:
-                    # Sidestep or guard incoming Blood Moon Wave!
+                    # Sidestep or guard incoming Choir Crescent!
                     if self.rng.random() < 0.65:
                         inp.side = self.strafe_dir
                         inp.dash = pdist < 2.2
@@ -52,9 +52,12 @@ class FighterAI:
             frames_to_hit = omd["startup"] - opp.state_frames
             if 0 <= frames_to_hit <= 14:
                 # Sidestep vertical cleaves like a Soulcalibur pro!
-                if omd["is_vertical"] and frames_to_hit >= 5 and self.rng.random() < (0.42 if self.style == "counter" else 0.28):
+                if omd["is_vertical"] and frames_to_hit >= 5 and self.rng.random() < (0.46 if self.style == "counter" else 0.32):
                     inp.side = self.strafe_dir
-                    inp.dash = True
+                    if frames_to_hit <= 8 and dist < 2.65:
+                        inp.light = True  # Circling Reap Soulcalibur sidestep counter!
+                    else:
+                        inp.dash = True
                     return inp
                 # Guard or timed Guard Impact parry!
                 if not omd["guard_break"] and self.rng.random() < (0.62 if self.style == "counter" else 0.44):
@@ -80,7 +83,7 @@ class FighterAI:
             if self.rng.random() < 0.35:
                 self.strafe_dir = -self.strafe_dir
 
-            # 1. Sovereign Eclipse Super Finisher when Blood Rage is full!
+            # 1. Last Rites Super Finisher when Stigmata is full!
             if me.rage >= 100.0 and dist < 3.3 and self.rng.random() < 0.45:
                 inp.super_art = True
                 return inp
@@ -92,12 +95,12 @@ class FighterAI:
             if opp_vulnerable and dist < 3.2:
                 if dist > 2.3:
                     inp.fwd = 1.0
-                    inp.heavy = True  # Demon Lance whiff punish!
+                    inp.heavy = True  # Stigmata Pierce whiff punish!
                 else:
-                    inp.heavy = True  # Blood Guillotine punish!
+                    inp.heavy = True  # Toll of Iron punish!
                 return inp
 
-            # 3. Break turtling opponent's guard with Valkyrie Kick!
+            # 3. Break turtling opponent's guard with Crescent Heel!
             if opp.state == "guard" and dist < 2.15 and self.rng.random() < 0.58:
                 inp.kick = True
                 return inp
@@ -114,7 +117,7 @@ class FighterAI:
                     inp.kick = True
                 elif roll < aggr and me.rage >= 20.0:
                     inp.fwd = 1.0
-                    inp.special = True  # Rising Fang launcher!
+                    inp.special = True  # Ascension Fang launcher!
                 else:
                     self.move_fwd = -0.6
                     inp.side = self.strafe_dir
@@ -122,7 +125,7 @@ class FighterAI:
                 roll = self.rng.random()
                 if roll < aggr * 0.42:
                     inp.fwd = 1.0
-                    inp.heavy = True  # Demon Lance gap closer!
+                    inp.heavy = True  # Stigmata Pierce gap closer!
                 elif roll < aggr * 0.65 and me.rage >= 25.0 and me.wave_cooldown <= 0:
                     inp.special = True  # Blood Moon Crescent Wave!
                 elif roll < 0.85:
@@ -132,7 +135,7 @@ class FighterAI:
                     inp.fwd = 1.0
                     inp.dash = True
             else:
-                # Far range: fire Blood Moon Wave or dash in!
+                # Far range: fire Choir Crescent or dash in!
                 if me.rage >= 25.0 and me.wave_cooldown <= 0 and self.rng.random() < 0.36:
                     inp.special = True
                     return inp

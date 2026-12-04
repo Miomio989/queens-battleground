@@ -9,7 +9,7 @@ import math
 import random
 
 from engine.animations import Animator
-from engine.config import ARENA_RADIUS, PALETTES, ROUND_TIME, ROUNDS_TO_WIN
+from engine.config import ARENA_NAME, ARENA_RADIUS, FIGHTER_NAME, PALETTES, ROUND_TIME, ROUNDS_TO_WIN
 from engine.math3d import angle_diff, clamp, lerp, RAD2DEG
 
 
@@ -19,7 +19,7 @@ from engine.math3d import angle_diff, clamp, lerp, RAD2DEG
 # arc_deg: horizontal sweep half-angle (wide ~78° catches sidesteps; narrow ~26° is vertical & sidesteppable!)
 MOVES = {
     "light_1": {
-        "name": "CRIMSON FANG",
+        "name": "THORN CUT",
         "startup": 8, "active": 6, "recovery": 14,
         "damage": 75, "chip": 8, "guard_dmg": 14,
         "range": 2.45, "arc_deg": 78.0, "is_vertical": False,
@@ -30,7 +30,7 @@ MOVES = {
         "sfx_swing": "slash_light", "sfx_hit": "hit_light",
     },
     "light_2": {
-        "name": "SCARLET BACKHAND",
+        "name": "IRON REAP",
         "startup": 7, "active": 6, "recovery": 16,
         "damage": 85, "chip": 10, "guard_dmg": 16,
         "range": 2.55, "arc_deg": 84.0, "is_vertical": False,
@@ -41,7 +41,7 @@ MOVES = {
         "sfx_swing": "slash_light", "sfx_hit": "hit_light",
     },
     "light_3": {
-        "name": "ECLIPSE TEMPEST",
+        "name": "CATHEDRAL WALTZ",
         "startup": 10, "active": 8, "recovery": 22,
         "damage": 125, "chip": 18, "guard_dmg": 26,
         "range": 2.75, "arc_deg": 145.0, "is_vertical": False,
@@ -51,8 +51,19 @@ MOVES = {
         "rage_gain": 14.0, "rage_cost": 0.0,
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
+    "sidestep_slash": {
+        "name": "CIRCLING REAP",
+        "startup": 10, "active": 7, "recovery": 17,
+        "damage": 118, "chip": 14, "guard_dmg": 22,
+        "range": 2.65, "arc_deg": 112.0, "is_vertical": False,
+        "hitstop": 7, "hitstun": 26, "blockstun": 13,
+        "push": 4.2, "lift": 1.2, "lunge": 4.0,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 13.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
     "heavy_cleave": {
-        "name": "BLOOD GUILLOTINE",
+        "name": "TOLL OF IRON",
         "startup": 16, "active": 7, "recovery": 24,
         "damage": 215, "chip": 28, "guard_dmg": 42,
         "range": 2.85, "arc_deg": 28.0, "is_vertical": True,
@@ -63,7 +74,7 @@ MOVES = {
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
     "heavy_thrust": {
-        "name": "DEMON LANCE",
+        "name": "STIGMATA PIERCE",
         "startup": 13, "active": 7, "recovery": 22,
         "damage": 165, "chip": 22, "guard_dmg": 34,
         "range": 3.25, "arc_deg": 24.0, "is_vertical": True,
@@ -74,7 +85,7 @@ MOVES = {
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
     "kick_break": {
-        "name": "VALKYRIE BREAK",
+        "name": "CRESCENT HEEL",
         "startup": 10, "active": 6, "recovery": 16,
         "damage": 90, "chip": 0, "guard_dmg": 100,
         "range": 2.05, "arc_deg": 52.0, "is_vertical": False,
@@ -85,7 +96,7 @@ MOVES = {
         "sfx_swing": "slash_light", "sfx_hit": "kick",
     },
     "special_wave": {
-        "name": "BLOOD MOON WAVE",
+        "name": "CHOIR CRESCENT",
         "startup": 14, "active": 6, "recovery": 20,
         "damage": 115, "chip": 18, "guard_dmg": 22,
         "range": 2.25, "arc_deg": 65.0, "is_vertical": False,
@@ -97,7 +108,7 @@ MOVES = {
         "sfx_swing": "wave", "sfx_hit": "hit_heavy",
     },
     "special_launcher": {
-        "name": "RISING FANG",
+        "name": "ASCENSION FANG",
         "startup": 11, "active": 7, "recovery": 22,
         "damage": 135, "chip": 16, "guard_dmg": 26,
         "range": 2.45, "arc_deg": 38.0, "is_vertical": True,
@@ -107,8 +118,8 @@ MOVES = {
         "rage_gain": 12.0, "rage_cost": 15.0,
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
-    "super_eclipse": {
-        "name": "SOVEREIGN ECLIPSE",
+    "super_rites": {
+        "name": "LAST RITES",
         "startup": 14, "active": 24, "recovery": 22,
         "damage": 105, "chip": 22, "guard_dmg": 48,
         "range": 3.35, "arc_deg": 125.0, "is_vertical": False,
@@ -200,7 +211,7 @@ class Fighter:
         self.slot_id = slot_id  # 0 = P1, 1 = P2
         self.palette_idx = palette_idx % len(PALETTES)
         self.is_cpu = is_cpu
-        self.name = "VESPERA"
+        self.name = FIGHTER_NAME
         self.rounds_won = 0
         self.animator = Animator()
         self.reset_for_round(slot_id)
@@ -286,7 +297,7 @@ class Fighter:
         self.queued_chain = None
         if move_id == "special_wave":
             self.wave_cooldown = 36
-        if move_id == "super_eclipse":
+        if move_id == "super_rites":
             self.invuln_frames = 22
         if audio:
             audio.play(md["sfx_swing"], 0.78)
@@ -298,7 +309,7 @@ class Fighter:
         if self.is_attacking():
             md = MOVES[self.state]
             if self.state_frames >= max(2, md["startup"] - 3) and self.state_frames <= md["startup"] + md["active"] + 5:
-                max_life = 0.24 if self.state == "super_eclipse" else 0.16
+                max_life = 0.24 if self.state == "super_rites" else 0.16
                 self.sword_trail.append([base_pt, tip_pt, max_life, max_life])
                 if len(self.sword_trail) > 12:
                     self.sword_trail.pop(0)
@@ -371,7 +382,7 @@ class CombatEngine:
         self.phase = "INTRO"
         self.phase_timer = 1.55
         self.announcer_text = f"ROUND {self.round_num}"
-        self.announcer_sub = "ECLIPSE CATHEDRAL"
+        self.announcer_sub = ARENA_NAME
         self.announcer_timer = 1.45
         if self.audio:
             self.audio.play("round", 0.72)
@@ -415,7 +426,7 @@ class CombatEngine:
         if self.phase == "TITLE":
             # Showcase Vespera idling heroically on center seal
             self.p1.x, self.p1.y, self.p1.z = 0.0, 0.0, 0.0
-            self.p1.yaw = 0.22
+            self.p1.yaw = -0.18
             self._update_camera(dt_fixed, camera)
             return
 
@@ -423,10 +434,10 @@ class CombatEngine:
             self.phase_timer -= dt_fixed
             if self.phase_timer <= 0.45 and self.announcer_text != "ENGAGE!":
                 self.announcer_text = "ENGAGE!"
-                self.announcer_sub = "CLASH OF QUEENS"
+                self.announcer_sub = "BELL OF JUDGEMENT"
                 self.announcer_timer = 0.85
                 if self.audio:
-                    self.audio.play("clash", 0.65)
+                    self.audio.play("bell", 0.72)
             if self.phase_timer <= 0.0:
                 self.phase = "FIGHT"
             self._update_vfx(dt)
@@ -535,13 +546,13 @@ class CombatEngine:
 
         # Action initiation from neutral/guard/jump
         if f.can_act() and f.y <= 0.05:
-            if inp.super_art and f.rage >= MOVES["super_eclipse"]["rage_cost"]:
+            if inp.super_art and f.rage >= MOVES["super_rites"]["rage_cost"]:
                 f.yaw = target_yaw
-                if f.start_move("super_eclipse", self.audio):
+                if f.start_move("super_rites", self.audio):
                     self.super_flash_timer = 0.45
                     self.super_actor_slot = f.slot_id
-                    self.announcer_text = "SOVEREIGN ECLIPSE!"
-                    self.announcer_sub = "BLOOD OVERDRIVE ART"
+                    self.announcer_text = "LAST RITES"
+                    self.announcer_sub = "SACRISTY FATAL ART"
                     self.announcer_timer = 1.15
                     self.spawn_ring((f.x, 1.0, f.z), f.palette["aura"], max_rad=3.8, life=0.45)
                     camera.trigger_shake(0.28, 0.35)
@@ -559,7 +570,10 @@ class CombatEngine:
                 f.start_move("kick_break", self.audio)
             elif inp.light:
                 f.yaw = target_yaw
-                f.start_move("light_1", self.audio)
+                if abs(inp.side) > 0.55 and abs(inp.fwd) < 0.35:
+                    f.start_move("sidestep_slash", self.audio)
+                else:
+                    f.start_move("light_1", self.audio)
             elif inp.dash and f.dash_cooldown <= 0:
                 f.yaw = target_yaw
                 f.state = "dash"
@@ -773,7 +787,7 @@ class CombatEngine:
                 dfn.state_total = 12
                 dfn.invuln_frames = 14
                 dfn.add_rage(26.0)
-                dfn.banner_text = "GUARD IMPACT!"
+                dfn.banner_text = "IRON REPEL!"
                 dfn.banner_timer = 0.85
                 att.state = "guard_crush"
                 att.state_frames = 0
@@ -796,7 +810,7 @@ class CombatEngine:
                 dfn.state_total = 32
                 dfn.vx = math.sin(push_ang) * (md["push"] * 1.15)
                 dfn.vz = math.cos(push_ang) * (md["push"] * 1.15)
-                dfn.banner_text = "GUARD CRUSH!"
+                dfn.banner_text = "GUARD SHATTER!"
                 dfn.banner_timer = 0.95
                 dfn.hp = max(1.0, dfn.hp - md["damage"] * 0.45)
                 att.add_rage(15.0)
@@ -840,7 +854,7 @@ class CombatEngine:
         att.combo_timer = 1.65
 
         if counter:
-            att.banner_text = "COUNTER SLASH!"
+            att.banner_text = "FATAL COUNTER!"
             att.banner_timer = 0.80
 
         # Knockback / Launch physics
@@ -972,7 +986,7 @@ class CombatEngine:
             win_tag = "PLAYER 1" if self.winner_slot == 0 else "PLAYER 2"
             pal_name = self.fighters[self.winner_slot].palette["short"] if self.winner_slot >= 0 else ""
             self.announcer_text = f"{win_tag} WINS!"
-            self.announcer_sub = f"VESPERA - {pal_name}"
+            self.announcer_sub = f"{FIGHTER_NAME}  |  {pal_name}"
             self.announcer_timer = 99.0
         else:
             self.phase = "ROUND_END"
@@ -1003,12 +1017,13 @@ class CombatEngine:
 
     def _update_camera(self, dt, camera):
         if self.phase == "TITLE":
-            ang = self.time_now * 0.28 + 0.35
-            tx, ty, tz = -0.35, 1.05, 0.0
-            ex = math.sin(ang) * 3.45 - 0.25
-            ey = 1.48 + math.sin(self.time_now * 0.5) * 0.12
-            ez = math.cos(ang) * 3.45
-            camera.fov = 40.0
+            # Poised cinematic gothic framing: Mireille on right half, full Carillon visible, scarred moon unobstructed behind her!
+            sway = math.sin(self.time_now * 0.32) * 0.09
+            tx, ty, tz = -0.62, 0.94, 0.0
+            ex = -0.62 + math.sin(sway) * 3.95
+            ey = 1.24 + math.sin(self.time_now * 0.55) * 0.04
+            ez = math.cos(sway) * 3.95
+            camera.fov = 38.0
         elif self.super_flash_timer > 0.0 and self.super_actor_slot >= 0:
             actor = self.fighters[self.super_actor_slot]
             ang = actor.yaw + 1.05
