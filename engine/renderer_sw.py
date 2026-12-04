@@ -13,7 +13,7 @@ import pygame
 
 from engine.config import ARENA_RADIUS, TEXTURES_DIR
 from engine.math3d import clamp
-from engine.mesh import HAS_NUMPY
+from engine.mesh import HAS_NUMPY, load_character_asset
 
 if HAS_NUMPY:
     import numpy as _np
