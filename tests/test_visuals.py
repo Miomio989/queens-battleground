@@ -58,5 +58,20 @@ class MotionTests(unittest.TestCase):
                 vertices, _ = model.skin_submesh_py(part, matrices)
                 self.assertTrue(all(math.isfinite(c) for v in vertices for c in v))
 
+    def test_cloth_solver_thigh_clearance_and_stability(self):
+        from engine.physics import ClothAndHairSolver
+        solver = ClothAndHairSolver()
+        high_kick = {'L_UpperLeg': (-108.0, 18.0, 22.0), 'R_UpperLeg': (12.0, -12.0, -8.0), 'L_LowerLeg': (8.0, 0.0, 0.0)}
+        for i in range(60):
+            solver.update(1 / 60.0, high_kick, 2.0, 0.0, 0.0, 180.0, (i + 1) / 60.0)
+        # Front-left pleat must lift upward (-rx) to clear the 108-deg kicking thigh!
+        self.assertLess(solver.skirt_rx['Skirt_FL'], -40.0)
+        # Stall resilience: huge dt & wild inputs stay strictly finite and bounded!
+        for i in range(60):
+            solver.update(0.25, high_kick, 60.0, -60.0, -40.0, 1400.0, 2.0 + i * 0.25)
+        for v in list(solver.skirt_rx.values()) + list(solver.skirt_rz.values()) + solver.hair_l + solver.hair_r + solver.rib_l + solver.rib_r:
+            self.assertTrue(math.isfinite(v))
+            self.assertLessEqual(abs(v), 66.0)
+
 if __name__ == '__main__':
     unittest.main()
