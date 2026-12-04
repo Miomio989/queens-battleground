@@ -35,6 +35,39 @@ def _gauss(x, mu, sigma):
     return math.exp(-0.5 * d * d)
 
 
+def _densify(rows, sub):
+    """Catmull-Rom subdivision of a ring-profile (every column) -> smooth, non-faceted silhouettes."""
+    if sub <= 1 or len(rows) < 3:
+        return [tuple(r) for r in rows]
+    out = []
+    n = len(rows)
+    for i in range(n - 1):
+        p0, p1, p2, p3 = rows[max(0, i - 1)], rows[i], rows[i + 1], rows[min(n - 1, i + 2)]
+        for k in range(sub):
+            t = k / float(sub)
+            t2, t3 = t * t, t * t * t
+            row = []
+            for c in range(len(p1)):
+                v = 0.5 * ((2 * p1[c]) + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2
+                           + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3)
+                row.append(v)
+            out.append(tuple(row))
+    out.append(tuple(rows[-1]))
+    return out
+
+
+# Per-fighter anatomy (muscle tone / calf / shoulder breadth / hand size / trapezius slope).
+ANATOMY = {
+    "mireille":  dict(arm_tone=1.00, calf=1.00, shoulder=1.00, hand_k=1.18, trap=1.00, ab=0.9),
+    "lisette":   dict(arm_tone=0.70, calf=0.88, shoulder=0.96, hand_k=1.12, trap=0.90, ab=0.6),
+    "isolde":    dict(arm_tone=1.25, calf=1.12, shoulder=1.05, hand_k=1.22, trap=1.05, ab=1.2),
+    "akane":     dict(arm_tone=1.80, calf=1.32, shoulder=1.12, hand_k=1.38, trap=1.25, ab=1.8),
+    "seraphine": dict(arm_tone=1.30, calf=1.12, shoulder=1.04, hand_k=1.22, trap=1.05, ab=1.3),
+    "nyx":       dict(arm_tone=0.60, calf=0.84, shoulder=0.93, hand_k=1.28, trap=0.85, ab=0.7),
+    "vesper":    dict(arm_tone=0.92, calf=0.98, shoulder=0.97, hand_k=1.22, trap=0.95, ab=1.0),
+}
+
+
 class AnimeMeshBuilder:
     """Clean manifold 3D quad-grid / loft / tube builder with morph-target & normal-transfer tracking."""
 
@@ -734,8 +767,9 @@ def build_anime_body(char_id, bi, lod=0):
             (1.242, 0.132,           0.101, 0.091, -0.008),
             (1.288, 0.136,           0.094, 0.089, -0.008),
             (1.326, 0.138,           0.074, 0.078, -0.008),
-            (1.352, 0.096,           0.058, 0.062, -0.008),
-            (1.374, 0.050,           0.046, 0.048, -0.008),
+            (1.343, 0.104,           0.060, 0.064, -0.008),
+            (1.359, 0.064,           0.049, 0.052, -0.008),
+            (1.374, 0.046,           0.042, 0.045, -0.008),
         ]
         n_theta = 32
     else:
@@ -748,10 +782,24 @@ def build_anime_body(char_id, bi, lod=0):
             (1.198, 0.126,           0.097, 0.091, -0.007),
             (1.245, 0.132,           0.101, 0.091, -0.008),
             (1.300, 0.137,           0.085, 0.084, -0.008),
-            (1.344, 0.108,           0.062, 0.066, -0.008),
-            (1.374, 0.050,           0.046, 0.048, -0.008),
+            (1.344, 0.100,           0.058, 0.062, -0.008),
+            (1.374, 0.046,           0.042, 0.045, -0.008),
         ]
         n_theta = 18
+
+    an = ANATOMY[char_id]
+    profile = _densify(profile, 2 if lod == 0 else 1)
+    # shoulder breadth + trapezius slope (smooth ramp over the upper chest) and a subtle trained-abdomen taper
+    _p2 = []
+    for (y, rx, rzf, rzb, zc) in profile:
+        sh = _smoothstep(1.17, 1.32, y) * (1.0 - _smoothstep(1.335, 1.372, y))
+        rx = rx * (1.0 + (an["shoulder"] - 1.0) * sh)
+        if y > 1.338:
+            rx = rx * (1.0 + 0.10 * (an["trap"] - 1.0) * _smoothstep(1.338, 1.356, y) * (1.0 - _smoothstep(1.356, 1.374, y)))
+        if 0.93 < y < 1.12:
+            rx = rx * (1.0 - 0.012 * (an["ab"] - 1.0) * _gauss(y, 1.03, 0.05))
+        _p2.append((y, rx, rzf, rzb, zc))
+    profile = _p2
 
     def spine_weights(y):
         if y < 0.96:
@@ -836,10 +884,18 @@ def build_anime_arms(char_id, bi, lod=0):
             (0.602, 0.020, 0.024, 1.328, -0.010),
         ]
 
+        an = ANATOMY[char_id]
+        tone = an["arm_tone"]
+        pts = _densify(pts, 2 if lod == 0 else 1)
         rings = []
         for ax, ry, rz, yc, zc in pts:
             v_uv = _clamp((ax - 0.112) / (0.720 - 0.112), 0.01, 0.99)
-            r_y, r_z = ry, rz
+            # anatomy: deltoid cap, biceps/triceps belly, narrow elbow, forearm flexor mass, tapered wrist
+            mk = (1.0 + 0.10 * tone * _gauss(ax, 0.190, 0.034) + 0.045 * tone * _gauss(ax, 0.300, 0.050)
+                  - 0.055 * _gauss(ax, 0.385, 0.020) + 0.075 * tone * _gauss(ax, 0.462, 0.045)
+                  - 0.090 * _gauss(ax, 0.570, 0.030))
+            mz = 1.0 + 0.05 * tone * _gauss(ax, 0.300, 0.050) + 0.03 * tone * _gauss(ax, 0.462, 0.045)
+            r_y, r_z = ry * mk, rz * mk * mz
             if sleeve == "mireille_puff" and 0.132 <= ax <= 0.272:
                 pt = math.sin(_clamp((ax - 0.132) / 0.140, 0.0, 1.0) * math.pi)
                 r_y += 0.036 * pt
@@ -900,10 +956,12 @@ def build_anime_arms(char_id, bi, lod=0):
         mb.add_grid(rings, wrap_u=False, flip=(sgn > 0))
 
         # Sculpted Anime Palm & 5 Tapered Fingers
+        hk = ANATOMY[char_id]["hand_k"]
         palm_pts = [
-            (0.602, 0.014, 0.026, 1.328, -0.010, 0.82),
-            (0.638, 0.012, 0.031, 1.327, -0.008, 0.88),
-            (0.668, 0.010, 0.030, 1.326, -0.007, 0.92),
+            (0.602, 0.014 * hk, 0.026 * hk, 1.328, -0.010, 0.82),
+            (0.630, 0.0145 * hk, 0.0345 * hk, 1.3275, -0.008, 0.86),
+            (0.652, 0.0130 * hk, 0.0365 * hk, 1.3268, -0.007, 0.90),
+            (0.672, 0.0105 * hk, 0.0345 * hk, 1.3262, -0.007, 0.93),
         ]
         p_rings = []
         p_segs = 10 if lod == 0 else 6
@@ -917,12 +975,14 @@ def build_anime_arms(char_id, bi, lod=0):
         mb.add_grid(p_rings, wrap_u=False, flip=(sgn > 0))
 
         if lod == 0:
-            for zo, flen, frad, yd in ((0.020, 0.056, 0.0058, -0.001), (0.005, 0.064, 0.0060, 0.0),
-                                       (-0.010, 0.058, 0.0056, -0.001), (-0.023, 0.046, 0.0048, -0.002)):
-                f_c = [(sgn * 0.665, 1.326 + yd, -0.007 + zo),
-                       (sgn * (0.665 + flen * 0.55), 1.324 + yd, -0.007 + zo),
-                       (sgn * (0.665 + flen), 1.321 + yd, -0.007 + zo)]
-                mb.add_tube(f_c, [frad, frad * 0.82, frad * 0.42], 5,
+            for zo, flen, frad, yd in ((0.026, 0.060, 0.0066, -0.001), (0.008, 0.070, 0.0068, 0.0),
+                                       (-0.010, 0.064, 0.0064, -0.001), (-0.027, 0.050, 0.0055, -0.002)):
+                flen, frad, zo = flen * hk, frad * (0.86 + 0.14 * hk), zo * hk
+                fan = zo * 0.55
+                f_c = [(sgn * 0.668, 1.326 + yd, -0.007 + zo),
+                       (sgn * (0.668 + flen * 0.52), 1.322 + yd - 0.0045 * hk, -0.007 + zo + fan * 0.5),
+                       (sgn * (0.668 + flen * 0.96), 1.311 + yd - 0.0120 * hk, -0.007 + zo + fan)]
+                mb.add_tube(f_c, [frad, frad * 0.84, frad * 0.46], 5,
                             uv_u_span=(0.2, 0.8), uv_v_span=(0.91, 0.99),
                             weights=[(ih, ih, 1.0, 0.0)] * 3, cap_end=True)
             th_c = [(sgn * 0.625, 1.324, 0.017), (sgn * 0.652, 1.318, 0.035), (sgn * 0.674, 1.313, 0.046)]
@@ -959,6 +1019,18 @@ def build_anime_legs_and_boots(char_id, bi, lod=0):
         (0.180, 0.033,      0.034,      0.038,      0.084, -0.010),
         (0.108, 0.030,      0.033,      0.034,      0.084, -0.012),
     ]
+
+    an = ANATOMY[char_id]
+    _lp = []
+    for (y, rx, rzf, rzb, xc, zc) in _densify(leg_profile, 2 if lod == 0 else 1):
+        # quadriceps sweep, defined knee, gastrocnemius belly, slim ankle
+        k_q = 1.0 + 0.030 * an["calf"] * _gauss(y, 0.69, 0.07)
+        k_kn = 1.0 - 0.050 * _gauss(y, 0.470, 0.030)
+        k_c = 1.0 + 0.085 * (an["calf"] - 0.6) * _gauss(y, 0.345, 0.060)
+        k_a = 1.0 - 0.080 * _gauss(y, 0.150, 0.045)
+        kk = k_q * k_kn * k_c * k_a
+        _lp.append((y, rx * kk, rzf * kk, rzb * kk * (1.0 + 0.04 * (an["calf"] - 0.8) * _gauss(y, 0.340, 0.06)), xc, zc))
+    leg_profile = _lp
 
     for sgn, hip_b, ul_b, ll_b, ft_b in (
         (1.0, "Hips", "L_UpperLeg", "L_LowerLeg", "L_Foot"),
