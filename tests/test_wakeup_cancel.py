@@ -35,7 +35,7 @@ def knock_down(f):
 
 class DownStrikeTests(unittest.TestCase):
     def test_every_fighter_has_a_named_ground_move_with_its_own_clip(self):
-        self.assertEqual(MOVE_KEYS[-2], "down_strike")
+        self.assertEqual(MOVE_KEYS[-3], "down_strike")
         names = set()
         for cid in CHARACTER_IDS:
             mv = build_moves(MOVES, cid)["down_strike"]

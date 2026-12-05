@@ -179,6 +179,14 @@ class FighterAI:
             inp.kick = True
             return inp
 
+        # 5d. Grapple: close-range unblockable grab, mostly against a turtling guard
+        gm = moves.get("grapple")
+        if gm and dist < gm["range"] - 0.15 and opp.state in ("guard", "idle") and opp.y < 0.2 \
+                and self.rng.random() < (0.16 if opp.state == "guard" else 0.03):
+            inp.heavy = True
+            inp.kick = True
+            return inp
+
         # 6. Range-appropriate offensive toolkit
         if dist < 1.95:
             if opp.state == "guard" and self.rng.random() < 0.24:

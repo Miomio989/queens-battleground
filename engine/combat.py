@@ -288,10 +288,24 @@ MOVES = {
         "rage_gain": 11.0, "rage_cost": 0.0,
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
+    # ---- v0.00.0.19 grapple: Heavy + Kick pressed together.  Unblockable close-range grab that beats a turtling guard;
+    # it only connects with a grounded, un-stunned opponent, is slow to recover when it whiffs, and hurls the victim
+    # over the thrower's shoulder to land behind her (ring-out danger at the edge), ground-bounce spent.
+    "grapple": {
+        "name": "IRON EMBRACE",
+        "startup": 11, "active": 4, "recovery": 36,
+        "damage": 128, "chip": 0, "guard_dmg": 0,
+        "range": 1.55, "arc_deg": 105.0, "is_vertical": False, "throw": True, "unblockable": True, "bounce": 3.0,
+        "hitstop": 12, "hitstun": 30, "blockstun": 0,
+        "push": 3.2, "lift": 0.0, "lunge": 2.0,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 14.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
 }
 
 DASH_CANCEL_COST = 22.0      # rage (Stigmata gauge) spent to cancel the recovery of a connected normal into a dash
-DASH_CANCEL_NO = ("super_rites", "ex_special", "down_strike", "special_wave", "arc_kick")
+DASH_CANCEL_NO = ("super_rites", "ex_special", "down_strike", "special_wave", "arc_kick", "grapple")
 
 
 class ProjectileWave:
@@ -849,6 +863,10 @@ class CombatEngine:
                 f.yaw = target_yaw
                 if not f.start_move("juggle_cut", self.audio):
                     f.start_move("light_1", self.audio)
+            elif inp.heavy and inp.kick and not inp.guard and "grapple" in f.moves:
+                f.yaw = target_yaw
+                if not f.start_move("grapple", self.audio):
+                    f.start_move("kick_break", self.audio)
             elif inp.special:
                 f.yaw = target_yaw
                 mv = "special_launcher" if inp.fwd > 0.35 else "special_wave"
@@ -1075,6 +1093,8 @@ class CombatEngine:
             return False
         if md.get("ground") and (dfn.state != "knockdown" or dfn.floor_hit):
             return False  # wake-up strikes only connect with a fighter lying on the floor
+        if md.get("throw") and (dfn.y > 0.2 or dfn.state in ("launched", "knockdown", "hitstun", "guard_crush", "tech_roll", "ko")):
+            return False  # a grapple needs a grounded, un-stunned target (it whiffs against airborne / downed fighters)
         if md.get("low") and dfn.y - att.y > 0.55:
             return False  # sweeps whiff against airborne targets
         to_dfn = math.atan2(dx, dz)
@@ -1301,7 +1321,21 @@ class CombatEngine:
             # Knockback / Launch physics
             dfn.vx = math.sin(push_ang) * md["push"]
             dfn.vz = math.cos(push_ang) * md["push"]
-            if md.get("ground") and dfn.hp > 0.0:
+            if md.get("throw") and dfn.hp > 0.0:
+                # THROW: the victim is hauled over the thrower's shoulder, lands behind her and bounces once
+                bx, bz = math.sin(push_ang), math.cos(push_ang)
+                dfn.x = att.x - bx * 0.85
+                dfn.z = att.z - bz * 0.85
+                dfn.vx = -bx * md["push"]
+                dfn.vz = -bz * md["push"]
+                dfn.floor_hit = True
+                dfn.vy = md.get("bounce", 3.0)
+                dfn.state = "launched"
+                att.banner_text = "THROWN!"
+                att.banner_timer = 0.85
+                camera.trigger_cinematic_punch(fov_delta=-3.6, roll_deg=3.0 if att.slot_id == 0 else -3.0, duration=0.40)
+                self.spawn_ring((dfn.x, 0.05, dfn.z), att.palette["aura"], max_rad=2.2, life=0.30)
+            elif md.get("ground") and dfn.hp > 0.0:
                 # GROUND BOUNCE: the body is driven into the floor and rebounds low, then lands into a fresh knockdown
                 dfn.floor_hit = True
                 dfn.vy = md.get("bounce", 2.7)

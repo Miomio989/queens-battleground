@@ -29,7 +29,7 @@ def engine_pair(a="seraphine", b="vesper"):
 
 class ArcKickTests(unittest.TestCase):
     def test_every_fighter_has_a_clip_and_unique_names(self):
-        self.assertEqual(MOVE_KEYS[-1], "arc_kick")
+        self.assertEqual(MOVE_KEYS[-2], "arc_kick")
         names = set()
         for cid in CHARACTER_IDS:
             mv = build_moves(MOVES, cid)["arc_kick"]

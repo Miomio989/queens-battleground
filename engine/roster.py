@@ -25,7 +25,7 @@ NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 # Order follows the stable input/state contract shared with AI and Animator.
 MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
              "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike",
-             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break", "down_strike", "arc_kick")
+             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break", "down_strike", "arc_kick", "grapple")
 MOVE_NAMES = {
     "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST", "THREAD CARTWHEEL", "SHEAR CLAMP"),
     "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO", "RIME PASSATA", "SOVEREIGN'S VERDICT"),
@@ -274,6 +274,28 @@ for _cid, _nm in ARC_KICK_NAMES.items():
     if _cid in MOVE_NAMES:
         MOVE_NAMES[_cid] = tuple(MOVE_NAMES[_cid][:len(MOVE_KEYS) - 1]) + (_nm,)
         OVERRIDES.setdefault(_cid, {})["arc_kick"] = ARC_KICK_TUNING[_cid]
+
+
+# --- v0.00.0.19: grapple (Heavy + Kick together): unblockable throw, one distinct move per fighter
+GRAPPLE_NAMES = {
+    "lisette": "TANGLE & TOSS", "isolde": "WINTER'S EMBRACE", "akane": "ONI DROP", "seraphine": "FALLEN GRACE",
+    "nyx": "STRING PUPPET", "vesper": "VELVET GARROTE", "zaelith": "SHADOW WHIRL", "marazel": "ROOT SNARE", "caelithe": "VIGIL HEAVE",
+}
+GRAPPLE_TUNING = {   # frame data before the tempo scale: light fighters grab fast for little, Akane commits for a crushing slam
+    "lisette": dict(startup=9, recovery=32, damage=108, range=1.7, push=3.6, bounce=3.4),
+    "isolde": dict(startup=12, damage=122, range=1.75),
+    "akane": dict(startup=14, active=4, recovery=44, damage=190, range=1.55, push=2.2, bounce=2.4, hitstop=16),
+    "seraphine": dict(startup=11, damage=126, range=1.7),
+    "nyx": dict(startup=10, damage=116, range=1.8, push=3.8),
+    "vesper": dict(startup=10, damage=130, range=1.85, recovery=34),
+    "zaelith": dict(startup=10, damage=112, range=1.75, push=4.0, bounce=3.6),
+    "marazel": dict(startup=12, damage=120, range=2.0, push=3.0),
+    "caelithe": dict(startup=13, damage=146, range=1.85, push=2.8, bounce=2.8),
+}
+for _cid, _nm in GRAPPLE_NAMES.items():
+    if _cid in MOVE_NAMES:
+        MOVE_NAMES[_cid] = tuple(MOVE_NAMES[_cid][:len(MOVE_KEYS) - 1]) + (_nm,)
+        OVERRIDES.setdefault(_cid, {})["grapple"] = GRAPPLE_TUNING[_cid]
 
 
 def character(identifier):
