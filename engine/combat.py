@@ -360,6 +360,10 @@ class ShockRing:
         self.horizontal = horizontal
 
 
+WITCH_FRAMES = 84        # Witch Time: a perfect dodge slows the attacker to WITCH_SLOW of normal speed for this many ticks
+WITCH_SLOW = 0.30
+WITCH_COOLDOWN = 300     # ticks (after the trigger) before the same fighter can trigger it again
+WITCH_DAMAGE = 1.15      # damage multiplier of the dodger's hits while Witch Time lasts
 TECH_WINDOW = (6, 22)   # frames of the 32-frame knockdown in which a dash input rolls out of it
 
 
@@ -570,6 +574,10 @@ class CombatEngine:
         self.super_actor_slot = -1
         self.time_scale = 1.0
         self.time_now = 0.0
+        self.witch_frames = 0            # remaining Witch Time ticks (perfect-dodge slow-motion for the opponent)
+        self.witch_owner = -1            # slot of the fighter who dodged (runs at full speed)
+        self.witch_cd = [0, 0]           # per-slot lockout
+        self.witch_acc = [0.0, 0.0]      # per-slot fractional tick accumulator (slowed fighter steps only when >= 1)
 
         self.projectiles = []
         self.sparks = []
@@ -607,6 +615,9 @@ class CombatEngine:
         self.super_flash_timer = 0.0
         self.super_actor_slot = -1
         self.time_scale = 1.0
+        self.witch_frames, self.witch_owner = 0, -1
+        self.witch_cd = [0, 0]
+        self.witch_acc = [0.0, 0.0]
         self.phase = "INTRO"
         self.phase_timer = 1.55
         self.announcer_text = f"ROUND {self.round_num}"
@@ -722,9 +733,28 @@ class CombatEngine:
             self._trigger_timeout()
             return
 
+        # WITCH TIME bookkeeping: the dodger keeps full speed, the dodged fighter crawls at WITCH_SLOW
+        for i in range(2):
+            if self.witch_cd[i] > 0:
+                self.witch_cd[i] -= 1
+        if self.witch_frames > 0:
+            self.witch_frames -= 1
+            owner = self.fighters[self.witch_owner]
+            if owner.state in ("hitstun", "guard_crush", "knockdown", "ko") or owner.hp <= 0.0:
+                self.witch_frames = 0                  # the dodger got caught: the spell breaks
+            if self.witch_frames <= 0:
+                self.witch_owner = -1
+        if self.audio:
+            self.audio.set_bgm_duck(0.62 if self.witch_frames > 0 else 1.0)
+
         # Step both fighters
-        self._step_fighter_logic(self.p1, self.p2, inp1, dt, camera)
-        self._step_fighter_logic(self.p2, self.p1, inp2, dt, camera)
+        for f, opp, inp in ((self.p1, self.p2, inp1), (self.p2, self.p1, inp2)):
+            if self.witch_frames > 0 and f.slot_id != self.witch_owner:
+                self.witch_acc[f.slot_id] += WITCH_SLOW
+                if self.witch_acc[f.slot_id] < 1.0:
+                    continue
+                self.witch_acc[f.slot_id] -= 1.0
+            self._step_fighter_logic(f, opp, inp, dt, camera)
 
         # Resolve blade clash / weapon attacks / projectiles
         self._resolve_combat_interactions(camera)
@@ -1135,10 +1165,41 @@ class CombatEngine:
         if a2:
             self._apply_melee_check(self.p2, self.p1, camera)
 
+    def _perfect_dodge(self, att, dfn, md, camera):
+        """A dash's invulnerable frames swallow an attack that would have connected -> WITCH TIME (Bayonetta-style)."""
+        if dfn.state != "dash" or dfn.invuln_frames <= 0 or self.witch_cd[dfn.slot_id] > 0 or self.witch_frames > 0:
+            return False
+        if md.get("unblockable") or md.get("move_id") == "grapple":
+            return False                                  # throws are dodged by timing alone, no reward
+        if md.get("multi_hits"):
+            att.move_hit_stage += 1
+        else:
+            att.move_hit_done = True
+        self.witch_frames = WITCH_FRAMES
+        self.witch_owner = dfn.slot_id
+        self.witch_cd[dfn.slot_id] = WITCH_FRAMES + WITCH_COOLDOWN
+        self.witch_acc[att.slot_id] = 0.0
+        dfn.add_rage(20.0)
+        dfn.dodges = getattr(dfn, "dodges", 0) + 1
+        dfn.banner_text = "WITCH TIME!"
+        dfn.banner_timer = 1.0
+        pos = (dfn.x, 1.0, dfn.z)
+        self.spawn_sparks(pos, (190, 120, 255), count=26, speed=5.2, size=0.07)
+        self.spawn_ring(pos, (170, 110, 255), max_rad=2.6, life=0.42, horizontal=True)
+        self.spawn_ring(pos, (255, 150, 235), max_rad=1.8, life=0.30, horizontal=False)
+        camera.trigger_cinematic_punch(fov_delta=-3.0, roll_deg=1.8 if dfn.slot_id == 0 else -1.8, duration=0.42)
+        if self.audio:
+            self.audio.play("parry", 0.55, pan=clamp(dfn.x / 5.0, -0.58, 0.58))
+        return True
+
     def _apply_melee_check(self, att, dfn, camera):
-        if (not att.is_attacking()) or dfn.invuln_frames > 0 or dfn.hp <= 0:
+        if (not att.is_attacking()) or dfn.hp <= 0:
             return
         md = att.moves[att.state]
+        if dfn.invuln_frames > 0:
+            if dfn.state == "dash" and self._in_weapon_arc(att, dfn, md):
+                self._perfect_dodge(att, dfn, md, camera)
+            return
         if not self._in_weapon_arc(att, dfn, md):
             return
 
@@ -1236,6 +1297,8 @@ class CombatEngine:
             dmg *= 0.60
         if dfn.hex_frames > 0:
             dmg *= 1.12
+        if self.witch_frames > 0 and att.slot_id == self.witch_owner:
+            dmg *= WITCH_DAMAGE                      # Witch Time reward
 
         # --- Souls-style criticals -------------------------------------------------------------
         crit_tag = None

@@ -14,6 +14,11 @@ import random
 from engine.combat import FighterInput
 
 
+def combat_witch_ready(me):
+    """The engine's per-slot Witch Time lockout is not visible from the AI; a fighter that just dodged carries a banner."""
+    return not (me.banner_timer > 0.0 and me.banner_text == "WITCH TIME!")
+
+
 class FighterAI:
     """Style-adaptive fighting AI capable of both Player vs CPU and thrilling CPU vs CPU bouts."""
 
@@ -115,6 +120,15 @@ class FighterAI:
             if style == "power" and r < 0.28 and dist < heavy_rng:
                 # Akane powers right through with Oni Super Armor heavy cleave!
                 inp.heavy = True
+                return inp
+            # Witch Time bait: dash through the swing just before it turns active (perfect dodge)
+            omd = opp.moves.get(opp.state)
+            if omd and me.can_act() and me.dash_cooldown <= 0 and combat_witch_ready(me) \
+                    and omd["startup"] - 4 <= opp.state_frames <= omd["startup"] \
+                    and dist < omd["range"] + 0.7 and self.rng.random() < (0.34 if style in ("counter", "rushdown") else 0.20):
+                inp.dash = True
+                inp.fwd = 0.0
+                inp.side = self.orbit_dir
                 return inp
             guard_prob = 0.62 if style == "counter" else (0.48 if style == "zoner" else 0.40)
             if r < guard_prob:

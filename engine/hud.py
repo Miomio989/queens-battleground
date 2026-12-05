@@ -359,6 +359,8 @@ class GothicHUD:
         self._draw_side_callouts(surf, combat.p1, is_left=True)
         self._draw_side_callouts(surf, combat.p2, is_left=False)
 
+        self._draw_witch_time(surf, combat)
+
         if combat.announcer_timer > 0.0 and combat.announcer_text:
             self._draw_announcer_banner(surf, combat.announcer_text, combat.announcer_sub, combat.phase)
 
@@ -370,7 +372,7 @@ class GothicHUD:
             )
 
         # Unobtrusive bottom controls & telemetry
-        hint = "WASD:8-Way  J:Chain/Side-Reap  K:Heavy  L:GuardBreak  U:Special  I:Guard/Parry  O:Last Rites  Shift:Dash/Roll"
+        hint = "WASD:8-Way  J:Chain/Side-Reap  K:Heavy  L:GuardBreak  U:Special  I:Guard/Parry  O:Last Rites  Shift:Dash (perfect dodge = Witch Time)"
         if combat.cpu_vs_cpu:
             hint = f"CPU VS CPU SPECTATOR  |  {ARENA_NAME}  |  F2: 480p/720p  |  F3: GL/SW  |  M: Mute  |  ESC: Title"
         self._draw_outlined_text(
@@ -493,6 +495,33 @@ class GothicHUD:
             self._draw_diamond(surf, cx, cy, r, (238, 42, 68) if won else (22, 16, 32), GOLD_LIGHT if won else GOLD_DARK, max(1, self._s(2)))
             if won:
                 self._draw_diamond(surf, cx, cy, max(2, r // 2), (255, 224, 170))
+
+    def _draw_witch_time(self, surf, combat):
+        """Witch Time overlay: violet screen-edge vignette that breathes, plus a draining gauge under the round timer."""
+        n = getattr(combat, "witch_frames", 0)
+        if n <= 0:
+            return
+        W, H = self.width, self.height
+        key = (W, H)
+        if getattr(self, "_witch_vig_key", None) != key:
+            small = pygame.Surface((64, 36), pygame.SRCALPHA)
+            for yy in range(36):
+                for xx in range(64):
+                    d = math.hypot((xx - 31.5) / 32.0, (yy - 17.5) / 18.0)
+                    a = max(0.0, min(1.0, (d - 0.55) / 0.65))
+                    small.set_at((xx, yy), (120, 40, 210, int(190 * a * a)))
+            self._witch_vig = pygame.transform.smoothscale(small, (W, H))
+            self._witch_vig_key = key
+        pulse = 0.75 + 0.25 * math.sin(combat.time_now * 9.0)
+        fade = min(1.0, n / 14.0)
+        self._witch_vig.set_alpha(int(255 * pulse * fade))
+        surf.blit(self._witch_vig, (0, 0))
+        bw, bh = self._s(220), self._s(6)
+        x0, y0 = W // 2 - bw // 2, int(self._s(96))
+        pygame.draw.rect(surf, (20, 8, 40), (x0 - 2, y0 - 2, bw + 4, bh + 4))
+        pygame.draw.rect(surf, (190, 120, 255), (x0, y0, int(bw * n / 84.0), bh))
+        self._draw_outlined_text(surf, self.fonts["footer"], "WITCH TIME", (W // 2, y0 + bh + self._s(2)),
+                                 (225, 190, 255), align="midtop", thickness=1)
 
     def _draw_center_timer(self, surf, combat):
         W = self.width
