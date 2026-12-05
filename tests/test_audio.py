@@ -39,8 +39,8 @@ class AudioAssetQualityTests(unittest.TestCase):
             sz = os.path.getsize(path)
             self.assertGreater(sz, 100_000, f"OST asset suspiciously small: {fname}")
             total_bytes += sz
-        # Footprint cap (v0.00.0.16: three short legacy loops remade as ~70 s full-length themes, +2.1 MB)
-        self.assertLess(total_bytes, 32_000_000, f"OST footprint too large: {total_bytes} bytes")
+        # Footprint cap (v0.00.0.18: 34 MB after the new full-length NULL SIGNAL theme, +1.25 MB)
+        self.assertLess(total_bytes, 34_000_000, f"OST footprint too large: {total_bytes} bytes")
 
     def test_all_sfx_and_stage_ambience_files_present(self):
         total_bytes = 0

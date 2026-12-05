@@ -63,6 +63,7 @@ class AudioEngine:
         "battle_umbral":     "ost_battle_umbral_dance.ogg",
         "battle_willow":     "ost_battle_willow_hex.ogg",
         "battle_vigil":      "ost_battle_vigil_of_embers.ogg",
+        "battle_nullsignal": "ost_battle_null_signal.ogg",
     }
 
     TRACK_VOLUMES = {
@@ -89,6 +90,7 @@ class AudioEngine:
         "battle_umbral":     0.66,
         "battle_willow":     0.66,
         "battle_vigil":      0.66,
+        "battle_nullsignal": 0.66,
     }
 
     TRACK_TITLES = {
@@ -115,6 +117,7 @@ class AudioEngine:
         "battle_umbral":     "UMBRAL DANCE (150 BPM)",
         "battle_willow":     "WILLOW HEX (134 BPM)",
         "battle_vigil":      "VIGIL OF EMBERS (140 BPM)",
+        "battle_nullsignal": "NULL SIGNAL (148 BPM)",
     }
 
     BATTLE_TRACKS = (
@@ -137,6 +140,7 @@ class AudioEngine:
         "battle_umbral",
         "battle_willow",
         "battle_vigil",
+        "battle_nullsignal",
         "climax",
     )
 
