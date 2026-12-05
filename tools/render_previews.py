@@ -101,7 +101,14 @@ def cinematic_post(buf, art, seed=7):
     # the mid-tones - crisper materials and a more cinematic, high-budget glow
     fine = _ndi.gaussian_filter(buf, (2.2, 2.2, 0))
     broad = _ndi.gaussian_filter(buf, (22, 22, 0))
-    buf += (buf - fine) * 0.42 + (buf - broad) * 0.20
+    # v0.00.0.20: highlight-protected clarity - the detail boost fades out above lum 0.65 so white lace / silver armour
+    # keep their drawing instead of clipping, and the shadows get a touch more local contrast (cel shading reads crisper)
+    lum_c = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
+    prot = (1.0 - dm_ss(0.62, 1.05, lum_c))[..., None]
+    buf += ((buf - fine) * 0.42 + (buf - broad) * 0.20) * (0.35 + 0.80 * prot)
+    # cool bounce light in the shadows + faint lift of the deepest blacks (no crushed, dead blacks)
+    shade = np.clip(1.0 - lum_c / 0.30, 0, 1)[..., None]
+    buf += shade * (0.5 * acc + 0.5 * np.array([0.10, 0.16, 0.34], np.float32)) * 0.050
     np.clip(buf, 0, 4, out=buf)
     lum_h = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
     hal = np.clip(lum_h - 0.82, 0, 1)[..., None] * buf
