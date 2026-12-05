@@ -108,6 +108,7 @@ class CharacterAnimator(Animator):
         self._secondary = SecondaryDynamics(MASS.get(identifier, 1.0))
         self.mass = MASS.get(identifier, 1.0)
         self._roll_axis = None
+        self._dash_dir = None
         self._tumble = 0.0            # v0.00.0.19: smoothed airborne pitch of a launched / thrown body (degrees)
 
     def tumble_target(self, vy):
@@ -135,8 +136,60 @@ class CharacterAnimator(Animator):
             pose = self.tech_roll_pose(pose, state_norm, move_speed, side_speed)
         else:
             self._roll_axis = None
+        if state == "dash":
+            pose, offset = self.dash_pose(pose, offset, state_norm, move_speed, side_speed)
+        else:
+            self._dash_dir = None
         pose = self._apply_tumble(dt, state, vy, pose)
         return self._secondary.step(dt, pose), offset
+
+    def dash_pose(self, pose, offset, state_norm, move_speed, side_speed):
+        """Directional dash (v0.00.0.20): the static dash pose gets the kinematics of a real burst step.
+
+        The dash direction is latched on the first frames (floor friction bleeds the velocity off later).  With a bell-shaped
+        speed profile v(n) = sin(pi n) the acceleration is a(n) = cos(pi n): the body leans INTO the direction of travel while it
+        accelerates (centre of mass ahead of the feet, lean ~ a/g) and leans back while it brakes.  The head counter-rotates to
+        keep the eyes on the opponent, the centre of mass dips on the push-off, legs scissor in counter-phase with the arms.
+        Conventions as in tech_roll_pose: +x pitch = head forward, +z roll = head to the fighter's right (side_speed > 0).
+        Heavier fighters lean and dip less (mass-aware).
+        """
+        n = max(0.0, min(1.0, state_norm))
+        if getattr(self, "_dash_dir", None) is None or n < 0.12 and abs(move_speed) + abs(side_speed) > 0.8:
+            mag = math.hypot(move_speed, side_speed)
+            self._dash_dir = (move_speed / mag, side_speed / mag) if mag > 0.8 else (1.0, 0.0)
+        df, ds = self._dash_dir
+        m_k = 1.0 / math.sqrt(max(0.6, getattr(self, "mass", 1.0)))
+        env = math.sin(math.pi * n) ** 0.6
+        acc = math.cos(math.pi * n)
+        lean = 26.0 * acc * env * m_k
+        pitch, roll = lean * df, lean * ds * 0.8
+        out = dict(pose)
+
+        def add(bone, dx=0.0, dy=0.0, dz=0.0):
+            b = out.get(bone, (0.0, 0.0, 0.0))
+            out[bone] = (b[0] + dx, b[1] + dy, b[2] + dz)
+
+        add("Hips", pitch, 0.0, roll)
+        add("Spine", -0.30 * pitch, 0.0, -0.30 * roll)
+        add("Spine1", -0.20 * pitch, 0.0, -0.20 * roll)
+        add("Neck", -0.25 * pitch, 0.0, -0.25 * roll)
+        add("Head", -0.25 * pitch, 0.0, -0.25 * roll)
+        # stride scissor: the legs swap lead once around the middle of the dash; side dashes cross-step (abduct / adduct)
+        scissor = math.sin(2.0 * math.pi * n) * env
+        sw = 30.0 * scissor * df
+        add("L_UpperLeg", sw, 0.0, -14.0 * scissor * ds)
+        add("R_UpperLeg", -sw, 0.0, -14.0 * scissor * ds)
+        add("L_LowerLeg", 34.0 * max(0.0, -scissor) * abs(df) + 14.0 * env * abs(ds))
+        add("R_LowerLeg", 34.0 * max(0.0, scissor) * abs(df) + 14.0 * env * abs(ds))
+        add("L_Foot", -0.35 * sw)
+        add("R_Foot", 0.35 * sw)
+        # counter-swinging arms + shoulder girdle
+        add("L_UpperArm", -0.55 * sw, 0.0, 0.0)
+        add("R_UpperArm", 0.55 * sw, 0.0, 0.0)
+        # centre of mass: load (dip) on the push-off, lower glide, rises on the brake
+        dip = (0.040 * math.sin(math.pi * min(1.0, n * 2.4)) + 0.020 * env) * m_k
+        ox, oy, oz = offset
+        return out, (ox, oy - dip, oz + 0.020 * df * acc * env)
 
     def tech_roll_pose(self, pose, state_norm, move_speed, side_speed):
         """Ukemi tumble: the tucked body rotates one full turn around the hips, head leading in the direction of travel.
