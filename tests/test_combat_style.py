@@ -33,7 +33,7 @@ class TestMath(unittest.TestCase):
 
 class TestMoveset(unittest.TestCase):
     def test_every_fighter_has_twenty_two_moves(self):
-        self.assertEqual(len(MOVE_KEYS), 22)  # 21 + down_strike (v0.00.0.17)
+        self.assertEqual(len(MOVE_KEYS), 23)  # 21 + down_strike (v0.00.0.17) + arc_kick (v0.00.0.18)
         for cid in CHARACTER_IDS:
             moves = build_moves(MOVES, cid)
             for key in MOVE_KEYS:

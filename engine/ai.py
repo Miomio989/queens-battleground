@@ -172,6 +172,13 @@ class FighterAI:
                 inp.kick = True
                 return inp
 
+        # 5c. Side-arc kick: evasive orbit kick through a standing, guarding or recovering opponent at mid range
+        akm = moves.get("arc_kick")
+        if akm and opp.state not in ("knockdown", "ko") and 1.0 < dist < akm["range"] and self.rng.random() < (0.07 if opp.state == "guard" else 0.045):
+            inp.side = self.orbit_dir
+            inp.kick = True
+            return inp
+
         # 6. Range-appropriate offensive toolkit
         if dist < 1.95:
             if opp.state == "guard" and self.rng.random() < 0.24:

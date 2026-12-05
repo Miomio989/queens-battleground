@@ -25,7 +25,7 @@ NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 # Order follows the stable input/state contract shared with AI and Animator.
 MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
              "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike",
-             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break", "down_strike")
+             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break", "down_strike", "arc_kick")
 MOVE_NAMES = {
     "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST", "THREAD CARTWHEEL", "SHEAR CLAMP"),
     "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO", "RIME PASSATA", "SOVEREIGN'S VERDICT"),
@@ -253,6 +253,27 @@ DOWN_STRIKE_TUNING = {   # frame data before the tempo scale; light fighters pun
 for _cid, _nm in DOWN_STRIKE_NAMES.items():
     MOVE_NAMES[_cid] = tuple(MOVE_NAMES[_cid][:len(MOVE_KEYS) - 1]) + (_nm,)
     OVERRIDES.setdefault(_cid, {})["down_strike"] = DOWN_STRIKE_TUNING[_cid]
+
+# --- v0.00.0.18: side-arc kick (K + sideways): evasive orbit kick, one distinct move per fighter
+ARC_KICK_NAMES = {
+    "lisette": "SPOOL CARTWHEEL", "isolde": "CRESCENT FROST", "akane": "FURNACE AXE", "seraphine": "HALO ARC",
+    "nyx": "MARIONETTE SPIN", "vesper": "SABRE STEP", "zaelith": "DUSK PIROUETTE", "marazel": "TWINING ROOT", "caelithe": "VIGIL VAULT",
+}
+ARC_KICK_TUNING = {   # frame data before the tempo scale
+    "lisette": dict(startup=11, active=7, recovery=21, damage=84, range=2.1, orbit=3.6, evade=9),
+    "isolde": dict(startup=13, damage=92, range=2.6, orbit=3.2),
+    "akane": dict(startup=17, active=6, recovery=30, damage=150, range=2.4, orbit=2.2, evade=6, guard_dmg=52, hitstop=10, push=5.0),
+    "seraphine": dict(startup=13, damage=98, range=2.5, orbit=3.0),
+    "nyx": dict(startup=12, active=8, recovery=24, damage=90, range=2.7, orbit=3.4, arc_deg=200.0),
+    "vesper": dict(startup=11, active=5, recovery=22, damage=100, range=2.9, orbit=3.8, evade=9),
+    "zaelith": dict(startup=12, active=8, recovery=22, damage=88, range=2.3, orbit=3.6, arc_deg=220.0, evade=10),
+    "marazel": dict(startup=14, damage=96, range=2.8, orbit=2.8, arc_deg=180.0),
+    "caelithe": dict(startup=15, active=6, recovery=26, damage=104, range=3.2, orbit=2.6, arc_deg=120.0),
+}
+for _cid, _nm in ARC_KICK_NAMES.items():
+    if _cid in MOVE_NAMES:
+        MOVE_NAMES[_cid] = tuple(MOVE_NAMES[_cid][:len(MOVE_KEYS) - 1]) + (_nm,)
+        OVERRIDES.setdefault(_cid, {})["arc_kick"] = ARC_KICK_TUNING[_cid]
 
 
 def character(identifier):

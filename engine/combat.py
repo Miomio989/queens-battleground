@@ -275,10 +275,23 @@ MOVES = {
         "rage_gain": 7.0, "rage_cost": 0.0,
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
+    # ---- v0.00.0.18 side-arc kick: K + sideways input.  Evasive orbit kick: a few invulnerable frames while the body
+    # slides around the opponent, then a leg-driven strike that hits a wide arc (re-authored per fighter).
+    "arc_kick": {
+        "name": "ARC STEP KICK",
+        "startup": 13, "active": 6, "recovery": 24,
+        "damage": 96, "chip": 6, "guard_dmg": 30,
+        "range": 2.35, "arc_deg": 150.0, "is_vertical": False, "orbit": 3.0, "evade": 8,
+        "hitstop": 7, "hitstun": 26, "blockstun": 15,
+        "push": 4.0, "lift": 0.8, "lunge": 1.6,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 11.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
 }
 
 DASH_CANCEL_COST = 22.0      # rage (Stigmata gauge) spent to cancel the recovery of a connected normal into a dash
-DASH_CANCEL_NO = ("super_rites", "ex_special", "down_strike", "special_wave")
+DASH_CANCEL_NO = ("super_rites", "ex_special", "down_strike", "special_wave", "arc_kick")
 
 
 class ProjectileWave:
@@ -420,6 +433,7 @@ class Fighter:
         self.riposte_open = False
         self.invuln_frames = 0
         self.dash_cooldown = 0
+        self.move_side = 1.0          # +1 / -1: which way an orbiting move (arc_kick) slides around the opponent
         self.floor_hit = False        # already ground-bounced during this knockdown (one wake-up punish per knockdown)
         self.dash_cancels = 0         # dash cancels performed this round (stat / tests)
         self.wave_cooldown = 0
@@ -477,6 +491,8 @@ class Fighter:
             self.wave_cooldown = 36
         if move_id == "super_rites":
             self.invuln_frames = 22
+        if md.get("evade"):
+            self.invuln_frames = max(self.invuln_frames, int(md["evade"]))
         if audio:
             pan = clamp(self.x / 5.0, -0.62, 0.62)
             sfx_key = "mireille_super" if (move_id == "super_rites" and self.character_id == "mireille") else md["sfx_swing"]
@@ -851,6 +867,9 @@ class CombatEngine:
                 f.yaw = target_yaw
                 if inp.fwd < -0.35 and "style_art" in f.moves:
                     f.start_move("style_art", self.audio)
+                elif abs(inp.side) > 0.55 and abs(inp.fwd) < 0.35 and "arc_kick" in f.moves:
+                    f.move_side = 1.0 if inp.side > 0 else -1.0
+                    f.start_move("arc_kick", self.audio)
                 else:
                     f.start_move("rising_kick" if inp.fwd > 0.35 else "kick_break", self.audio)
             elif inp.light:
@@ -955,6 +974,10 @@ class CombatEngine:
             else:
                 f.vx *= 0.84
                 f.vz *= 0.84
+            if md.get("orbit") and f.state_frames == 2:
+                # slide around the opponent on the circle tangent (same tangent as a side dash)
+                f.vx += -math.cos(f.yaw) * md["orbit"] * f.move_side
+                f.vz += math.sin(f.yaw) * md["orbit"] * f.move_side
 
             # Trigger signature elemental VFX at the active strike peak!
             if not f.move_fx_emitted and f.state_frames >= md["startup"]:
