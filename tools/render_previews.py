@@ -97,6 +97,17 @@ def cinematic_post(buf, art, seed=7):
     ty = (yy / (h - 1))[..., None]
     buf += np.array([0.04, 0.10, 0.22], np.float32) * np.clip(1 - ty / 0.45, 0, 1) * 0.12
     buf += acc * np.clip((ty - 0.62) / 0.38, 0, 1) * 0.085
+    # v0.00.0.19: local-contrast 'clarity' (two scales), warm film halation around hot highlights and a faint accent haze in
+    # the mid-tones - crisper materials and a more cinematic, high-budget glow
+    fine = _ndi.gaussian_filter(buf, (2.2, 2.2, 0))
+    broad = _ndi.gaussian_filter(buf, (22, 22, 0))
+    buf += (buf - fine) * 0.42 + (buf - broad) * 0.20
+    np.clip(buf, 0, 4, out=buf)
+    lum_h = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
+    hal = np.clip(lum_h - 0.82, 0, 1)[..., None] * buf
+    buf += _ndi.gaussian_filter(hal, (11, 11, 0)) * np.array([0.62, 0.26, 0.14], np.float32) * 0.9
+    mid = np.clip(1.0 - np.abs(lum_h - 0.35) / 0.35, 0, 1)[..., None]
+    buf += _ndi.gaussian_filter(mid * acc[None, None, :], (30, 30, 0)) * 0.035
     # v0.00.0.17: anamorphic streak (horizontal highlight smear), split-toning, S-curve and edge chromatic aberration
     lum2 = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
     streak = np.clip(lum2 - 0.78, 0, 1)[..., None] * buf
