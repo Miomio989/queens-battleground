@@ -25,7 +25,7 @@ NEW_CHARACTER_IDS = CHARACTER_IDS[1:]
 # Order follows the stable input/state contract shared with AI and Animator.
 MOVE_KEYS = ("light_1", "light_2", "light_3", "sidestep_slash", "heavy_cleave", "heavy_thrust", "kick_break", "special_wave", "special_launcher", "super_rites",
              "back_strike", "low_sweep", "air_slash", "guard_counter", "dash_strike",
-             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break")
+             "heavy_follow", "rising_kick", "juggle_cut", "ex_special", "style_art", "style_break", "down_strike")
 MOVE_NAMES = {
     "lisette": ("SILVER SNIP", "CROSS STITCH", "SEAM RIPPER", "HEM TURN", "GUILLOTINE SHEARS", "NEEDLE POINT", "PIN DROP", "SEVERING THREAD", "RISING STITCH", "A THOUSAND CUTS", "HEM SKIP", "SEAM SLIDE", "PINWHEEL DROP", "BUTTONHOLE RIPOSTE", "TAILOR'S DASH", "SHEARS SNAP", "TAILOR'S HEEL", "STITCH FLURRY", "THREADBARE TEMPEST", "THREAD CARTWHEEL", "SHEAR CLAMP"),
     "isolde": ("FROSTBITE", "GLACIAL CUT", "WINTER WALTZ", "SNOWDRIFT", "FROZEN CROWN", "ICICLE THRUST", "SHATTER STEP", "RIME LANCE", "GLACIAL ASCENT", "WHITEOUT REIGN", "HOARFROST SKIP", "ICE SKATE", "SLEET DIVE", "COLD RIPOSTE", "GLACIER GLIDE", "GLACIER FALL", "FROST HEEL", "SLEET LANCES", "ABSOLUTE ZERO", "RIME PASSATA", "SOVEREIGN'S VERDICT"),
@@ -231,6 +231,28 @@ OVERRIDES.update({
         "style_break": dict(startup=12, active=7, recovery=24, damage=84, range=3.2, arc_deg=120, guard_dmg=100, lunge=2.5, pierce=.35),
     },
 })
+
+
+# --- v0.00.0.17: wake-up punish ("down_strike", L against a knocked-down opponent): one distinctive move per fighter
+DOWN_STRIKE_NAMES = {
+    "lisette": "HEMMING PIN", "isolde": "FROST NAIL", "akane": "KILN SLAM", "seraphine": "DAWN SKEWER", "nyx": "GRAVE TREAD",
+    "vesper": "COUP DE GRACE", "zaelith": "TWIN NAILS", "marazel": "ROOT DRIVER", "caelithe": "LONGWATCH SKEWER",
+}
+DOWN_STRIKE_TUNING = {   # frame data before the tempo scale; light fighters punish quickly for little, heavy ones commit for a lot
+    "mireille": dict(),
+    "lisette": dict(startup=12, damage=52, range=2.1, bounce=2.4),
+    "isolde": dict(startup=15, damage=66, range=2.8),
+    "akane": dict(startup=20, active=6, recovery=34, damage=120, range=2.5, guard_dmg=0, bounce=3.4, hitstop=11),
+    "seraphine": dict(startup=15, damage=70, range=2.7),
+    "nyx": dict(startup=14, damage=62, range=2.9, bounce=2.9),
+    "vesper": dict(startup=11, active=4, damage=74, range=2.9, recovery=26),
+    "zaelith": dict(startup=13, damage=58, range=2.4, bounce=2.4),
+    "marazel": dict(startup=17, damage=72, range=2.9, bounce=3.0),
+    "caelithe": dict(startup=16, damage=74, range=3.1, bounce=2.8),
+}
+for _cid, _nm in DOWN_STRIKE_NAMES.items():
+    MOVE_NAMES[_cid] = tuple(MOVE_NAMES[_cid][:len(MOVE_KEYS) - 1]) + (_nm,)
+    OVERRIDES.setdefault(_cid, {})["down_strike"] = DOWN_STRIKE_TUNING[_cid]
 
 
 def character(identifier):

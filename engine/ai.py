@@ -153,6 +153,12 @@ class FighterAI:
             inp.super_art = True
             return inp
 
+        # 5a. Wake-up punish: a fighter lying on the floor within reach eats the ground-bounce strike (L)
+        dsm = moves.get("down_strike")
+        if dsm and opp.state == "knockdown" and not opp.floor_hit and dist < dsm["range"] - 0.1 and self.rng.random() < 0.55:
+            inp.light = True
+            return inp
+
         # 5b. Style arts: guard-crush a turtling opponent, or evade-and-strike with the back+L signature art
         sa, sb = moves.get("style_art"), moves.get("style_break")
         if sa and sb and opp.state not in ("knockdown", "ko"):

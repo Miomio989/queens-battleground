@@ -364,38 +364,38 @@ STYLES = {
                      spin="turn", off=(0.26, -0.08, 0.18), lunge=1.0, rdy_az=-8.0, rdy_el=24.0, kind_map={}),
     "lisette": dict(hold="one", gap=0.0, py0=-20.0, tw0=8.0, lead="L", stride=0.30, width=0.20, crouch=-0.115, yawk=1.05, reach=0.36,
                     spin="spin", off=(0.34, -0.14, 0.10), lunge=1.15, rdy_az=-6.0, rdy_el=22.0,
-                    kind_map={"back_strike": "retreat_cut", "air_slash": "air_spin", "style_art": "cartwheel", "style_break": "clamp"}),
+                    kind_map={"down_strike": "stomp", "back_strike": "retreat_cut", "air_slash": "air_spin", "style_art": "cartwheel", "style_break": "clamp"}),
     "isolde": dict(hold="one", gap=0.0, py0=36.0, tw0=-26.0, lead="R", stride=0.34, width=0.15, stepk=0.8, crouch=-0.035, yawk=0.70, reach=0.43,
                    spin="turn", off=(0.38, 0.14, -0.20), lunge=1.1, rdy_az=2.0, rdy_el=18.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead", "heavy_follow": "thrust", "style_art": "passata", "style_break": "overhead"}),
+                   kind_map={"down_strike": "plunge", "light_1": "jab", "light_2": "jab", "heavy_cleave": "overhead", "heavy_follow": "thrust", "style_art": "passata", "style_break": "overhead"}),
     "akane": dict(hold="two", gap=0.30, py0=-18.0, tw0=8.0, lead="L", stride=0.20, width=0.21, stepk=0.55, crouch=-0.135, yawk=1.30, reach=0.40,
                   spin="turn", off=(0.26, -0.10, 0.14), lunge=0.85, rdy_az=-12.0, rdy_el=38.0,
-                  kind_map={"light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash", "heavy_follow": "overhead", "style_art": "quake", "style_break": "shoulder_bash"}),
+                  kind_map={"down_strike": "quake", "light_1": "slash_a", "light_3": "overhead", "back_strike": "shoulder_bash", "air_slash": "air_smash", "heavy_follow": "overhead", "style_art": "quake", "style_break": "shoulder_bash"}),
     "seraphine": dict(hold="two", gap=0.26, py0=-22.0, tw0=10.0, lead="L", stride=0.26, width=0.17, stepk=0.7, crouch=-0.06, yawk=1.00, reach=0.40,
                       spin="turn", off=(0.28, -0.06, 0.16), lunge=1.0, rdy_az=-6.0, rdy_el=30.0,
-                      kind_map={"back_strike": "retreat_cut", "air_slash": "air_dive", "heavy_follow": "rising", "style_art": "dive", "style_break": "overhead"}),
+                      kind_map={"down_strike": "plunge", "back_strike": "retreat_cut", "air_slash": "air_dive", "heavy_follow": "rising", "style_art": "dive", "style_break": "overhead"}),
     "nyx": dict(hold="two", gap=0.34, py0=-30.0, tw0=14.0, lead="L", stride=0.30, width=0.20, stepk=0.85, crouch=-0.07, yawk=1.20, reach=0.42,
                 spin="spin", off=(0.28, -0.04, 0.12), lunge=0.9, rdy_az=-16.0, rdy_el=34.0,
-                kind_map={"light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit", "heavy_follow": "harvest", "style_art": "vault", "style_break": "hook"}),
+                kind_map={"down_strike": "stomp", "light_1": "slash_a", "heavy_cleave": "harvest", "light_3": "orbit", "heavy_follow": "harvest", "style_art": "vault", "style_break": "hook"}),
     "vesper": dict(hold="one", gap=0.0, py0=52.0, tw0=-34.0, lead="R", stride=0.52, width=0.12, crouch=-0.07, yawk=0.55, reach=0.45,
                    spin="turn", off=(0.42, 0.20, -0.30), lunge=1.25, rdy_az=4.0, rdy_el=10.0,
-                   kind_map={"light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche", "style_art": "feint", "style_break": "flourish"}),
+                   kind_map={"down_strike": "plunge", "light_1": "jab", "light_2": "jab", "light_3": "fleche", "sidestep_slash": "circle", "heavy_cleave": "overhead", "heavy_follow": "fleche", "style_art": "feint", "style_break": "flourish"}),
     # --- v0.00.0.15 fighters
     # Zaelith: Dark-elven blade dancer. Twin recurved sabres, low crouching sway stance, off-hand blade mirrors the main
     # blade ~3 frames late (left hand follows right: scissor / cascade cuts), pirouettes carry her through the strikes.
     "zaelith": dict(hold="dual", gap=0.0, py0=-32.0, tw0=12.0, lead="L", stride=0.36, width=0.18, stepk=0.95, crouch=-0.10, yawk=1.10, reach=0.38,
                     spin="spin", off=(0.30, -0.10, 0.12), lunge=1.10, rdy_az=-22.0, rdy_el=-10.0, dual_lag=3.0, dual_drop=0.20,
-                    kind_map={"light_3": "pirouette", "heavy_cleave": "x_cut", "back_strike": "retreat_cut", "air_slash": "air_spin",
+                    kind_map={"down_strike": "plunge", "light_3": "pirouette", "heavy_cleave": "x_cut", "back_strike": "retreat_cut", "air_slash": "air_spin",
                               "style_art": "pirouette", "style_break": "x_cut", "heavy_follow": "x_cut"}),
     # Marazel: staff mage-brawler. Long two-hand quarterstaff grip (wide hand gap), upright guard, windmill twirls.
     "marazel": dict(hold="two", gap=0.58, py0=-24.0, tw0=10.0, lead="L", stride=0.28, width=0.19, stepk=0.8, crouch=-0.075, yawk=1.10, reach=0.40,
                     spin="turn", off=(0.26, -0.06, 0.16), lunge=0.95, rdy_az=-10.0, rdy_el=52.0,
-                    kind_map={"light_3": "windmill", "heavy_follow": "windmill", "style_art": "windmill", "style_break": "shoulder_bash",
+                    kind_map={"down_strike": "plunge", "light_3": "windmill", "heavy_follow": "windmill", "style_art": "windmill", "style_break": "shoulder_bash",
                               "air_slash": "air_dive", "back_strike": "retreat_cut"}),
     # Caelithe: elven spear paladin. Long reach, narrow lunging line, planted rear leg, vaulting perch strike.
     "caelithe": dict(hold="two", gap=0.52, py0=-30.0, tw0=14.0, lead="L", stride=0.38, width=0.16, stepk=0.95, crouch=-0.075, yawk=0.85, reach=0.43,
                      spin="turn", off=(0.28, -0.06, 0.16), lunge=1.20, rdy_az=-4.0, rdy_el=10.0,
-                     kind_map={"light_1": "jab", "light_2": "jab", "light_3": "thrust", "heavy_thrust": "fleche", "heavy_cleave": "overhead",
+                     kind_map={"down_strike": "plunge", "light_1": "jab", "light_2": "jab", "light_3": "thrust", "heavy_thrust": "fleche", "heavy_cleave": "overhead",
                                "special_wave": "javelin", "dash_strike": "fleche", "heavy_follow": "thrust", "air_slash": "air_dive",
                                "style_art": "pole_vault", "style_break": "overhead"}),
 }
@@ -406,7 +406,7 @@ DEFAULT_KIND = {
     "special_launcher": "rising", "super_rites": "super", "back_strike": "retreat_cut", "low_sweep": "sweep",
     "air_slash": "air", "guard_counter": "riposte", "dash_strike": "dash_cut",
     "heavy_follow": "follow_spin", "rising_kick": "kick_rise", "juggle_cut": "juggle", "ex_special": "ex_burst",
-    "style_art": "whirl", "style_break": "cross",
+    "style_art": "whirl", "style_break": "cross", "down_strike": "plunge",
 }
 
 EASE = {
@@ -761,6 +761,24 @@ def build_clip(cid, move_id, md):
         add("w", "io", k(az=-36, el=22, lean=-4, reach=0.14, oz=-0.10, dy=st["crouch"] - 0.05, step=-0.08, hand_dx=-0.04))
         add("h", "snap", k(az=2, el=6, lean=12, reach=0.52, oz=0.24 * lg, step=0.36 * lg, dy=st["crouch"] - 0.10, yawk=0.6))
         add("f", "out", k(az=4, el=4, lean=10, reach=0.50, oz=0.28 * lg, step=0.38 * lg, dy=st["crouch"] - 0.10))
+    elif kind == "plunge":  # wake-up punish: raise the point overhead, then drop the whole body into a deep lunge driving it into the floor
+        add("a", "io", k(az=-4, el=70, lean=-2, reach=0.34, dy=st["crouch"] + 0.02, wrist=60))
+        add("w", "io", k(az=-2, el=100, lean=-8, reach=0.40, hand_dy=0.16, wrist=90, dy=st["crouch"] + 0.08, step=-0.04, rear=-0.02))
+        add("h", "snap", k(az=2, el=-84, lean=26, reach=0.38, wrist=90, dy=st["crouch"] - 0.24, oz=0.14 * lg, step=0.22 * lg, rear=0.10, hand_dy=-0.10))
+        add("f", "out", k(az=3, el=-88, lean=28, reach=0.36, wrist=90, dy=st["crouch"] - 0.27, oz=0.16 * lg, step=0.24 * lg, rear=0.12, hand_dy=-0.12))
+    elif kind == "stomp":  # wake-up punish: knee chambered high, then the whole leg drives the heel down onto the fallen target
+        kick_l = ctx.lead == "L"
+        fk, sx = ("fl", 1.0) if kick_l else ("fr", -1.0)
+        add("a", "io", k(az=-8, el=28, lean=0, reach=0.28, oz=-0.04))
+        w_ = k(az=-10, el=34, lean=-8, reach=0.28, oz=-0.06, dy=st["crouch"] + 0.04)
+        w_[fk] = (0.12 * sx, 0.30, 0.62)
+        add("w", "io", w_)
+        h_ = k(az=-2, el=20, lean=14, reach=0.30, oz=0.10 * lg, dy=st["crouch"] - 0.16)
+        h_[fk] = (0.14 * sx, 0.74, 0.02)
+        add("h", "snap", h_)
+        f_ = k(az=0, el=18, lean=16, reach=0.30, oz=0.12 * lg, dy=st["crouch"] - 0.18)
+        f_[fk] = (0.14 * sx, 0.80, 0.0)
+        add("f", "out", f_)
     elif kind == "super":
         _super_keys(ctx, md, T, add, k, st, lg)
     else:

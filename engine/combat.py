@@ -263,7 +263,22 @@ MOVES = {
         "rage_gain": 12.0, "rage_cost": 0.0,
         "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
     },
+    # ---- v0.00.0.17 wake-up punish: L against a knocked-down opponent within reach (ground-only, ground-bounces once per knockdown)
+    "down_strike": {
+        "name": "NAIL THE KNELL",
+        "startup": 15, "active": 5, "recovery": 30,
+        "damage": 68, "chip": 0, "guard_dmg": 0,
+        "range": 2.35, "arc_deg": 220.0, "is_vertical": True, "ground": True, "bounce": 2.7,
+        "hitstop": 8, "hitstun": 20, "blockstun": 0,
+        "push": 0.5, "lift": 0.0, "lunge": 1.0,
+        "chain_to": None, "guard_break": False, "clashable": False,
+        "rage_gain": 7.0, "rage_cost": 0.0,
+        "sfx_swing": "slash_heavy", "sfx_hit": "hit_heavy",
+    },
 }
+
+DASH_CANCEL_COST = 22.0      # rage (Stigmata gauge) spent to cancel the recovery of a connected normal into a dash
+DASH_CANCEL_NO = ("super_rites", "ex_special", "down_strike", "special_wave")
 
 
 class ProjectileWave:
@@ -405,6 +420,8 @@ class Fighter:
         self.riposte_open = False
         self.invuln_frames = 0
         self.dash_cooldown = 0
+        self.floor_hit = False        # already ground-bounced during this knockdown (one wake-up punish per knockdown)
+        self.dash_cancels = 0         # dash cancels performed this round (stat / tests)
         self.wave_cooldown = 0
         self.tech_cooldown = 0
         self.ring_out = False
@@ -687,6 +704,33 @@ class CombatEngine:
         self._update_vfx(dt)
         self._update_camera(dt_fixed, camera)
 
+    def _begin_dash(self, f, inp, dir_x, dir_z, right_x, right_z):
+        f.state = "dash"
+        f.move_id = None
+        f.state_frames = 0
+        f.state_total = 13
+        f.dash_cooldown = 24
+        f.invuln_frames = 6
+        # Dash in input direction (or forward toward opponent)
+        df = inp.fwd if (abs(inp.fwd) > 0.1 or abs(inp.side) > 0.1) else 1.0
+        ds = inp.side
+        dl = max(1e-4, math.hypot(df, ds))
+        df, ds = df / dl, ds / dl
+        spd_m = f.spec["speed"] * (0.68 if f.chill_frames > 0 else 1.0)
+        f.vx = (dir_x * df + right_x * ds) * (10.6 * spd_m)
+        f.vz = (dir_z * df + right_z * ds) * (10.6 * spd_m)
+        self.spawn_sparks((f.x, 0.7, f.z), f.palette["aura"], count=8, speed=3.5, size=0.05)
+        if self.audio:
+            self.audio.play("dash", 0.56, pan=clamp(f.x / 5.0, -0.62, 0.62))
+
+    def _can_dash_cancel(self, f):
+        """A connected normal can be cancelled out of its recovery for DASH_CANCEL_COST rage (not supers, EX, waves, wake-up strikes)."""
+        if not f.is_attacking() or f.state in DASH_CANCEL_NO or f.y > 0.05:
+            return False
+        md = f.moves[f.state]
+        connected = f.move_hit_done or f.move_hit_stage > 0
+        return connected and f.state_frames >= md["startup"] + md["active"] and f.rage >= DASH_CANCEL_COST
+
     def _step_fighter_logic(self, f, opp, inp, dt, camera):
         if f.invuln_frames > 0:
             f.invuln_frames -= 1
@@ -744,6 +788,18 @@ class CombatEngine:
         else:
             f.guard_press_frames = 0
 
+        if f.can_act():
+            f.floor_hit = False
+        # DASH CANCEL: dash during the recovery of a move that connected (costs rage, 6 invulnerable frames like a normal dash)
+        if inp.dash and f.dash_cooldown <= 0 and self._can_dash_cancel(f):
+            f.rage = max(0.0, f.rage - DASH_CANCEL_COST)
+            f.dash_cancels += 1
+            f.queued_chain = None
+            self._begin_dash(f, inp, dir_x, dir_z, right_x, right_z)
+            f.banner_text = "DASH CANCEL"
+            f.banner_timer = 0.55
+            self.spawn_ring((f.x, 0.9, f.z), f.palette["aura"], max_rad=1.7, life=0.22)
+
         # Handle attack chain buffering (J -> J -> J stylish combo!)
         if f.is_attacking():
             md = f.moves[f.state]
@@ -768,6 +824,11 @@ class CombatEngine:
                     emit_character_fx(self, f, f.moves["super_rites"])
                     f.move_fx_emitted = True
                     camera.trigger_shake(0.28, 0.35)
+            elif (inp.light and opp.state == "knockdown" and not opp.floor_hit and not inp.guard and "down_strike" in f.moves
+                  and dist <= f.moves["down_strike"]["range"] - 0.1 and opp.hp > 0):
+                f.yaw = target_yaw
+                if not f.start_move("down_strike", self.audio):
+                    f.start_move("light_1", self.audio)
             elif inp.light and opp.state in ("launched", "hitstun") and opp.y > 0.45 and dist <= f.moves["juggle_cut"]["range"] and not inp.guard:
                 f.yaw = target_yaw
                 if not f.start_move("juggle_cut", self.audio):
@@ -806,22 +867,7 @@ class CombatEngine:
                     f.start_move("light_1", self.audio)
             elif inp.dash and f.dash_cooldown <= 0:
                 f.yaw = target_yaw
-                f.state = "dash"
-                f.state_frames = 0
-                f.state_total = 13
-                f.dash_cooldown = 24
-                f.invuln_frames = 6
-                # Dash in input direction (or forward toward opponent)
-                df = inp.fwd if (abs(inp.fwd) > 0.1 or abs(inp.side) > 0.1) else 1.0
-                ds = inp.side
-                dl = max(1e-4, math.hypot(df, ds))
-                df, ds = df / dl, ds / dl
-                spd_m = f.spec["speed"] * (0.68 if f.chill_frames > 0 else 1.0)
-                f.vx = (dir_x * df + right_x * ds) * (10.6 * spd_m)
-                f.vz = (dir_z * df + right_z * ds) * (10.6 * spd_m)
-                self.spawn_sparks((f.x, 0.7, f.z), f.palette["aura"], count=8, speed=3.5, size=0.05)
-                if self.audio:
-                    self.audio.play("dash", 0.56, pan=clamp(f.x / 5.0, -0.62, 0.62))
+                self._begin_dash(f, inp, dir_x, dir_z, right_x, right_z)
             elif inp.jump:
                 f.state = "jump"
                 f.vy = 6.9
@@ -1004,6 +1050,8 @@ class CombatEngine:
             return False
         if abs(dfn.y - att.y) > 1.85:
             return False
+        if md.get("ground") and (dfn.state != "knockdown" or dfn.floor_hit):
+            return False  # wake-up strikes only connect with a fighter lying on the floor
         if md.get("low") and dfn.y - att.y > 0.55:
             return False  # sweeps whiff against airborne targets
         to_dfn = math.atan2(dx, dz)
@@ -1230,7 +1278,15 @@ class CombatEngine:
             # Knockback / Launch physics
             dfn.vx = math.sin(push_ang) * md["push"]
             dfn.vz = math.cos(push_ang) * md["push"]
-            if md["lift"] > 0.1 or dfn.y > 0.1:
+            if md.get("ground") and dfn.hp > 0.0:
+                # GROUND BOUNCE: the body is driven into the floor and rebounds low, then lands into a fresh knockdown
+                dfn.floor_hit = True
+                dfn.vy = md.get("bounce", 2.7)
+                dfn.state = "launched"
+                att.banner_text = "GROUND BOUNCE"
+                att.banner_timer = 0.75
+                self.spawn_ring((dfn.x, 0.05, dfn.z), att.palette["aura"], max_rad=2.0, life=0.28)
+            elif md["lift"] > 0.1 or dfn.y > 0.1:
                 dfn.vy = max(md["lift"], 4.2)
                 dfn.state = "launched"
             else:
