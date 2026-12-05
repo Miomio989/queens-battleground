@@ -117,3 +117,25 @@ class GrappleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TumbleTests(unittest.TestCase):
+    def test_launched_body_pitches_with_vertical_velocity_and_is_bounded(self):
+        from engine.character_motion import CharacterAnimator
+        from engine.roster import build_moves
+        an = CharacterAnimator("seraphine", build_moves(MOVES, "seraphine"))
+        self.assertGreater(an.tumble_target(6.0), an.tumble_target(0.0))
+        self.assertGreater(an.tumble_target(0.0), an.tumble_target(-8.0))
+        for vy in (-50.0, -3.0, 0.0, 4.0, 50.0):
+            self.assertTrue(-38.0 <= an.tumble_target(vy) <= 22.0)
+        base = None
+        for i in range(90):
+            vy = 6.0 - i * 0.14
+            pose, _ = an.evaluate(DT, i * DT, "launched", 0.5, 0.0, 0.0, vy, 0.0)
+            for t in pose.values():
+                for c in t:
+                    self.assertTrue(math.isfinite(c))
+        self.assertLess(an._tumble, -10.0, "falling back-first at the end of the arc")
+        for i in range(60):
+            an.evaluate(DT, i * DT, "idle", 0.0, 0.0, 0.0, 0.0, 0.0)
+        self.assertLess(abs(an._tumble), 0.5, "the tumble relaxes once she is no longer airborne")

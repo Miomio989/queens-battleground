@@ -108,6 +108,24 @@ class CharacterAnimator(Animator):
         self._secondary = SecondaryDynamics(MASS.get(identifier, 1.0))
         self.mass = MASS.get(identifier, 1.0)
         self._roll_axis = None
+        self._tumble = 0.0            # v0.00.0.19: smoothed airborne pitch of a launched / thrown body (degrees)
+
+    def tumble_target(self, vy):
+        """Ballistic body pitch for a launched fighter: she leaves the floor in the upright launch pose, is laid out flat
+        by the apex and comes down back-first into the knockdown (which is a pose on the back).  Degrees added to the Hips."""
+        return max(-38.0, min(22.0, vy * 4.5))
+
+    def _apply_tumble(self, dt, state, vy, pose):
+        if state == "launched":
+            target = self.tumble_target(vy)
+            rate = 9.0 / max(0.7, self.mass) ** 0.5            # heavier bodies rotate more sluggishly
+        else:
+            target, rate = 0.0, 14.0
+        self._tumble += (target - self._tumble) * (-math.expm1(-max(0.0, dt) * rate))
+        if abs(self._tumble) > 0.05 and "Hips" in pose:
+            hx, hy, hz = pose["Hips"]
+            pose["Hips"] = (hx + self._tumble, hy, hz)
+        return pose
 
     def evaluate(self, dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode=False):
         pose, offset = self._evaluate_core(dt, time_now, state, state_norm, move_speed, side_speed, vy, yaw_vel, title_mode)
@@ -117,6 +135,7 @@ class CharacterAnimator(Animator):
             pose = self.tech_roll_pose(pose, state_norm, move_speed, side_speed)
         else:
             self._roll_axis = None
+        pose = self._apply_tumble(dt, state, vy, pose)
         return self._secondary.step(dt, pose), offset
 
     def tech_roll_pose(self, pose, state_norm, move_speed, side_speed):
