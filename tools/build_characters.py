@@ -885,6 +885,8 @@ CHAR_PROPORTIONS = {
 
 
 fighters_ext.register(_anime_sculpt, sys.modules[__name__])
+from tools import anime_v17  # noqa: E402
+anime_v17.register(_anime_sculpt, sys.modules[__name__])
 
 
 def build_character_qbm(char_id):
