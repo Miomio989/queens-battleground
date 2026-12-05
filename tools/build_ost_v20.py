@@ -5,6 +5,8 @@
 * NEON GUILLOTINE  (146 BPM, dark acid-industrial hard techno): was a 39 s loop from the very first synth; rebuilt with the
   hypno studio's 'acid' style - distorted pitched kick, 303 acid phrases with accents and slides, rolling off-beat sub,
   clang percussion, risers and impacts - in C with a Phrygian bII turn (i - bII - i - bVII - bII - bVI).
+* OBSIDIAN PROTOCOL (new, 162 BPM, driving dark hard techno): 'acid' style in G with a Phrygian bII lift - the fastest and
+  hardest battle theme of the album (pitched distorted kick, relentless 303 phrases, clang percussion, tom fills).
 * SOVEREIGN OVERDRIVE (156 BPM, hard dark trance, the Match-Point / final-round theme): was a 49 s loop; rebuilt with the
   'trance' style - gated supersaw stabs on a 16th gate, driving bass, big risers and impacts - in E Phrygian-minor.
 Both go straight through the v17 master chain (tools/master_ost_v17.master): one lossy generation, -10.3 dB RMS,
@@ -29,11 +31,16 @@ REMAKE = {
     "sovereign_overdrive": dict(file="ost_battle_climax.ogg", title="SOVEREIGN OVERDRIVE (156 BPM)", bpm=156, root=28,
                                 prog=[0, 1, 0, -4, 0, 1, -2, -4], style="trance", seed=2021, replaces=""),
 }
+NEW = {
+    "obsidian_protocol": dict(file="ost_battle_obsidian_protocol.ogg", title="OBSIDIAN PROTOCOL (162 BPM)", bpm=162, root=31,
+                              prog=[0, 0, 1, 0, 0, -2, 1, -5], style="acid", seed=2022, replaces=""),
+}
 hy.TRACKS.update(REMAKE)
+hy.TRACKS.update(NEW)
 
 if __name__ == "__main__":
     quick = "--quick" in sys.argv
-    for k, cfg in REMAKE.items():
+    for k, cfg in {**REMAKE, **NEW}.items():
         y, cfg = hy.build(k, quick)
         y = m17.master(y.astype(np.float32), cfg["bpm"])
         path = hy.AUDIO / (("_quick_" if quick else "") + cfg["file"])

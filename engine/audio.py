@@ -66,6 +66,7 @@ class AudioEngine:
         "battle_nullsignal": "ost_battle_null_signal.ogg",
         "battle_voidbreaker": "ost_battle_voidbreaker.ogg",
         "battle_neonrequiem": "ost_battle_neon_requiem.ogg",
+        "battle_obsidian": "ost_battle_obsidian_protocol.ogg",
     }
 
     TRACK_VOLUMES = {
@@ -95,6 +96,7 @@ class AudioEngine:
         "battle_nullsignal": 0.66,
         "battle_voidbreaker": 0.66,
         "battle_neonrequiem": 0.66,
+        "battle_obsidian": 0.66,
     }
 
     TRACK_TITLES = {
@@ -124,6 +126,7 @@ class AudioEngine:
         "battle_nullsignal": "NULL SIGNAL (148 BPM)",
         "battle_voidbreaker": "VOIDBREAKER (152 BPM)",
         "battle_neonrequiem": "NEON REQUIEM (118 BPM)",
+        "battle_obsidian": "OBSIDIAN PROTOCOL (162 BPM)",
     }
 
     BATTLE_TRACKS = (
@@ -149,6 +152,7 @@ class AudioEngine:
         "battle_nullsignal",
         "battle_voidbreaker",
         "battle_neonrequiem",
+        "battle_obsidian",
         "climax",
     )
 
