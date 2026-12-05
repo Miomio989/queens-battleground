@@ -146,6 +146,20 @@ class MeshBuilder(AnimeMeshBuilder):
         self.add_grid(rings, wrap_u=False, flip=False)
 
 
+HEM_FLARE = 0.078        # v0.00.0.19: relative radial amplitude of the flowing hem
+HEM_LIFT = 0.030         # v0.00.0.19: hem height undulation (metres)
+
+
+def _hem_phase(char_id):
+    """Stable per-fighter phase (radians) of the hem undulation, so every skirt has its own silhouette."""
+    return (sum((i + 1) * ord(c) for i, c in enumerate(char_id)) % 628) / 100.0
+
+
+def _hem_flow(ang, ph):
+    """Shared hem undulation (-1..1) so skirts and their lace trims move together."""
+    return math.sin(ang * 3.0 + ph) * 0.62 + math.sin(ang * 5.0 - ph * 1.7) * 0.38
+
+
 def _skirt_bone_weight(angle_rad, t_down, bi):
     """Smooth 6-bone skirt panel skinning around Hips (matches ClothAndHairSolver!)."""
     cands = [
@@ -428,10 +442,18 @@ def build_skirt_and_lace(char_id, bi, lod):
                 tu = iu / float(n_u)
                 ang = ang_start + (ang_end - ang_start) * tu
                 pleat = math.cos(ang * pleat_freq) * pleat_amp * (0.2 + 0.8 * tv)
-                px = math.sin(ang) * (rx + pleat)
-                pz = -0.008 + math.cos(ang) * (rz + pleat)
+                # v0.00.0.19 flowing hem: layered low-frequency undulation (radius flare + hem height), growing towards the
+                # hem, different phase per fighter, asymmetric front/back - a lived-in cloth silhouette instead of a cone
+                hv = tv ** 2.1
+                ph = _hem_phase(char_id)
+                flow = _hem_flow(ang, ph)
+                flare = 1.0 + HEM_FLARE * hv * flow
+                swing = 0.5 + 0.5 * math.cos(ang - 0.35)              # the rear hem trails a little longer
+                px = math.sin(ang) * (rx * flare + pleat)
+                pz = -0.008 + math.cos(ang) * (rz * flare + pleat) - 0.012 * hv * (1.0 - swing)
+                y_w = y + HEM_LIFT * (tv ** 3.0) * flow
                 j0, j1, w0, w1 = _skirt_bone_weight(ang, tv, bi)
-                row.append(((px, y, pz), (tu * uv_u_rep, 0.02 + 0.96 * tv), j0, j1, w0, w1))
+                row.append(((px, y_w, pz), (tu * uv_u_rep, 0.02 + 0.96 * tv), j0, j1, w0, w1))
             rings.append(row)
         mb.add_grid(rings, wrap_u=False, flip=False)
 
@@ -448,10 +470,13 @@ def build_skirt_and_lace(char_id, bi, lod):
             for iu in range(lu + 1):
                 tu = iu / float(lu)
                 ang = ang_start + (ang_end - ang_start) * tu
-                px = math.sin(ang) * rx
-                pz = -0.008 + math.cos(ang) * rz
+                fl = _hem_flow(ang, _hem_phase(char_id))
+                fk = 1.0 + HEM_FLARE * 0.95 * fl
+                swing = 0.5 + 0.5 * math.cos(ang - 0.35)
+                px = math.sin(ang) * rx * fk
+                pz = -0.008 + math.cos(ang) * rz * fk - 0.012 * 0.95 * (1.0 - swing)
                 j0, j1, w0, w1 = _skirt_bone_weight(ang, 1.0, bi)
-                row.append(((px, y, pz), (tu * uv_rep, 0.03 + 0.94 * tv), j0, j1, w0, w1))
+                row.append(((px, y + HEM_LIFT * 0.95 * fl, pz), (tu * uv_rep, 0.03 + 0.94 * tv), j0, j1, w0, w1))
             rings.append(row)
         lace_mb.add_grid(rings, wrap_u=False, flip=False)
 
@@ -887,6 +912,8 @@ CHAR_PROPORTIONS = {
 fighters_ext.register(_anime_sculpt, sys.modules[__name__])
 from tools import anime_v17  # noqa: E402
 anime_v17.register(_anime_sculpt, sys.modules[__name__])
+from tools import anime_v19  # noqa: E402
+anime_v19.register(_anime_sculpt)
 
 
 def build_character_qbm(char_id):
