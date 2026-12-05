@@ -42,11 +42,11 @@ def apply_stage_grade(stage_id, spec):
     af = art["accent_f"]
     L["ambient"] = _mul(L["ambient"], 0.46)               # deep shadows, readable silhouettes
     L["key_ambient"] = _mul(L["key_ambient"], 0.70)
-    L["key_diffuse"] = _mul(L["key_diffuse"], 0.80)
-    L["point_diffuse"] = _mul(L["point_diffuse"], 1.32)     # torches/braziers pool light dramatically
-    L["point_specular"] = _mul(L["point_specular"], 1.15)
+    L["key_diffuse"] = _mul(L["key_diffuse"], 0.86)       # v17: slightly brighter key so the faces and costumes read
+    L["point_diffuse"] = _mul(L["point_diffuse"], 1.46)     # torches/braziers pool light dramatically (v17: hotter pools)
+    L["point_specular"] = _mul(L["point_specular"], 1.28)
     rim = L["rim_diffuse"]
-    L["rim_diffuse"] = tuple(rim[i] * 0.35 + af[i] * 0.52 for i in range(3))   # coloured rim = vibrant-in-the-dark
+    L["rim_diffuse"] = tuple(rim[i] * 0.28 + af[i] * 0.66 for i in range(3))   # coloured rim = vibrant-in-the-dark (v17: stronger accent)
     L["fog_color"] = tuple(L["fog_color"][i] * 0.62 + art["shadow_tint"][i] * 0.5 for i in range(3))
     L["clear_color"] = _mul(L["clear_color"], 0.6)
     L["fog_start"] = L["fog_start"] * 0.78

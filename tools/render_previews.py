@@ -97,11 +97,26 @@ def cinematic_post(buf, art, seed=7):
     ty = (yy / (h - 1))[..., None]
     buf += np.array([0.04, 0.10, 0.22], np.float32) * np.clip(1 - ty / 0.45, 0, 1) * 0.12
     buf += acc * np.clip((ty - 0.62) / 0.38, 0, 1) * 0.085
+    # v0.00.0.17: anamorphic streak (horizontal highlight smear), split-toning, S-curve and edge chromatic aberration
+    lum2 = buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32)
+    streak = np.clip(lum2 - 0.78, 0, 1)[..., None] * buf
+    buf += _ndi.gaussian_filter(streak, (0.8, 46, 0)) * 0.55 * (0.6 * acc + 0.4)[None, None, :]
+    r_ = np.clip(r2 - 0.25, 0, 1)[..., None]
+    shift = max(1, int(round(w / 480)))
+    ca = buf.copy()
+    ca[..., 0] = np.roll(buf[..., 0], shift, axis=1) * r_[..., 0] + buf[..., 0] * (1 - r_[..., 0])
+    ca[..., 2] = np.roll(buf[..., 2], -shift, axis=1) * r_[..., 0] + buf[..., 2] * (1 - r_[..., 0])
+    buf[:] = ca
     # filmic shoulder + contrast + subtle desaturation of the darks
     buf[:] = np.clip(buf, 0, 4)
     buf[:] = buf / (1.0 + 0.30 * buf) * 1.10
     l2 = (buf @ np.array([0.30, 0.59, 0.11], dtype=np.float32))[..., None]
-    buf[:] = l2 + (buf - l2) * 1.12
+    buf[:] = l2 + (buf - l2) * 1.26                              # vibrance (was 1.12)
+    shadows = np.clip(1.0 - l2 / 0.45, 0, 1)
+    highs = np.clip((l2 - 0.45) / 0.55, 0, 1)
+    buf += shadows * np.array([-0.012, 0.004, 0.030], np.float32) + highs * (acc * 0.05 + np.array([0.030, 0.012, -0.012], np.float32))
+    buf[:] = np.clip(buf, 0, 1.2)
+    buf[:] = buf + 0.20 * (buf * buf * (3.0 - 2.0 * np.clip(buf, 0, 1)) - buf)   # gentle S-curve
     rng = np.random.default_rng(seed)
     # (no grain in preview renders: keeps the committed PNGs compact; the in-game post has no grain either)
     np.clip(buf, 0, 1, out=buf)
